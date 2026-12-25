@@ -148,17 +148,7 @@ function App() {
       {mobile && <div className="veil" onClick={() => drawer(false)} />}
       <aside>
         <div className="logo">
-          <svg width="35" height="35" viewBox="0 0 36 36">
-            <rect width="36" height="36" rx="11" fill="#087769" />
-            <path
-              d="M8 23L15 16L20 21L29 12M21 12H29V20"
-              fill="none"
-              stroke="#adf5d5"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <img src="/cashflow.svg" width="35" height="35" alt="" />
           <span>Cashflow</span>
         </div>
         <nav>

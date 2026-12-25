@@ -80,11 +80,14 @@ export function MoveForm(props: FormProps) {
   const { move, duplicate, date, series, onClose, go, data } = props
   const editing = duplicate ? undefined : move
   const [scope, setScope] = useState<Scope>(editing?.frequency && !series ? 'one' : 'series')
-  if (!data.accounts.length) {
+  if (!editing && ![...data.accounts, ...data.cards].some((a) => !a.archived)) {
     return (
-      <Modal title="Nuovo movimento" onClose={onClose}>
+      <Modal title={props.recurring ? 'Nuova ricorrenza' : 'Nuovo movimento'} onClose={onClose}>
         <div className="fin-stack">
-          <p>Per registrare il primo movimento, aggiungi il conto su cui entrerà o uscirà il denaro.</p>
+          <p>
+            Per registrare un movimento o una ricorrenza, aggiungi un conto o riattivane uno da Mostra
+            archivio.
+          </p>
           <button
             className="primary"
             onClick={() => {
@@ -160,6 +163,8 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
   const destinations = data.accounts.filter(
     (a) => a.id !== draft.account && (!a.archived || a.id === move?.to),
   )
+  const needsSecondAccount = transfer && !destinations.some((to) => sources.some((from) => from.id !== to.id))
+  const blocked = !sources.length || needsSecondAccount
   const card = data.cards.find((c) => c.id === draft.account)
   const rule = suggest(data, draft.name)
   const categories = categoryNames(data)
@@ -285,14 +290,22 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
             placeholder="Es. Spesa settimanale"
           />
         </label>
+        {blocked && (
+          <p className="fin-wide" role="status">
+            {!sources.length
+              ? 'Per questa operazione aggiungi o riattiva un conto in Conti.'
+              : 'Per un giroconto servono due conti diversi. Aggiungi o riattiva un altro conto in Conti.'}
+          </p>
+        )}
         <label>
           {transfer ? 'Da' : 'Conto o carta'}
           <select
             required
+            disabled={!sources.length}
             value={draft.account}
             onChange={(e) => patch({ account: e.target.value, to: undefined })}
           >
-            <option value="">Scegli…</option>
+            <option value="">{sources.length ? 'Scegli…' : 'Nessun conto attivo'}</option>
             {sources.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -304,15 +317,19 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
         {transfer && (
           <label>
             A
-            <select required value={draft.to ?? ''} onChange={(e) => patch({ to: e.target.value })}>
-              <option value="">Scegli…</option>
+            <select
+              required
+              disabled={blocked}
+              value={draft.to ?? ''}
+              onChange={(e) => patch({ to: e.target.value })}
+            >
+              <option value="">{blocked ? 'Nessun altro conto' : 'Scegli…'}</option>
               {destinations.map((a) => (
                 <option value={a.id} key={a.id}>
                   {a.name}
                 </option>
               ))}
             </select>
-            {!destinations.length && <small>Serve un altro conto attivo.</small>}
           </label>
         )}
         <label>
@@ -589,7 +606,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
             Annulla
           </button>
         )}
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || blocked}>
           Salva movimento
         </button>
       </div>

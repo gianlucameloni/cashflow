@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays } from 'lucide-react'
-import { Month, labelDate } from './ui'
+import { AccountNotice, Month, labelDate } from './ui'
 import { MoveForm } from './MoveForm'
 import { timeline, Trend, Warning } from './Dashboard'
 import { offsetDays } from './analytics'
@@ -39,8 +39,10 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
     setMonth(d.slice(0, 7))
     setDate(d)
   }
+  const cards = data.cards.filter((c) => !account || c.account === account)
   const picker = (
     <select
+      disabled={!data.accounts.length}
       value={account}
       onChange={(e) => {
         filter(e.target.value)
@@ -48,7 +50,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
       }}
       aria-label="Conto corrente"
     >
-      <option value="">Tutti i conti</option>
+      <option value="">{data.accounts.length ? 'Tutti i conti' : 'Nessun conto'}</option>
       {data.accounts.map((a) => (
         <option key={a.id} value={a.id}>
           {a.name}
@@ -159,6 +161,11 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
   }
   return (
     <div className="stack">
+      {!data.accounts.length && (
+        <AccountNotice onOpen={() => props.go('accounts')}>
+          Aggiungi un conto per pianificare i movimenti e vedere i saldi giornalieri.
+        </AccountNotice>
+      )}
       <div className="between">
         <div className="row">
           <Month month={month} setMonth={setMonth} />
@@ -172,17 +179,23 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
           ))}
         </div>
       </div>
+      {!!data.accounts.length && !cards.length && (
+        <small>Per filtrare per carta, collega una carta al conto in Carte di credito.</small>
+      )}
       <div className="row calendar-filters">
         {picker}
-        <select aria-label="Carta" value={cardId} onChange={(e) => cardFilter(e.target.value)}>
-          <option value="">Tutte le carte</option>
-          {data.cards
-            .filter((c) => !account || c.account === account)
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+        <select
+          disabled={!cards.length}
+          aria-label="Carta"
+          value={cardId}
+          onChange={(e) => cardFilter(e.target.value)}
+        >
+          <option value="">{cards.length ? 'Tutte le carte' : 'Nessuna carta collegata'}</option>
+          {cards.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
         </select>
         <select aria-label="Tipo di movimento" value={type} onChange={(e) => kindFilter(e.target.value)}>
           <option value="">Tutti i movimenti</option>
@@ -280,7 +293,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
     </div>
   )
 }
-function Simulation({ account, picker, data }: Props & { account: string; picker: React.ReactNode }) {
+function Simulation({ account, picker, data, go }: Props & { account: string; picker: React.ReactNode }) {
   const [range, horizon] = useState(90),
     [source, choose] = useState(data.accounts[0]?.id ?? ''),
     [value, change] = useState(''),
@@ -301,6 +314,11 @@ function Simulation({ account, picker, data }: Props & { account: string; picker
   const first = alt?.find((r, i) => r.total !== rows[i].total)
   return (
     <div className="stack">
+      {!instrument && (
+        <AccountNotice onOpen={() => go('accounts')}>
+          Aggiungi un conto per vedere le previsioni e simulare una spesa.
+        </AccountNotice>
+      )}
       <div className="between">
         {picker}
         <div className="row">
@@ -331,7 +349,7 @@ function Simulation({ account, picker, data }: Props & { account: string; picker
       <section className="panel stack">
         <h2>Simula una spesa</h2>
         <p>La simulazione è temporanea. Nessun movimento verrà registrato.</p>
-        <div className="grid3">
+        <fieldset className="grid3" disabled={!instrument}>
           <label>
             Importo (€)
             <input
@@ -344,6 +362,7 @@ function Simulation({ account, picker, data }: Props & { account: string; picker
           <label>
             Strumento
             <select value={source} onChange={(e) => choose(e.target.value)}>
+              {!instrument && <option value="">Nessun conto disponibile</option>}
               {[...data.accounts, ...data.cards].map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -355,7 +374,7 @@ function Simulation({ account, picker, data }: Props & { account: string; picker
             Data
             <input type="date" min={today()} max={end} value={date} onChange={(e) => set(e.target.value)} />
           </label>
-        </div>
+        </fieldset>
         {value &&
           (alt ? (
             first ? (

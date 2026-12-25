@@ -382,6 +382,9 @@ function LockFields({
       <details className="cf-details" open={item.release !== 'none'}>
         <summary>Svincolo anticipato</summary>
         <div className="stack">
+          {!!item.exits?.length && (
+            <small>La modalità è bloccata perché hai già registrato uno svincolo.</small>
+          )}
           <label>
             Modalità
             <select
@@ -669,7 +672,7 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
         {lock ? (
           <>
             <div className="row">
-              <small>Durata</small>
+              <small>{item.start ? 'Durata' : 'Inserisci la decorrenza per scegliere una durata.'}</small>
               {[3, 6, 12, 24, 36].map((n) => (
                 <button
                   type="button"
@@ -1113,9 +1116,11 @@ export function Terms(props: Props) {
         <div>
           <h2>{locks ? 'Capitale vincolato' : 'Condizioni per conto'}</h2>
           <p>
-            {locks
-              ? 'Le somme impegnate restano nel patrimonio. Puoi simulare uno svincolo prima di registrarlo.'
-              : 'Configura il tasso sulla liquidità libera e il bollo sull’intero conto.'}
+            {!first
+              ? 'Aggiungi o riattiva un conto corrente o un conto deposito per configurare tassi e vincoli.'
+              : locks
+                ? 'Le somme impegnate restano nel patrimonio. Puoi simulare uno svincolo prima di registrarlo.'
+                : 'Configura il tasso sulla liquidità libera e il bollo sull’intero conto.'}
           </p>
         </div>
         <div className="row">

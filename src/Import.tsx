@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AccountNotice } from './ui'
 import Papa from 'papaparse'
 import { Download, Undo2 } from 'lucide-react'
 import type { Data, Move, Props } from './types'
@@ -36,7 +37,7 @@ function download(file: string, type: string, str: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
-export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }) {
+export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => void }) {
   const [rows, load] = useState<Record<string, string>[]>([])
   const [account, set] = useState(data.accounts[0]?.id || '')
   const [mapping, map] = useState<Mapping>(labels)
@@ -177,6 +178,14 @@ export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }
       )}
       <section className="stack panel">
         <h2>Importa estratto conto</h2>
+        {!source && (
+          <AccountNotice onOpen={() => go('accounts')}>
+            <span id="import-hint">
+              Per importare un CSV, aggiungi un conto. Poi torna qui per scegliere dove registrare i
+              movimenti.
+            </span>
+          </AccountNotice>
+        )}
         <p>
           CSV con intestazioni, data italiana o ISO e importi con segno negativo per le spese. La mappatura
           delle colonne rimane nel browser per ogni conto.
@@ -185,12 +194,15 @@ export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }
           <label>
             Strumento
             <select
+              aria-describedby={!source ? 'import-hint' : undefined}
+              disabled={!source}
               value={account}
               onChange={(e) => {
                 set(e.target.value)
                 load([])
               }}
             >
+              {!source && <option value="">Nessun conto disponibile</option>}
               {[...data.accounts, ...data.cards].map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -204,6 +216,7 @@ export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }
               key={account}
               type="file"
               accept=".csv,text/csv"
+              aria-describedby={!source ? 'import-hint' : undefined}
               disabled={!source}
               onChange={(e) => {
                 const file = e.target.files?.[0]
@@ -213,7 +226,6 @@ export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }
             />
           </label>
         </div>
-        {!source && <p>Aggiungi prima un conto.</p>}
         {!!rows.length && (
           <>
             <div className="grid3">
@@ -239,6 +251,17 @@ export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }
             <h3>
               Anteprima · {added.length} di {rows.length} selezionati
             </h3>
+            {preview.some((row) => row.invalid) && (
+              <p>
+                Per includere le righe non valide, verifica la mappatura di data, descrizione e importo. Le
+                date non possono precedere il saldo iniziale dello strumento.
+              </p>
+            )}
+            {!added.length && preview.some((row) => !row.invalid) && (
+              <p role="status">
+                Seleziona almeno una riga valida. I possibili duplicati sono esclusi in automatico.
+              </p>
+            )}
             <div style={{ overflow: 'auto', maxHeight: 420 }}>
               <table>
                 <thead>
@@ -272,7 +295,10 @@ export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }
                             : transfer
                               ? 'Possibile giroconto'
                               : ''}
-                        {transfer && (
+                        {transfer && data.accounts.length < 2 && (
+                          <small> · Aggiungi un secondo conto per registrare un giroconto.</small>
+                        )}
+                        {transfer && data.accounts.length > 1 && (
                           <select
                             aria-label="Altro conto"
                             value={links[i] || ''}
@@ -320,8 +346,18 @@ export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }
           Il CSV elenca i movimenti e le regole ricorrenti. Il backup JSON comprende tutti i dati finanziari.
           Conservalo in un luogo sicuro.
         </p>
+        {!data.moves.length && (
+          <p id="export-hint">
+            Per esportare un CSV, registra o importa almeno un movimento. Puoi già creare o ripristinare un
+            backup JSON.
+          </p>
+        )}
         <div className="row">
-          <button onClick={exportCSV} disabled={!data.moves.length}>
+          <button
+            aria-describedby={!data.moves.length ? 'export-hint' : undefined}
+            onClick={exportCSV}
+            disabled={!data.moves.length}
+          >
             <Download />
             Esporta CSV
           </button>

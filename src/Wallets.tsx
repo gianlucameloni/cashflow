@@ -351,6 +351,7 @@ function Statement({ bill, props, close }: { bill: Bill; props: Props; close: ()
               }}
             />
           </label>
+          {date > today() && <small>Puoi confermare il pagamento a partire dalla data di addebito.</small>}
           <label className="fin-check">
             <input
               type="checkbox"

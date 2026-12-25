@@ -78,6 +78,8 @@ export function Reports({ page, data, month, save }: Props) {
     [f.from, f.to].every((s) => /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)))
   const range = valid ? { from: f.from, to: f.to } : preset('Mese', month)
   const prev = comparePeriod(range, f.chart === 'Confronto annuale' || f.prev === 'Anno precedente')
+  const merchantsFilter = tags(data.moves.map((m) => m.merchant ?? ''))
+  const tagFilter = tags(data.moves.flatMap((m) => m.tags ?? []))
   const instruments = [...data.accounts, ...data.cards]
   const instrument = (id: string) => instruments.find((a) => a.id === id)?.name ?? 'Altro'
   const base = useMemo(
@@ -125,8 +127,13 @@ export function Reports({ page, data, month, save }: Props) {
   const field = (title: string, key: string, options: string[], any = true) => (
     <label>
       {title}
-      <select value={f[key] ?? ''} onChange={(e) => change({ [key]: e.target.value })}>
-        {any && <option value="">Tutti</option>}
+      <select
+        disabled={!options.length && !f[key]}
+        value={f[key] ?? ''}
+        onChange={(e) => change({ [key]: e.target.value })}
+      >
+        {any && <option value="">{options.length || f[key] ? 'Tutti' : 'Nessun dato'}</option>}
+        {f[key] && !options.includes(f[key]) && <option>{f[key]}</option>}
         {options.map((o) => (
           <option key={o}>{o}</option>
         ))}
@@ -187,6 +194,9 @@ export function Reports({ page, data, month, save }: Props) {
               ? ' attivi'
               : ''}
           </summary>
+          {(!instruments.length || !merchantsFilter.length || !tagFilter.length) && (
+            <p>I filtri si attivano quando aggiungi conti o registri movimenti con esercente e tag.</p>
+          )}
           <div className="cf-filters">
             {field(
               'Categoria',
@@ -195,8 +205,15 @@ export function Reports({ page, data, month, save }: Props) {
             )}
             <label>
               Conto o carta
-              <select value={f.instrument ?? ''} onChange={(e) => change({ instrument: e.target.value })}>
-                <option value="">Tutti</option>
+              <select
+                disabled={!instruments.length && !f.instrument}
+                value={f.instrument ?? ''}
+                onChange={(e) => change({ instrument: e.target.value })}
+              >
+                <option value="">{instruments.length ? 'Tutti' : 'Nessun conto'}</option>
+                {f.instrument && !instruments.some((a) => a.id === f.instrument) && (
+                  <option value={f.instrument}>Strumento non disponibile</option>
+                )}
                 {instruments.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -204,12 +221,18 @@ export function Reports({ page, data, month, save }: Props) {
                 ))}
               </select>
             </label>
-            {field('Esercente', 'merchant', tags(data.moves.map((m) => m.merchant ?? '')))}
-            {field('Tag', 'tag', tags(data.moves.flatMap((m) => m.tags ?? [])))}
+            {field('Esercente', 'merchant', merchantsFilter)}
+            {field('Tag', 'tag', tagFilter)}
             {field('Tipo di spesa', 'cost', Object.values(cost))}
             {field('Frequenza', 'frequency', ['Ricorrente', 'Occasionale'])}
           </div>
         </details>
+        {!valid && (
+          <p role="alert" className="negative">
+            Per salvare il report, scegli un periodo valido dal 1901 al 2199 con la data iniziale precedente o
+            uguale a quella finale.
+          </p>
+        )}
         <div className="between">
           <div className="row">
             {data.reports.length > 0 && (
@@ -250,11 +273,7 @@ export function Reports({ page, data, month, save }: Props) {
           </button>
         </div>
       </section>
-      {!valid ? (
-        <p role="alert" className="negative">
-          Controlla le date del periodo.
-        </p>
-      ) : (
+      {valid && (
         <>
           <div className="grid4">
             {[

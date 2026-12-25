@@ -163,3 +163,28 @@ test('menu rendimenti, filtri calendario e tastiera nella nuova ricorrenza', asy
   await dialog.getByText('Annulla', { exact: true }).click()
   await expect(dialog).toBeHidden()
 })
+
+test('un solo conto abilita il CSV ma non consente un giroconto', async ({ page }) => {
+  const { navigate, dialog } = await open(page)
+  await navigate('settings')
+  await expect(page.getByLabel('Strumento')).toBeEnabled()
+  await expect(page.getByLabel('File CSV')).toBeEnabled()
+  await expect(page.getByText('Vai ai conti')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Esporta CSV' })).toBeDisabled()
+  await page.getByLabel('File CSV').setInputFiles({
+    name: 'banca.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Data;Descrizione;Importo\n01/01/1901;Test;-5'),
+  })
+  await expect(page.getByText(/Per includere le righe non valide/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Importa 0 movimenti' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Nuovo movimento' }).click()
+  const type = dialog.getByRole('combobox', { name: 'Tipo', exact: true })
+  await type.selectOption('transfer')
+  await expect(dialog.getByText(/Per un giroconto servono/)).toBeVisible()
+  await expect(dialog.getByRole('combobox', { name: 'A', exact: true })).toBeDisabled()
+  const save = dialog.getByText('Salva movimento')
+  await expect(save).toBeDisabled()
+  await type.selectOption('expense')
+  await expect(save).toBeEnabled()
+})

@@ -31,3 +31,36 @@ test('calendar, simulation and CSV import changes stay inside demo', async ({ pa
   await page.getByText('Esci dalla demo').click()
   expect(await (await page.request.get('/api')).json()).toEqual(initial)
 })
+
+test('archivio vuoto, requisiti visibili e backup disponibile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#settings')
+  await expect(page.getByLabel('Strumento')).toBeDisabled()
+  await expect(page.getByLabel('File CSV')).toBeDisabled()
+  await expect(page.getByText(/Per importare un CSV/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Backup JSON', exact: true })).toBeEnabled()
+  await expect(page.getByLabel('Ripristina backup JSON')).toBeEnabled()
+  await page.getByRole('button', { name: 'Vai ai conti' }).click()
+  await expect(page.getByText('Nuovo conto', { exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const id of [
+    'calendar',
+    'forecast',
+    'moves',
+    'recurring',
+    'reports',
+    'merchants',
+    'returns',
+    'interest',
+    'maturities',
+    'settings',
+  ]) {
+    await page.locator('[data-page=' + id + ']').click()
+    await expect(page.locator('[data-page=' + id + ']')).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('select:enabled:not(:has(option:nth-of-type(2)))')).toHaveCount(0)
+    if (id === 'forecast') {
+      await expect(page.getByLabel('Importo (€)')).toBeDisabled()
+      await expect(page.getByText(/Aggiungi un conto per vedere le previsioni/)).toBeVisible()
+    }
+  }
+})

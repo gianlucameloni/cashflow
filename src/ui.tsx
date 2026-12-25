@@ -7,6 +7,17 @@ export const labelDate = (
   date: string,
   opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' },
 ) => local(date).toLocaleDateString('it-IT', opts)
+export function AccountNotice({ children, onOpen }: { children: ReactNode; onOpen: () => void }) {
+  return (
+    <div className="account-notice between">
+      <span>{children}</span>
+      <button type="button" onClick={onOpen}>
+        Vai ai conti
+      </button>
+    </div>
+  )
+}
+
 export function Month({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
   return (
     <div className="month">

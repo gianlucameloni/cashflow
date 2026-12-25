@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ComponentProps } from 'react'
 import { Copy, Pause, Pencil, Play, Plus, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { Data, Move, Props } from './types'
 import { cents, money, occurrences, onDay, today } from './model'
-import { Modal, Month } from './ui'
+import { AccountNotice, Modal, Month } from './ui'
 import { MoveForm, CashInput, kindNames, pretty, rhythm, statusNames } from './MoveForm'
 import { asSingle, before, categoryNames, renameCategory, replaceOccurrence } from './financeOps'
 import { Wallets } from './Wallets'
@@ -97,7 +97,8 @@ function Ledger(props: Props) {
     .sort((a, b) => b.date.localeCompare(a.date))
   const visible = rows.slice(0, take)
   const chosen = rows.filter((r) => checked.includes(r.key))
-  const canAssign = chosen.every(({ item: m }) => !m.splits?.length && !m.to && m.kind !== 'adjustment')
+  const canAssign =
+    names.length > 0 && chosen.every(({ item: m }) => !m.splits?.length && !m.to && m.kind !== 'adjustment')
   async function bulk() {
     let moves = data.moves
     for (const { date, item } of chosen) {
@@ -127,6 +128,11 @@ function Ledger(props: Props) {
   }
   return (
     <div className="fin-stack">
+      {!sources.length && (
+        <AccountNotice onOpen={() => props.go('accounts')}>
+          Aggiungi un conto per registrare movimenti e ricorrenze.
+        </AccountNotice>
+      )}
       <div className="fin-between">
         {recurring ? (
           <button className="primary" onClick={() => setEdit({ date: now, recurring: true })}>
@@ -159,11 +165,12 @@ function Ledger(props: Props) {
           </label>
           <label className="fin-grow">
             <select
+              disabled={!sources.length}
               aria-label="Conto o carta"
               value={filter.source}
               onChange={(e) => apply({ source: e.target.value })}
             >
-              <option value="">Tutti gli strumenti</option>
+              <option value="">{sources.length ? 'Tutti gli strumenti' : 'Nessun conto'}</option>
               {sources.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -173,11 +180,12 @@ function Ledger(props: Props) {
           </label>
           <label className="fin-grow">
             <select
+              disabled={!names.length}
               aria-label="Categoria"
               value={filter.category}
               onChange={(e) => apply({ category: e.target.value })}
             >
-              <option value="">Tutte le categorie</option>
+              <option value="">{names.length ? 'Tutte le categorie' : 'Nessuna categoria'}</option>
               {names.map((c) => (
                 <option key={c}>{c}</option>
               ))}
@@ -271,6 +279,13 @@ function Ledger(props: Props) {
                 {!!chosen.length && (
                   <>
                     <span className="fin-sub">{chosen.length} selezionati</span>
+                    {!change && !(canAssign && assign) && (
+                      <small>
+                        {canAssign
+                          ? 'Scegli una categoria o uno stato da applicare.'
+                          : 'Scegli uno stato da applicare.'}
+                      </small>
+                    )}
                     {canAssign && (
                       <label className="fin-grow">
                         <select
@@ -525,6 +540,7 @@ function Categories({ data, save }: Props) {
         <p className="muted">
           La prima corrispondenza nella descrizione suggerisce categoria ed esercente per i nuovi movimenti.
         </p>
+        {!names.length && <p>Aggiungi una categoria per creare la prima regola.</p>}
         <form className="fin-stack" onSubmit={addRule}>
           <label>
             La descrizione contiene
@@ -539,6 +555,7 @@ function Categories({ data, save }: Props) {
             Categoria
             <select
               required
+              disabled={!names.length}
               value={rule.category}
               onChange={(e) => setRule({ ...rule, category: e.target.value })}
             >
@@ -556,7 +573,7 @@ function Categories({ data, save }: Props) {
               onChange={(e) => setRule({ ...rule, merchant: e.target.value })}
             />
           </label>
-          <button className="primary">
+          <button className="primary" disabled={!names.length}>
             <Plus size={16} />
             Aggiungi regola
           </button>
