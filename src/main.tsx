@@ -172,7 +172,7 @@ function App() {
                 onClick={() => go(id)}
               >
                 <Icon />
-                <span>{text}</span>
+                <span>{id === 'returns' ? 'Panoramica' : text}</span>
               </button>
             </div>
           ))}

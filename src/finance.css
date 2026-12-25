@@ -353,3 +353,20 @@
 .fin-fields :is(input, textarea, select, button) {
   scroll-margin-block-end: 80px;
 }
+.fin-extras summary {
+  color: var(--accent);
+  padding-block: 6px;
+  scroll-margin-bottom: 90px;
+}
+@media (max-width: 730px) {
+  .fin-extras summary,
+  .fin-footer button {
+    min-height: 44px;
+  }
+  .fin-extras summary {
+    padding-block: 12px;
+  }
+}
+.fin-extras {
+  scroll-margin-block-end: 90px;
+}

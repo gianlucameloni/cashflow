@@ -163,7 +163,6 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
         <div className="row">
           <Month month={month} setMonth={setMonth} />
           <button onClick={() => select(now)}>Oggi</button>
-          {picker}
         </div>
         <div className="row">
           {['Mese', 'Settimana', 'Agenda'].map((m) => (
@@ -173,7 +172,8 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
           ))}
         </div>
       </div>
-      <div className="row">
+      <div className="row calendar-filters">
+        {picker}
         <select aria-label="Carta" value={cardId} onChange={(e) => cardFilter(e.target.value)}>
           <option value="">Tutte le carte</option>
           {data.cards
@@ -198,7 +198,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
         )}
       </div>
       <Warning data={data} rows={rows.filter((r) => r.date >= now)} />
-      <div className="grid3">
+      <div className="grid3 calendar-summary">
         {[
           ['Entrate', income],
           ['Uscite', expense],

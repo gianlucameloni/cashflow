@@ -117,3 +117,49 @@ test('una regola suggerisce esercente e categoria, le quote devono quadrare', as
     ],
   })
 })
+
+test('menu rendimenti, filtri calendario e tastiera nella nuova ricorrenza', async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 890 })
+  const { navigate, dialog } = await open(page)
+  const overview = page.locator('[data-page="returns"] span')
+  expect(
+    await overview.evaluate(
+      (el) => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1,
+    ),
+  ).toBe(true)
+  await navigate('returns')
+  await expect(page.getByRole('heading', { name: 'Panoramica rendimenti', level: 1 })).toBeVisible()
+  await navigate('calendar')
+  const filters = page.getByRole('combobox')
+  await expect(filters).toHaveCount(3)
+  const positions = await filters.evaluateAll((items) => items.map((el) => el.getBoundingClientRect().top))
+  expect(new Set(positions).size).toBe(1)
+  await navigate('recurring')
+  await page.getByText('Nuova ricorrenza', { exact: true }).click()
+  const kind = dialog.getByLabel('Tipo di spesa')
+  expect(await kind.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight))).toBeGreaterThanOrEqual(
+    32,
+  )
+  if (await kind.evaluate((el) => getComputedStyle(el).appearance === 'base-select')) {
+    await kind.click()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(kind).toHaveValue('fixed')
+    await kind.click()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('select:open')).toHaveCount(0)
+    await expect(kind).toHaveValue('fixed')
+  } else {
+    await kind.selectOption('fixed')
+    await expect(kind).toHaveValue('fixed')
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await dialog.getByText('Tag e note', { exact: true }).click()
+  const notes = dialog.getByRole('textbox', { name: 'Note', exact: true })
+  await notes.click()
+  await notes.fill('Promemoria')
+  await expect(notes).toBeInViewport()
+  await dialog.getByText('Annulla', { exact: true }).click()
+  await expect(dialog).toBeHidden()
+})

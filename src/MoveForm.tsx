@@ -548,14 +548,31 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
             />
           </label>
         )}
-        <label className="fin-wide">
-          Tag separati da virgole
-          <input value={tags} onChange={(e) => setTags(e.target.value)} />
-        </label>
-        <label className="fin-wide">
-          Note
-          <textarea rows={2} value={draft.notes ?? ''} onChange={(e) => patch({ notes: e.target.value })} />
-        </label>
+        <details
+          className="fin-wide fin-extras"
+          open={Boolean(init.tags?.length || init.notes)}
+          onToggle={({ currentTarget }) => {
+            if (currentTarget.open && currentTarget.contains(document.activeElement)) {
+              currentTarget.scrollIntoView({ block: 'nearest' })
+            }
+          }}
+        >
+          <summary>Tag e note</summary>
+          <div className="fin-stack">
+            <label>
+              Tag separati da virgole
+              <input value={tags} onChange={(e) => setTags(e.target.value)} />
+            </label>
+            <label>
+              Note
+              <textarea
+                rows={2}
+                value={draft.notes ?? ''}
+                onChange={(e) => patch({ notes: e.target.value })}
+              />
+            </label>
+          </div>
+        </details>
       </div>
       {error && (
         <div role="alert" className="negative">
