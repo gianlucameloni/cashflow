@@ -1,0 +1,22 @@
+# Stack autonomo per Unraid / Portainer con Caddy sulla stessa rete Docker.
+# Imposta CASHFLOW_HOST sul nome DNS locale e CADDY_NETWORK sulla rete di Caddy.
+services:
+  cashflow:
+    image: ghcr.io/gianlucameloni/cashflow:${CASHFLOW_TAG:-edge}
+    restart: unless-stopped
+    init: true
+    environment:
+      PUID: "${PUID:-99}"
+      PGID: "${PGID:-100}"
+      UMASK: "${UMASK:-002}"
+      TZ: Europe/Rome
+      CASHFLOW_ALLOWED_HOSTS: "${CASHFLOW_HOST:-cashflow.home.arpa}"
+    volumes:
+      - "${CASHFLOW_DATA:-/mnt/user/appdata/cashflow}:/data"
+    networks:
+      - caddy
+    # Caddy raggiunge cashflow:3000. Nessuna porta pubblicata sulla LAN.
+networks:
+  caddy:
+    external: true
+    name: "${CADDY_NETWORK:-caddy}"

@@ -9,3 +9,4 @@
 **/*.sqlite*
 **/.env*
 **/*.csv
+!container/entrypoint.sh

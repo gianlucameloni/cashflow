@@ -77,3 +77,33 @@ test('cash, spending and wealth stay consistent across settlement and principal 
   expect(rows[14].cardDebt).toBe(0)
   expect(rows.slice(13, 16).map((r) => wealthAt(d.assets, r, items).net)).toEqual([260000, 260000, 255000])
 })
+
+test('Caddy HTTPS keeps the allowed Host and origin, forwarded headers cannot bypass checks', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cashflow-proxy-'))
+  const previous = process.env.CASHFLOW_ALLOWED_HOSTS
+  process.env.CASHFLOW_ALLOWED_HOSTS = 'cashflow.home.arpa, Cashflow.Example.LAN'
+  const app = await server(dir, false)
+  try {
+    const host = 'cashflow.home.arpa'
+    const headers = { host, origin: 'https://' + host, 'x-forwarded-proto': 'https' }
+    const payload = (await app.inject({ url: '/api', headers })).json()
+    expect(payload.version).toBe(0)
+    expect((await app.inject({ url: '/api', method: 'PUT', headers, payload })).statusCode).toBe(200)
+    for (const host of ['cashflow.example.lan:8443', '127.0.0.1:3000', '[::1]:3000']) {
+      expect((await app.inject({ url: '/health', headers: { host } })).statusCode).toBe(200)
+    }
+    const denied = await app.inject({
+      url: '/api',
+      headers: { host: 'untrusted.invalid', 'x-forwarded-host': host },
+    })
+    expect(denied.statusCode).toBe(403)
+    expect(
+      (await app.inject({ url: '/api', headers: { ...headers, origin: 'https://other.invalid' } }))
+        .statusCode,
+    ).toBe(403)
+  } finally {
+    await app.close()
+    if (previous === undefined) delete process.env.CASHFLOW_ALLOWED_HOSTS
+    else process.env.CASHFLOW_ALLOWED_HOSTS = previous
+  }
+})
