@@ -1,0 +1,363 @@
+import { useState } from 'react'
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ArrowRight,
+  ChevronRight,
+  Landmark,
+  ChartNoAxesCombined,
+  Wallet,
+  Plus,
+  CreditCard,
+  CalendarDays,
+  TriangleAlert,
+} from 'lucide-react'
+import type { Data, Props, Row } from './types'
+import { today, money, shift, forecast, entries } from './model'
+import { wealthAt, offsetDays, spend, income, sum, splitEntries } from './analytics'
+import { Chart, labelDate } from './ui'
+export function timeline(data: Data, from: string, to: string, account = '', actual = false) {
+  const result: Row[] = []
+  for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = shift(m, 1))
+    result.push(...forecast(data, m, account, actual).rows.filter((r) => r.date >= from && r.date <= to))
+  return result
+}
+export function Trend({
+  rows,
+  alternative,
+  hero = false,
+}: {
+  rows: Row[]
+  alternative?: Row[]
+  hero?: boolean
+}) {
+  const now = today()
+  const color = hero ? '#c3dcd9' : '#809293',
+    line = hero ? '#72ead2' : '#108675'
+  const curve = (name: string, values: (number | null)[], stroke: string, dash = false) => ({
+    name,
+    type: 'line',
+    symbol: 'none',
+    smooth: 0.22,
+    data: values,
+    lineStyle: { color: stroke, width: 2.6, type: dash ? 'dashed' : 'solid' },
+    itemStyle: { color: stroke },
+    areaStyle: {
+      color: {
+        type: 'linear',
+        x: 0,
+        y: 0,
+        x2: 0,
+        y2: 1,
+        colorStops: [
+          { offset: 0, color: stroke + '66' },
+          { offset: 1, color: stroke + '00' },
+        ],
+      },
+    },
+  })
+  return (
+    <Chart
+      height={hero ? 208 : 280}
+      option={{
+        grid: { top: 18, left: 6, right: 25, bottom: 3, containLabel: true },
+        tooltip: { trigger: 'axis', valueFormatter: money },
+        xAxis: {
+          type: 'category',
+          data: rows.map((r) => labelDate(r.date)),
+          boundaryGap: false,
+          axisTick: { show: false },
+          axisLine: { show: false },
+          axisLabel: { color, hideOverlap: true, margin: 14 },
+        },
+        yAxis: {
+          type: 'value',
+          scale: true,
+          splitNumber: 3,
+          axisLabel: {
+            color,
+            formatter: (n: number) =>
+              new Intl.NumberFormat('it-IT', { notation: 'compact', maximumFractionDigits: 1 }).format(
+                n / 100,
+              ) + ' €',
+          },
+          splitLine: { lineStyle: { color: hero ? '#ffffff24' : '#829c9e36', type: 'dashed' } },
+        },
+        series: [
+          curve(
+            'Saldo',
+            rows.map((r) => (r.date <= now ? r.total : null)),
+            line,
+          ),
+          curve(
+            'Previsione',
+            rows.map((r) => (r.date >= now ? r.total : null)),
+            hero ? '#dedb9a' : '#7469db',
+            true,
+          ),
+          ...(alternative
+            ? [
+                curve(
+                  'Simulazione',
+                  alternative.map((r) => r.total),
+                  '#eb8247',
+                ),
+              ]
+            : []),
+        ],
+      }}
+    />
+  )
+}
+export function Warning({ rows, data }: { rows: Row[]; data: Data }) {
+  const alerts = data.accounts.flatMap((a) => {
+    const r = rows.find((r) => r.date >= a.start && r.balances[a.id] < (a.min ?? 0))
+    return r
+      ? [
+          <div key={a.id} className="alert row">
+            <TriangleAlert />
+            {a.name} · Il {labelDate(r.date)} il saldo previsto di{' '}
+            <strong className="amount">{money(r.balances[a.id])}</strong> sarà sotto la soglia di{' '}
+            <span className="amount">{money(a.min ?? 0)}</span>
+          </div>,
+        ]
+      : []
+  })
+  return <>{alerts}</>
+}
+export function Dashboard({
+  data,
+  go,
+  showDemo,
+  openDay,
+}: Props & { showDemo: () => void; openDay: (date: string) => void }) {
+  const [range, setRange] = useState(90)
+  const now = today(),
+    m = now.slice(0, 7),
+    actual = forecast(data, m, '', true).rows[+now.slice(-2) - 1]
+  if (!data.accounts.length && !data.assets.length)
+    return (
+      <div className="stack">
+        <section className="hero welcome">
+          <div>
+            <small>INIZIA DA QUI</small>
+            <h2>
+              Le tue finanze,
+              <br />
+              giorno per giorno.
+            </h2>
+            <p>
+              Inserisci il saldo di un conto per iniziare. Puoi anche esplorare Cashflow con dati di esempio,
+              separati dai tuoi.
+            </p>
+            <div className="row">
+              <button onClick={() => go('accounts')}>
+                <Plus />
+                Aggiungi conto
+              </button>
+              <button className="light" onClick={showDemo}>
+                Esplora la demo <ArrowRight />
+              </button>
+            </div>
+          </div>
+          <div className="illustration" aria-hidden="true">
+            <div className="bankcard">
+              <strong>Cashflow</strong>
+              <CreditCard />
+              <b>••••　••••　••••　4928</b>
+            </div>
+            <div className="bankcard front">
+              <strong>Cashflow</strong>
+              <Landmark />
+              <b>••••　••••　••••　0126</b>
+            </div>
+          </div>
+        </section>
+        <div className="grid3">
+          {(
+            [
+              ['calendar', CalendarDays, 'Calendario', 'Controlla addebiti, scadenze e saldi futuri.'],
+              ['budget', Wallet, 'Budget', 'Pianifica le spese e segui i progressi.'],
+              ['wealth', ChartNoAxesCombined, 'Patrimonio', 'Tieni insieme liquidità, beni e debiti.'],
+            ] as const
+          ).map(([page, Icon, title, text]) => (
+            <button key={page} className="panel intro" onClick={() => go(page)}>
+              <span className="tile">
+                <Icon />
+              </span>
+              <h2>
+                {title} <ArrowRight />
+              </h2>
+              <p>{text}</p>
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  const history = entries(data, '1900-01-01', now).filter((e) => e.item.status !== 'planned')
+  const items = splitEntries(history.filter((e) => e.date.startsWith(m)))
+  const inc = sum(items, income),
+    exp = sum(items, spend)
+  const wealth = wealthAt(data.assets, actual, history)
+  const rows = [
+    ...timeline(data, offsetDays(now, -Math.floor(range * 0.65)), now, '', true),
+    ...timeline(data, offsetDays(now, 1), offsetDays(now, Math.ceil(range * 0.35))),
+  ]
+  const future = timeline(data, now, offsetDays(now, 45))
+  const events = future
+    .flatMap((r) => r.events)
+    .filter((e) => e.date > now && !e.entry?.item.to)
+    .slice(0, 5)
+  const end = forecast(data, m).rows.at(-1)!
+  return (
+    <div className="stack">
+      <Warning rows={future} data={data} />
+      <div className="grid4">
+        {(
+          [
+            ['Patrimonio netto', wealth.net, Landmark, 'wealth', 'purple'],
+            ['Entrate del mese', inc, ArrowDownLeft, 'reports', 'mint'],
+            ['Spese del mese', exp, ArrowUpRight, 'reports', 'pink'],
+            ['Risparmio', inc - exp, Wallet, 'budget', 'gold'],
+          ] as const
+        ).map(([label, n, Icon, page, tone]) => (
+          <button key={label} className="panel kpi" onClick={() => go(page)}>
+            <span className="row">
+              <i className={'tile ' + tone}>
+                <Icon />
+              </i>
+              {label}
+            </span>
+            <b className="amount">{money(n)}</b>
+          </button>
+        ))}
+      </div>
+      <div className="dashboard">
+        <section className="hero">
+          <div className="between">
+            <span>Liquidità totale</span>
+            <div className="switcher">
+              {[30, 90, 180, 365].map((n, i) => (
+                <button key={n} aria-pressed={range === n} onClick={() => setRange(n)}>
+                  {['1M', '3M', '6M', '1A'][i]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <strong className="big amount">{money(actual.total)}</strong>
+          <div className="legend row">
+            <span>Saldo effettivo</span>
+            <span>Previsione</span>
+          </div>
+          <Trend hero rows={rows} />
+          <button className="light" onClick={() => go('forecast')}>
+            Saldo a fine mese <b className="amount">{money(end.total)}</b>
+            <ArrowRight />
+          </button>
+        </section>
+        <section className="panel">
+          <div className="between">
+            <h2>I miei conti</h2>
+            <button className="ghost icon" aria-label="Vedi conti" onClick={() => go('accounts')}>
+              <ArrowRight />
+            </button>
+          </div>
+          {data.accounts
+            .filter((a) => !a.archived)
+            .map((a) => (
+              <button className="lineitem" key={a.id} onClick={() => go('accounts')}>
+                <i className="tile" style={{ color: a.color, background: a.color + '18' }}>
+                  <Landmark />
+                </i>
+                <span>
+                  {a.name}
+                  <small>{a.bank}</small>
+                </span>
+                <b className="amount">{money(actual.balances[a.id])}</b>
+              </button>
+            ))}
+          <div className="between separated">
+            <h2>Carte di credito</h2>
+            <button className="ghost icon" aria-label="Vedi carte" onClick={() => go('cards')}>
+              <ArrowRight />
+            </button>
+          </div>
+          {data.cards
+            .filter((c) => !c.archived)
+            .map((c) => (
+              <button className="lineitem" key={c.id} onClick={() => go('cards')}>
+                <i className="tile purple">
+                  <CreditCard />
+                </i>
+                <span>
+                  {c.name}
+                  <small>{c.last4 ? '•••• ' + c.last4 : 'Chiusura il ' + c.close}</small>
+                </span>
+                <ChevronRight />
+              </button>
+            ))}
+          <div className="between muted">
+            Disponibilità netta <b className="amount">{money(actual.total - actual.cardDebt)}</b>
+          </div>
+        </section>
+        <section className="panel">
+          <div className="between">
+            <h2>Prossime scadenze</h2>
+            <button className="ghost" onClick={() => go('calendar')}>
+              Calendario <ArrowRight />
+            </button>
+          </div>
+          {!events.length && <p>Nessun addebito o accredito nei prossimi 45 giorni.</p>}
+          {events.map((e, i) => (
+            <button key={i} className="lineitem" onClick={() => openDay(e.date)}>
+              <i className="datebox">{labelDate(e.date)}</i>
+              <span>
+                {e.name}
+                <small>{data.accounts.find((a) => a.id === e.account)?.name}</small>
+              </span>
+              <b className={'amount ' + (e.sum > 0 ? 'positive' : '')}>{money(e.sum)}</b>
+            </button>
+          ))}
+        </section>
+        <section className="panel">
+          <div className="between">
+            <h2>Spese del mese</h2>
+            <button className="ghost icon" aria-label="Analisi spese" onClick={() => go('reports')}>
+              <ArrowRight />
+            </button>
+          </div>
+          {!exp ? (
+            <p>Le spese confermate appariranno qui.</p>
+          ) : (
+            <Chart
+              height={250}
+              option={{
+                tooltip: { trigger: 'item', valueFormatter: money },
+                legend: { bottom: 0 },
+                series: [
+                  {
+                    type: 'pie',
+                    center: ['50%', '39%'],
+                    radius: ['45%', '68%'],
+                    itemStyle: { borderRadius: 5 },
+                    padAngle: 2,
+                    label: { show: false },
+                    data: [...new Set(items.map((e) => e.item.category))]
+                      .map((name) => ({
+                        name,
+                        value: sum(
+                          items.filter((e) => e.item.category === name),
+                          spend,
+                        ),
+                      }))
+                      .filter((s) => s.value > 0),
+                  },
+                ],
+              }}
+            />
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}

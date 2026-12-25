@@ -1,0 +1,347 @@
+import { useState } from 'react'
+import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays } from 'lucide-react'
+import { Month, labelDate } from './ui'
+import { MoveForm } from './MoveForm'
+import { timeline, Trend, Warning } from './Dashboard'
+import { offsetDays } from './analytics'
+import { today, money, forecast, local, cents, uid, onDay } from './model'
+import type { Props, Move, Row } from './types'
+export function Calendar(props: Props & { date: string; setDate: (d: string) => void }) {
+  const { data, month, setMonth, date, setDate, page } = props
+  const [mode, view] = useState('Mese'),
+    [account, filter] = useState(''),
+    [edit, form] = useState<{ move?: Move; date: string }>()
+  const [cardId, cardFilter] = useState(''),
+    [type, kindFilter] = useState('')
+  const now = today()
+  const selected = date.startsWith(month) ? date : onDay(month, +date.slice(-2))
+  const { rows, income, expense } = forecast(data, month, account)
+  function visible(r: Row): Row {
+    const match = (n: number, kind?: string) =>
+      !type ||
+      (type === 'transfer'
+        ? kind === 'transfer'
+        : kind !== 'transfer' && (type === 'expense' ? n < 0 : n > 0))
+    return {
+      ...r,
+      events: r.events.filter(
+        (e) => (!cardId || e.bill?.card.id === cardId) && match(e.sum, e.entry?.item.kind),
+      ),
+      purchases: r.purchases.filter((p) => (!cardId || p.card?.id === cardId) && match(p.sum)),
+    }
+  }
+  const day = visible(rows[+selected.slice(-2) - 1])
+  const monday = offsetDays(selected, -((local(selected).getDay() + 6) % 7))
+  const list = (mode === 'Settimana' ? timeline(data, monday, offsetDays(monday, 6), account) : rows).map(
+    visible,
+  )
+  function select(d: string) {
+    setMonth(d.slice(0, 7))
+    setDate(d)
+  }
+  const picker = (
+    <select
+      value={account}
+      onChange={(e) => {
+        filter(e.target.value)
+        cardFilter('')
+      }}
+      aria-label="Conto corrente"
+    >
+      <option value="">Tutti i conti</option>
+      {data.accounts.map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.name}
+        </option>
+      ))}
+    </select>
+  )
+  if (page === 'forecast') return <Simulation {...props} account={account} picker={picker} />
+  function detail(r: Row) {
+    return (
+      <section className="panel stack" key={r.date}>
+        <div className="between">
+          <h2 className="cap">{labelDate(r.date, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+          <button
+            className="icon"
+            aria-label="Aggiungi in questa data"
+            onClick={() => form({ date: r.date })}
+          >
+            <Plus />
+          </button>
+        </div>
+        {!r.events.length && !r.purchases.length && <p>Nessun movimento previsto.</p>}
+        {r.events.map((e, i) => (
+          <div key={i}>
+            <button
+              className="lineitem"
+              onClick={() => (e.bill ? props.go('cards') : form({ date: e.date, move: e.entry?.item }))}
+            >
+              <span>
+                {e.name}
+                <small>
+                  {data.accounts.find((a) => a.id === e.account)?.name} ·{' '}
+                  {e.bill
+                    ? e.bill.paid
+                      ? 'Pagato'
+                      : 'Previsto'
+                    : e.entry?.item.status === 'planned' || e.date > now
+                      ? 'Previsto'
+                      : 'Confermato'}
+                </small>
+              </span>
+              <b className={'amount ' + (e.sum < 0 ? 'negative' : 'positive')}>{money(e.sum)}</b>
+            </button>
+            {e.bill && (
+              <details>
+                <summary>Estratto conto · {e.bill.lines.length} operazioni</summary>
+                {e.bill.lines.map((l) => (
+                  <button
+                    className="lineitem"
+                    key={l.item.id + l.date}
+                    onClick={() => form({ move: l.item, date: l.date })}
+                  >
+                    <span>
+                      {labelDate(l.date)} · {l.item.name}
+                    </span>
+                    <b className="amount">{money(l.sum)}</b>
+                  </button>
+                ))}
+              </details>
+            )}
+          </div>
+        ))}
+        {r.purchases.map((p) => (
+          <button key={p.item.id} className="lineitem" onClick={() => form({ move: p.item, date: r.date })}>
+            <CreditCard />
+            <span>
+              {p.item.name}
+              <small>
+                {p.card?.name} · Addebito {labelDate(p.pay!)}
+              </small>
+            </span>
+            <b className="amount">{money(p.sum)}</b>
+          </button>
+        ))}
+        <div className="stack separated">
+          <strong>Saldi previsti a fine giornata</strong>
+          {Object.entries(r.balances).map(([id, n]) => (
+            <div key={id} className="between muted">
+              {data.accounts.find((a) => a.id === id)?.name}
+              <b className="amount">{money(n)}</b>
+            </div>
+          ))}
+          <div className="between">
+            <b>Totale</b>
+            <strong className="amount">{money(r.total)}</strong>
+          </div>
+        </div>
+      </section>
+    )
+  }
+  return (
+    <div className="stack">
+      <div className="between">
+        <div className="row">
+          <Month month={month} setMonth={setMonth} />
+          <button onClick={() => select(now)}>Oggi</button>
+          {picker}
+        </div>
+        <div className="row">
+          {['Mese', 'Settimana', 'Agenda'].map((m) => (
+            <button key={m} className={m === mode ? 'primary' : ''} onClick={() => view(m)}>
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="row">
+        <select aria-label="Carta" value={cardId} onChange={(e) => cardFilter(e.target.value)}>
+          <option value="">Tutte le carte</option>
+          {data.cards
+            .filter((c) => !account || c.account === account)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+        </select>
+        <select aria-label="Tipo di movimento" value={type} onChange={(e) => kindFilter(e.target.value)}>
+          <option value="">Tutti i movimenti</option>
+          <option value="expense">Uscite</option>
+          <option value="income">Entrate</option>
+          <option value="transfer">Giroconti</option>
+        </select>
+        {(cardId || type) && (
+          <small>
+            I filtri cambiano le operazioni visibili. I saldi e i totali comprendono tutti i movimenti dei
+            conti selezionati.
+          </small>
+        )}
+      </div>
+      <Warning data={data} rows={rows.filter((r) => r.date >= now)} />
+      <div className="grid3">
+        {[
+          ['Entrate', income],
+          ['Uscite', expense],
+          ['Saldo a fine mese', rows.at(-1)!.total],
+        ].map(([label, n]) => (
+          <div key={label} className="panel between">
+            {label}
+            <b className="amount">{money(+n)}</b>
+          </div>
+        ))}
+      </div>
+      {mode !== 'Mese' ? (
+        <>
+          {mode === 'Settimana' && (
+            <div className="row">
+              <button onClick={() => select(offsetDays(selected, -7))}>
+                <ChevronLeft />
+                Precedente
+              </button>
+              <button onClick={() => select(offsetDays(selected, 7))}>
+                Successiva
+                <ChevronRight />
+              </button>
+            </div>
+          )}
+          {list.some((r) => mode === 'Settimana' || r.events.length || r.purchases.length) ? (
+            list.filter((r) => mode === 'Settimana' || r.events.length || r.purchases.length).map(detail)
+          ) : (
+            <p>Nessuna operazione nel mese.</p>
+          )}
+        </>
+      ) : (
+        <div className="calendar">
+          <div className="panel monthgrid">
+            {['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'].map((d) => (
+              <b className="muted" key={d}>
+                {d}
+              </b>
+            ))}
+            {list.map((r, i) => {
+              const net = r.events.reduce((s, e) => s + e.sum, 0)
+              return (
+                <button
+                  key={r.date}
+                  aria-label={r.date}
+                  style={i === 0 ? { gridColumnStart: ((local(r.date).getDay() + 6) % 7) + 1 } : undefined}
+                  className={r.date === selected ? 'selected' : ''}
+                  onClick={() => select(r.date)}
+                >
+                  <span className={r.date === now ? 'today' : ''}>{i + 1}</span>
+                  {r.events.length > 0 && (
+                    <b className={'amount ' + (net < 0 ? 'negative' : 'positive')}>
+                      {net > 0 ? '+' : ''}
+                      {money(net)}
+                    </b>
+                  )}
+                  {!!r.purchases.length && <CreditCard size={14} />}
+                  <small className="amount">{money(r.total)}</small>
+                </button>
+              )
+            })}
+          </div>
+          {detail(day)}
+        </div>
+      )}
+      {edit && (
+        <MoveForm
+          {...props}
+          {...edit}
+          source={edit.move?.account || cardId || account || undefined}
+          onClose={() => form(undefined)}
+        />
+      )}
+    </div>
+  )
+}
+function Simulation({ account, picker, data }: Props & { account: string; picker: React.ReactNode }) {
+  const [range, horizon] = useState(90),
+    [source, choose] = useState(data.accounts[0]?.id ?? ''),
+    [value, change] = useState(''),
+    [date, set] = useState(today())
+  const end = offsetDays(today(), range)
+  const rows = timeline(data, today(), end, account)
+  const instrument = [...data.accounts, ...data.cards].find((a) => a.id === source)
+  const valid = !!instrument && date >= instrument.start && date >= today() && date <= end && cents(value) > 0
+  const sim: Move = {
+    id: uid(),
+    name: 'Simulazione',
+    account: source,
+    value: -cents(value),
+    start: date,
+    category: 'Altro',
+  }
+  const alt = valid ? timeline({ ...data, moves: [...data.moves, sim] }, today(), end, account) : undefined
+  const first = alt?.find((r, i) => r.total !== rows[i].total)
+  return (
+    <div className="stack">
+      <div className="between">
+        {picker}
+        <div className="row">
+          {[30, 90, 180, 365].map((n) => (
+            <button key={n} className={range === n ? 'primary' : ''} onClick={() => horizon(n)}>
+              {n} giorni
+            </button>
+          ))}
+        </div>
+      </div>
+      <section className="panel stack">
+        <div className="between">
+          <h2>Liquidità prevista</h2>
+          <b className="amount">{money(rows.at(-1)!.total)}</b>
+        </div>
+        <Trend rows={rows} alternative={alt} />
+        <div className="row">
+          <CalendarDays />
+          Al {labelDate(end)} · tratteggio viola per la previsione{alt && ', arancione per la simulazione'}
+        </div>
+      </section>
+      <section className="panel stack">
+        <h2>Simula una spesa</h2>
+        <p>La simulazione è temporanea. Nessun movimento verrà registrato.</p>
+        <div className="grid3">
+          <label>
+            Importo (€)
+            <input
+              inputMode="decimal"
+              placeholder="0,00"
+              value={value}
+              onChange={(e) => change(e.target.value)}
+            />
+          </label>
+          <label>
+            Strumento
+            <select value={source} onChange={(e) => choose(e.target.value)}>
+              {[...data.accounts, ...data.cards].map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Data
+            <input type="date" min={today()} max={end} value={date} onChange={(e) => set(e.target.value)} />
+          </label>
+        </div>
+        {value &&
+          (alt ? (
+            first ? (
+              <div className="between">
+                Addebito il {labelDate(first.date)} · saldo finale simulato{' '}
+                <b className="amount">{money(alt.at(-1)!.total)}</b>
+              </div>
+            ) : (
+              <p>Nessun effetto nel periodo e sui conti selezionati.</p>
+            )
+          ) : (
+            <p>Controlla strumento, data e importo.</p>
+          ))}
+      </section>
+      <Warning rows={alt ?? rows} data={data} />
+    </div>
+  )
+}

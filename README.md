@@ -1,0 +1,46 @@
+# Cashflow
+
+Cashflow è un’applicazione personale per analizzare lo storico delle spese, pianificare il budget, prevedere la liquidità e seguire il patrimonio netto. Una sola istanza, in italiano e in euro. Non servono servizi cloud né credenziali bancarie.
+
+## Avvio
+
+Con Docker Compose v2, dalla cartella del progetto:
+
+```sh
+docker compose up -d --build
+```
+
+Apri [Cashflow](http://localhost:8080). La demo usa dati inventati e perde le modifiche quando esci o ricarichi la pagina. L’archivio reale parte vuoto.
+
+Per utilizzare il canale Edge già pubblicato su GHCR:
+
+```sh
+CASHFLOW_TAG=edge docker compose up -d --pull always --no-build
+```
+
+Dopo la prima release puoi sostituire `edge` con `stable` oppure fissare la versione. Se il pacchetto è privato serve accesso in lettura su GHCR. Puoi cambiare porta impostando `CASHFLOW_PORT`. I [dettagli di distribuzione](docs/guide/development.md) includono CI, canali, verifiche e rilascio manuale.
+
+## Prima configurazione
+
+1. In **Conti** crea un conto con il saldo all’inizio della giornata indicata. Scegli una data precedente al primo acquisto da importare. Se usi il saldo di oggi, evita di inserire di nuovo le operazioni già incluse.
+2. In **Carte di credito** scegli conto, data iniziale, chiusura e pagamento. Gli acquisti del giorno di chiusura fanno parte dell’estratto. Se il giorno di pagamento è uguale o precedente alla chiusura, l’addebito avviene nel mese successivo. Un giorno mancante diventa l’ultimo del mese.
+3. In **Categorie e regole** associa una parte della descrizione a esercente e categoria. In **Dati e backup** puoi importare CSV anche con intestazioni personalizzate. Associa le colonne e controlla i possibili duplicati prima di confermare. Seleziona un altro conto per i giroconti rilevati. Evita di importare come spesa l’addebito dell’estratto conto già generato da Cashflow.
+4. Registra le spese, gli accrediti e le ricorrenze. Un movimento confermato ricorrente entra nel consuntivo alla sua data. Un movimento previsto rimane fuori dal consuntivo finché non viene confermato. Puoi cambiare solo un’occorrenza o l’intera serie.
+5. In **Calendario** seleziona un giorno per leggere il saldo di ciascun conto dopo gli addebiti. In **Previsioni** simula una spesa anche a credito. Le proiezioni includono le operazioni previste ancora aperte e non interrogano le banche.
+
+## Leggere i risultati
+
+- **Report** ed **Esercenti** mostrano i movimenti confermati fino a oggi. Confronta periodi, apri i dettagli dei grafici e salva i filtri. I periodi salvati hanno date fisse.
+- **Budget** considera l’acquisto alla data di spesa. Il pagamento della carta riduce la liquidità bancaria e il debito. Non genera una seconda spesa. Gli estratti sono considerati saldati alla scadenza salvo correzione manuale. Un saldo a credito è trattato come accredito alla scadenza.
+- **Patrimonio** somma i saldi e i valori manuali e sottrae i debiti. Le valutazioni sono di fine giornata. Per una rata puoi collegare la quota capitale a una passività esistente e classificare gli interessi come spesa. Inserisci il valore iniziale del debito prima della prima rata. Le quote successive aggiornano il capitale fino alla prossima valutazione. Gli investimenti hanno valori manuali, senza quotazioni né gestione titoli.
+- I **giroconti** hanno due contropartite collegate. Le rettifiche di riconciliazione modificano i saldi senza creare spese o ricavi. Le categorie gerarchiche usano il separatore ` / `, ad esempio `Casa / Mutuo`.
+
+## Dati e sicurezza
+
+Compose pubblica il servizio solo su 127.0.0.1. **Non c’è autenticazione**. Chi raggiunge il servizio può leggere e modificare l’intero archivio. Mantieni l’accesso locale. Il pulsante privacy maschera visivamente gli importi. Il database SQLite e i backup non sono cifrati dall’applicazione.
+
+Il volume `cashflow-data` contiene `/data/cashflow.sqlite`. `docker compose down` conserva il volume. L’opzione `-v` lo elimina. Fai un backup JSON prima degli aggiornamenti e prova il ripristino in una seconda istanza isolata. Il ripristino sostituisce l’archivio. Il CSV serve per analisi esterne e non comprende tutti i dati. Il server salva l’archivio come documento versionato, con un limite di 32 MiB per richiesta. In caso di conflitto fra schede, ricarica prima di ripetere la modifica.
+
+## Sviluppo
+
+React, TypeScript, Vite, Tailwind CSS, Radix Dialog, Lucide, ECharts, Fastify, Zod, Drizzle e SQLite. Leggi la [guida di sviluppo](docs/guide/development.md), i [principi del prodotto](docs/PRODUCT.md), le [convenzioni UI](docs/UI.md) e le [note sui file adattati da FlacFlow](docs/licenses/README.md).

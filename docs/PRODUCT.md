@@ -1,0 +1,42 @@
+# What Cashflow is for
+
+Cashflow helps one person understand past spending, decide what they can
+afford, plan bank balances and track net worth. Each total should be traceable
+to dated records. Someone deciding whether an account can cover a bill needs
+the date, the account and the balance after that payment.
+
+| Question | View | What belongs there |
+| --- | --- | --- |
+| Where did my money go? | History | Purchases, refunds, categories, merchants and source records |
+| How much can I spend? | Budget | Limits, actual spending and future commitments for the period |
+| Will the account cover my bills? | Calendar | Cash movements by account and expected end-of-day balances |
+| What do I own and owe? | Net worth | Cash, dated asset values, liabilities and outstanding credit |
+
+## Keep the views consistent
+
+A €120 card purchase on 20 January uses €120 of January's budget and adds a
+€120 liability. Net worth falls by €120. If the bank collects on 15 February,
+cash and card debt both fall by €120 that day. Spending and net worth do not
+change a second time. Show the underlying purchases on the bill.
+
+A transfer moves cash between accounts. It leaves total cash, spending and
+net worth unchanged. Keep both sides linked through edits and deletion.
+A valuation changes net worth on its effective date. It creates no cash entry.
+Use the latest value available on the date being viewed.
+
+Store amounts as integer euro cents. Interpret due dates as calendar dates.
+Distinguish planned, posted and cancelled entries wherever the distinction
+changes a decision. Show which account may fall below its threshold even if
+the combined balance stays positive.
+
+## Boundaries
+
+Keep the app usable offline after setup. One installation has one ledger,
+one currency (EUR) and no sign-in. Anyone who can reach the app can access
+its data. Keep Compose bound to loopback. Never send financial records to
+external services for analysis or include real records in tests and reports.
+
+Favor a short path from the first account to the first movement. Keep advanced
+settings close to the decisions they affect. Preview imports, explain bulk
+changes and preserve a recovery path for destructive operations. Record any
+agreed exceptions here.

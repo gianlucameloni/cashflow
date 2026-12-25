@@ -1,0 +1,104 @@
+export type Account = {
+  id: string
+  name: string
+  start: string
+  value: number
+  bank?: string
+  color?: string
+  min?: number
+  iban?: string
+  archived?: boolean
+  kind?: 'current' | 'cash' | 'deposit'
+}
+export type Card = {
+  id: string
+  name: string
+  start: string
+  account: string
+  close: number
+  pay: number
+  limit: number
+  color?: string
+  last4?: string
+  circuit?: string
+  archived?: boolean
+}
+export type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly'
+export type Move = {
+  id: string
+  name: string
+  start: string
+  account: string
+  value: number
+  category: string
+  merchant?: string
+  tags?: string[]
+  notes?: string
+  to?: string
+  kind?: 'income' | 'expense' | 'refund' | 'transfer' | 'adjustment'
+  cost?: 'fixed' | 'variable' | 'optional'
+  status?: 'planned' | 'confirmed' | 'cancelled'
+  frequency?: Frequency
+  anchorDay?: number
+  interval?: number
+  end?: string
+  skip?: string[]
+  paused?: boolean
+  pausedFrom?: string
+  estimated?: boolean
+  splits?: { category: string; value: number; asset?: string }[]
+  batch?: string
+}
+export type Asset = {
+  id: string
+  name: string
+  kind: string
+  debt: boolean
+  history: { date: string; value: number }[]
+}
+export type Data = {
+  accounts: Account[]
+  cards: Card[]
+  moves: Move[]
+  categories: { name: string; color: string; icon: string }[]
+  rules: { match: string; category: string; merchant?: string }[]
+  payments: Record<string, { date: string; paid: boolean }>
+  budgets: {
+    id: string
+    month: string
+    category: string
+    value: number
+    rollover?: boolean
+    threshold?: number
+  }[]
+  goals: { id: string; name: string; target: number; saved: number; date: string }[]
+  assets: Asset[]
+  reports: { name: string; filters: Record<string, string> }[]
+}
+export type Entry = { item: Move; date: string; account: string; sum: number; card?: Card; pay?: string }
+export type Bill = {
+  id: string
+  card: Card
+  close: string
+  date: string
+  sum: number
+  lines: Entry[]
+  paid: boolean
+}
+export type Event = { name: string; date: string; account: string; sum: number; entry?: Entry; bill?: Bill }
+export type Row = {
+  date: string
+  events: Event[]
+  purchases: Entry[]
+  balances: Record<string, number>
+  total: number
+  cardDebt: number
+}
+export type Props = {
+  data: Data
+  save: (next: Data) => Promise<boolean>
+  month: string
+  setMonth: (m: string) => void
+  page: string
+  go: (page: string) => void
+}

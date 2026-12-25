@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cashflow product review"
+  short_description: "Review feature fit and personal finance workflows in Cashflow"
+  default_prompt: "Use $cashflow-product-review to assess how this change fits Cashflow."

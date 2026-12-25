@@ -1,0 +1,16 @@
+# Build the checkout by default. See docs/guide/development.md for GHCR channels.
+services:
+  cashflow:
+    image: ghcr.io/gianlucameloni/cashflow:${CASHFLOW_TAG:-local}
+    build: .
+    pull_policy: build
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:${CASHFLOW_PORT:-8080}:3000"
+    environment:
+      TZ: Europe/Rome
+    volumes:
+      - cashflow-data:/data
+volumes:
+  cashflow-data:

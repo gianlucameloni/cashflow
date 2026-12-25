@@ -1,0 +1,90 @@
+# Adapted from FlacFlow for Cashflow, 2026-12-25. See docs/licenses/README.md.
+name: Publish stable release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview without creating a release
+        type: boolean
+        default: true
+      expected_sha:
+        description: Full SHA of the approved Edge build
+        type: string
+        required: true
+concurrency:
+  group: stable-release
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+  packages: read
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Require a green nightly after a nightly failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?branch=main&status=completed&per_page=1" --jq '.workflow_runs[0].conclusion // "none"')
+          if [[ "$last" != success && "$last" != none ]]; then
+            echo "::error::Fix the nightly failure and rerun Nightly CI on main."
+            exit 1
+          fi
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.expected_sha }}
+        run: |
+          test "$EXPECTED" = "$GITHUB_SHA"
+          python3 scripts/ci/channel.py candidate
+  checks:
+    needs: candidate
+    uses: ./.github/workflows/ci.yml
+  release:
+    name: Release (semantic-release)
+    needs: checks
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: read
+      contents: write        # tags + GitHub Releases
+      issues: write          # release comments on referenced issues
+      pull-requests: write   # release comments on merged PRs
+    outputs:
+      published: ${{ steps.semrel.outputs.new_release_published }}
+      version: ${{ steps.semrel.outputs.new_release_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # semantic-release needs the full history and tags
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: python3 scripts/ci/channel.py candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: semrel
+        uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v8.1.4
+        with:
+          semantic_version: 25.0.9
+          dry_run: ${{ inputs.dry_run }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Report release decision
+        env:
+          VERSION: ${{ steps.semrel.outputs.new_release_version }}
+          PUBLISHED: ${{ steps.semrel.outputs.new_release_published }}
+        run: echo "Version $VERSION (published $PUBLISHED)" >> "$GITHUB_STEP_SUMMARY"
+
+  images:
+    needs: release
+    if: "!inputs.dry_run && needs.release.outputs.published == 'true'"
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images.yml
+    with:
+      version: ${{ needs.release.outputs.version }}

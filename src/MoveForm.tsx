@@ -1,0 +1,567 @@
+import { useState, type FormEvent } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import type { Props, Move, Frequency } from './types'
+import { billing, cents, money, today, uid } from './model'
+import { Modal } from './ui'
+import { addCategories, asSingle, categoryNames, replaceOccurrence, suggest, type Scope } from './financeOps'
+import './finance.css'
+
+type FormProps = Props & {
+  date: string
+  onClose: () => void
+  move?: Move
+  duplicate?: boolean
+  recurring?: boolean
+  source?: string
+  series?: boolean
+}
+
+export const euro = (n: number) => (n / 100).toFixed(2).replace('.', ',')
+export const pretty = (s: string) => s.split('-').reverse().join('/')
+export const kindNames = {
+  expense: 'Uscita',
+  income: 'Entrata',
+  refund: 'Rimborso',
+  transfer: 'Giroconto',
+  adjustment: 'Rettifica',
+}
+export const statusNames = { confirmed: 'Confermato', planned: 'Previsto', cancelled: 'Annullato' }
+export const periods: Record<Frequency, string> = {
+  daily: 'giorni',
+  weekly: 'settimane',
+  monthly: 'mesi',
+  yearly: 'anni',
+}
+const presets: Record<string, string> = {
+  '': 'Una volta',
+  'daily-1': 'Ogni giorno',
+  'weekly-1': 'Ogni settimana',
+  'weekly-2': 'Ogni due settimane',
+  'monthly-1': 'Ogni mese',
+  'monthly-2': 'Ogni due mesi',
+  'monthly-3': 'Ogni trimestre',
+  'monthly-6': 'Ogni semestre',
+  'yearly-1': 'Ogni anno',
+  custom: 'Personalizzata',
+}
+export function rhythm(m: Move) {
+  if (!m.frequency) return presets['']
+  return presets[m.frequency + '-' + (m.interval ?? 1)] ?? 'Ogni ' + m.interval + ' ' + periods[m.frequency]
+}
+
+export function CashInput({
+  value,
+  set,
+  negative = false,
+  optional = false,
+  placeholder = '0,00',
+}: {
+  value: string
+  set: (v: string) => void
+  negative?: boolean
+  optional?: boolean
+  placeholder?: string
+}) {
+  return (
+    <input
+      inputMode="decimal"
+      className="amount"
+      required={!optional}
+      value={value}
+      pattern={(negative ? '-?' : '') + '[0-9]+([,.][0-9]{1,2})?'}
+      placeholder={placeholder}
+      title="Importo in euro con al massimo due decimali, senza separatori delle migliaia"
+      onChange={(e) => set(e.target.value)}
+    />
+  )
+}
+
+export function MoveForm(props: FormProps) {
+  const { move, duplicate, date, series, onClose, go, data } = props
+  const editing = duplicate ? undefined : move
+  const [scope, setScope] = useState<Scope>(editing?.frequency && !series ? 'one' : 'series')
+  if (!data.accounts.length) {
+    return (
+      <Modal title="Nuovo movimento" onClose={onClose}>
+        <div className="fin-stack">
+          <p>Per registrare il primo movimento, aggiungi il conto su cui entrerà o uscirà il denaro.</p>
+          <button
+            className="primary"
+            onClick={() => {
+              onClose()
+              go('accounts')
+            }}
+          >
+            Vai ai conti
+          </button>
+        </div>
+      </Modal>
+    )
+  }
+  const title = duplicate
+    ? 'Duplica movimento'
+    : editing
+      ? 'Modifica movimento'
+      : props.recurring
+        ? 'Nuova ricorrenza'
+        : 'Nuovo movimento'
+  const source = props.source ?? data.accounts.find((a) => !a.archived)?.id ?? ''
+  let init: Move = move ?? {
+    id: uid(),
+    name: '',
+    category: '',
+    start: date,
+    account: source,
+    value: 0,
+    frequency: props.recurring ? 'monthly' : undefined,
+  }
+  if (duplicate) init = { ...asSingle(init, today()), batch: undefined }
+  if (scope !== 'series') init = { ...init, start: date }
+  return (
+    <Modal title={title} onClose={onClose}>
+      <div className="fin-stack">
+        {editing?.frequency && !series && (
+          <label>
+            Applica le modifiche a
+            <select value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
+              <option value="one">Solo il {pretty(date)}</option>
+              <option value="future">Dal {pretty(date)} in poi</option>
+              <option value="series">Tutta la serie</option>
+            </select>
+          </label>
+        )}
+        <Editor key={scope} {...props} move={editing} scope={scope} init={init} />
+      </div>
+    </Modal>
+  )
+}
+
+function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { init: Move; scope: Scope }) {
+  const [draft, setDraft] = useState(init)
+  const [value, setValue] = useState(
+    init.value ? euro(init.kind === 'adjustment' ? init.value : Math.abs(init.value)) : '',
+  )
+  const [parts, setParts] = useState<{ category: string; value: string; asset?: string }[]>(
+    init.splits?.map((s) => ({ asset: s.asset, category: s.category, value: euro(Math.abs(s.value)) })) ?? [],
+  )
+  const [tags, setTags] = useState(init.tags?.join(', ') ?? '')
+  const [custom, setCustom] = useState(
+    Boolean(init.frequency && !presets[init.frequency + '-' + (init.interval ?? 1)]),
+  )
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const kind = draft.kind ?? (draft.value > 0 ? 'income' : 'expense')
+  const transfer = kind === 'transfer'
+  const simple = transfer || kind === 'adjustment'
+  const sources = [...data.accounts, ...(simple || kind === 'income' ? [] : data.cards)].filter(
+    (a) => !a.archived || a.id === move?.account,
+  )
+  const destinations = data.accounts.filter(
+    (a) => a.id !== draft.account && (!a.archived || a.id === move?.to),
+  )
+  const card = data.cards.find((c) => c.id === draft.account)
+  const rule = suggest(data, draft.name)
+  const categories = categoryNames(data)
+  const frequency = draft.frequency
+  const split = !simple && parts.length > 0
+  const delta = cents(value) - parts.reduce((sum, p) => sum + cents(p.value), 0)
+  const patch = (p: Partial<Move>) => setDraft({ ...draft, ...p })
+  const cycle = card && draft.start ? billing(card, draft.start) : undefined
+  const payment = card && cycle ? (data.payments[card.id + ':' + cycle.close]?.date ?? cycle.pay) : undefined
+  const status = draft.status ?? (draft.start > today() && !frequency ? 'planned' : 'confirmed')
+  async function commit(next: Move | undefined) {
+    const moves = move
+      ? replaceOccurrence(data.moves, move, date, scope, next)
+      : next
+        ? [...data.moves, next]
+        : data.moves
+    const names = next?.splits?.map((s) => s.category) ?? (next ? [next.category] : [])
+    setBusy(true)
+    try {
+      if (await save(addCategories({ ...data, moves }, names))) onClose()
+      else setError('Salvataggio non riuscito. Verifica le date e i dati inseriti.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    const n = cents(value)
+    if (!n || !draft.name.trim()) return setError('Inserisci la descrizione e un importo diverso da zero.')
+    if (!sources.some((a) => a.id === draft.account)) return setError('Scegli un conto valido.')
+    if (transfer && !destinations.some((a) => a.id === draft.to))
+      return setError('Seleziona un secondo conto per il giroconto.')
+    if (transfer && destinations.some((a) => a.id === draft.to && a.start > draft.start))
+      return setError('La data precede il saldo iniziale del conto di destinazione.')
+    if (scope === 'future' && draft.start < date)
+      return setError('Per cambiare le date precedenti modifica tutta la serie.')
+    const sign = transfer || kind === 'expense' ? -1 : 1
+    const splits = split
+      ? parts.map((p) => ({
+          category: p.category.trim(),
+          asset: kind === 'expense' ? p.asset : undefined,
+          value: sign * cents(p.value),
+        }))
+      : undefined
+    if (splits && (delta !== 0 || splits.some((s) => !s.category || !s.value)))
+      return setError('Verifica che ogni quota abbia una categoria e che il totale coincida con l’importo.')
+    const category = simple
+      ? ''
+      : (splits?.[0]?.category ?? (draft.category.trim() || rule?.category || 'Altro'))
+    void commit({
+      ...draft,
+      kind,
+      status,
+      name: draft.name.trim(),
+      value: sign * n,
+      category,
+      splits,
+      cost: kind === 'expense' ? (draft.cost ?? 'variable') : undefined,
+      merchant: simple ? undefined : draft.merchant?.trim() || rule?.merchant,
+      tags: [
+        ...new Set(
+          tags
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean),
+        ),
+      ],
+      to: transfer ? draft.to : undefined,
+      frequency: scope === 'one' ? undefined : frequency,
+      interval: frequency ? (draft.interval ?? 1) : undefined,
+      end: frequency ? draft.end || undefined : undefined,
+      skip: frequency ? draft.skip : undefined,
+      paused: frequency ? draft.paused : undefined,
+      pausedFrom: frequency ? draft.pausedFrom : undefined,
+      anchorDay:
+        frequency && draft.start === init.start && frequency === init.frequency ? draft.anchorDay : undefined,
+    })
+  }
+  function remove() {
+    const question =
+      scope === 'one'
+        ? 'Saltare questa occorrenza?'
+        : scope === 'future'
+          ? 'Eliminare questa occorrenza e le successive?'
+          : move?.frequency
+            ? 'Eliminare tutta la serie, incluso lo storico?'
+            : 'Eliminare questo movimento?'
+    if (confirm(question)) void commit(undefined)
+  }
+  return (
+    <form className="fin-stack" onSubmit={submit}>
+      <div className="fin-fields">
+        <label>
+          Tipo
+          <select
+            value={kind}
+            onChange={(e) => {
+              const k = e.target.value as Move['kind']
+              const bankOnly = k === 'transfer' || k === 'income' || k === 'adjustment'
+              patch({ kind: k, account: bankOnly && card ? card.account : draft.account, to: undefined })
+              if (k !== 'adjustment') setValue(value.replace(/^-/, ''))
+            }}
+          >
+            {Object.entries(kindNames).map(([v, n]) => (
+              <option key={v} value={v}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Importo (€)
+          <CashInput negative={kind === 'adjustment'} value={value} set={setValue} />
+        </label>
+        <label className="fin-wide">
+          Descrizione
+          <input
+            required
+            maxLength={100}
+            value={draft.name}
+            onChange={(e) => patch({ name: e.target.value })}
+            placeholder="Es. Spesa settimanale"
+          />
+        </label>
+        <label>
+          {transfer ? 'Da' : 'Conto o carta'}
+          <select
+            required
+            value={draft.account}
+            onChange={(e) => patch({ account: e.target.value, to: undefined })}
+          >
+            <option value="">Scegli…</option>
+            {sources.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+                {'pay' in a ? ' · Carta' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        {transfer && (
+          <label>
+            A
+            <select required value={draft.to ?? ''} onChange={(e) => patch({ to: e.target.value })}>
+              <option value="">Scegli…</option>
+              {destinations.map((a) => (
+                <option value={a.id} key={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            {!destinations.length && <small>Serve un altro conto attivo.</small>}
+          </label>
+        )}
+        <label>
+          {frequency && scope !== 'one' ? 'Prima data' : 'Data'}
+          <input
+            type="date"
+            required
+            min={sources.find((a) => a.id === draft.account)?.start}
+            value={draft.start}
+            onChange={(e) => patch({ start: e.target.value })}
+          />
+        </label>
+        {card && payment && (
+          <span className="fin-sub fin-wide">
+            Addebito previsto il {pretty(payment)} su {data.accounts.find((a) => a.id === card.account)?.name}
+          </span>
+        )}
+        {!simple && (
+          <>
+            {!split && (
+              <label>
+                Categoria
+                <input
+                  list="move-categories"
+                  value={draft.category}
+                  placeholder={rule?.category || 'Altro'}
+                  onChange={(e) => patch({ category: e.target.value })}
+                />
+              </label>
+            )}
+            <label>
+              Esercente o beneficiario
+              <input
+                list="move-merchants"
+                value={draft.merchant ?? ''}
+                placeholder={rule?.merchant ?? 'Facoltativo'}
+                onChange={(e) => patch({ merchant: e.target.value })}
+              />
+            </label>
+            <datalist id="move-categories">
+              {categories.map((c) => (
+                <option value={c} key={c} />
+              ))}
+            </datalist>
+            <datalist id="move-merchants">
+              {[...new Set(data.moves.map((m) => m.merchant).filter(Boolean))].map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+            {kind === 'expense' && (
+              <label>
+                Tipo di spesa
+                <select
+                  value={draft.cost ?? 'variable'}
+                  onChange={(e) => patch({ cost: e.target.value as Move['cost'] })}
+                >
+                  <option value="variable">Variabile</option>
+                  <option value="fixed">Fissa</option>
+                  <option value="optional">Discrezionale</option>
+                </select>
+              </label>
+            )}
+          </>
+        )}
+        <label>
+          Stato
+          <select value={status} onChange={(e) => patch({ status: e.target.value as Move['status'] })}>
+            {Object.entries(statusNames).map(([v, n]) => (
+              <option key={v} value={v}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!simple && (
+          <div className="fin-wide fin-stack">
+            {parts.map((p, i) => (
+              <div key={i} className="fin-splits">
+                <label>
+                  Categoria {i + 1}
+                  <input
+                    required
+                    list="move-categories"
+                    value={p.category}
+                    onChange={(e) =>
+                      setParts(parts.map((s, j) => (j === i ? { ...s, category: e.target.value } : s)))
+                    }
+                  />
+                </label>
+                <label>
+                  Quota (€)
+                  <CashInput
+                    value={p.value}
+                    set={(v) => setParts(parts.map((s, j) => (j === i ? { ...s, value: v } : s)))}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label="Rimuovi quota"
+                  onClick={() => setParts(parts.filter((_, j) => j !== i))}
+                >
+                  <Trash2 size={16} />
+                </button>
+                {kind === 'expense' && !!data.assets.length && (
+                  <label className="fin-wide">
+                    Destinazione della quota
+                    <select
+                      value={p.asset ?? ''}
+                      onChange={(e) =>
+                        setParts(
+                          parts.map((s, j) => (j === i ? { ...s, asset: e.target.value || undefined } : s)),
+                        )
+                      }
+                    >
+                      <option value="">Spesa</option>
+                      {data.assets.map((a) => (
+                        <option value={a.id} key={a.id}>
+                          {a.debt ? 'Riduci il debito' : 'Incrementa il valore'} · {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            ))}
+            <div className="fin-between">
+              <button
+                type="button"
+                onClick={() =>
+                  setParts(
+                    split
+                      ? [...parts, { category: '', value: '' }]
+                      : [
+                          { category: draft.category || rule?.category || '', value: '' },
+                          { category: '', value: '' },
+                        ],
+                  )
+                }
+              >
+                <Plus size={15} />
+                {split ? 'Altra quota' : 'Dividi tra categorie'}
+              </button>
+              {split && (
+                <span className={'amount ' + (delta ? 'negative' : 'positive')}>
+                  Da assegnare {money(delta || 0)}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+        {scope !== 'one' && (
+          <>
+            <label>
+              Frequenza
+              <select
+                value={custom ? 'custom' : frequency ? frequency + '-' + (draft.interval ?? 1) : ''}
+                onChange={(e) => {
+                  setCustom(e.target.value === 'custom')
+                  if (e.target.value === 'custom')
+                    patch({ frequency: frequency ?? 'monthly', interval: draft.interval ?? 1 })
+                  else {
+                    const [unit, n] = e.target.value.split('-')
+                    patch({ frequency: (unit as Frequency) || undefined, interval: Number(n) || 1 })
+                  }
+                }}
+              >
+                {Object.entries(presets).map(([v, n]) => (
+                  <option value={v} key={v}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {frequency && (
+              <label>
+                Data finale (facoltativa)
+                <input
+                  type="date"
+                  min={draft.start}
+                  value={draft.end ?? ''}
+                  onChange={(e) => patch({ end: e.target.value })}
+                />
+              </label>
+            )}
+            {custom && (
+              <>
+                <label>
+                  Ogni
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={365}
+                    value={draft.interval || ''}
+                    onChange={(e) => patch({ interval: +e.target.value })}
+                  />
+                </label>
+                <label>
+                  Unità
+                  <select
+                    value={frequency}
+                    onChange={(e) => patch({ frequency: e.target.value as Frequency })}
+                  >
+                    {Object.entries(periods).map(([v, n]) => (
+                      <option key={v} value={v}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+          </>
+        )}
+        <label className="fin-check">
+          <input
+            type="checkbox"
+            checked={!!draft.estimated}
+            onChange={(e) => patch({ estimated: e.target.checked })}
+          />
+          Importo stimato
+        </label>
+        <label className="fin-wide">
+          Tag separati da virgole
+          <input value={tags} onChange={(e) => setTags(e.target.value)} />
+        </label>
+        <label className="fin-wide">
+          Note
+          <textarea rows={2} value={draft.notes ?? ''} onChange={(e) => patch({ notes: e.target.value })} />
+        </label>
+      </div>
+      {error && (
+        <div role="alert" className="negative">
+          {error}
+        </div>
+      )}
+      <div className="fin-between fin-footer">
+        {move ? (
+          <button type="button" className="danger" disabled={busy} onClick={remove}>
+            {scope === 'one' ? 'Salta' : 'Elimina'}
+          </button>
+        ) : (
+          <button type="button" onClick={onClose}>
+            Annulla
+          </button>
+        )}
+        <button className="primary" disabled={busy}>
+          Salva movimento
+        </button>
+      </div>
+    </form>
+  )
+}
