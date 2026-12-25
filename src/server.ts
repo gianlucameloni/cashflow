@@ -18,6 +18,17 @@ const budget = sqliteTable('budget', {
   data: text({ mode: 'json' }).$type<Data>().notNull(),
 })
 export async function server(dir: string, staticFiles = true) {
+  // The HTTP upstream receives the original Host from Caddy. Ignore forwarded
+  // headers so a direct client cannot override the allowed hostname.
+  const allowedHosts = new Set([
+    'localhost',
+    '127.0.0.1',
+    '[::1]',
+    ...(process.env.CASHFLOW_ALLOWED_HOSTS || '')
+      .split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean),
+  ])
   const app = Fastify({ bodyLimit: 32 * 1024 * 1024 })
   mkdirSync(dir, { recursive: true })
   const sql = new DatabaseSync(resolve(dir, 'cashflow.sqlite'))
@@ -44,6 +55,8 @@ export async function server(dir: string, staticFiles = true) {
         'Content-Security-Policy',
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
       )
+    const host = req.headers.host?.toLowerCase().replace(/:\d+$/, '')
+    if (!host || !allowedHosts.has(host)) return reply.code(403).send('Host non autorizzato')
     if (
       req.headers.origin &&
       req.headers.origin !== 'http://' + req.headers.host &&

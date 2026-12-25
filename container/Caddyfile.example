@@ -1,0 +1,4 @@
+cashflow.home.arpa {
+    tls internal
+    reverse_proxy cashflow:3000
+}

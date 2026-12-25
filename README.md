@@ -4,6 +4,8 @@ Cashflow è un’applicazione personale per analizzare lo storico delle spese, p
 
 ## Avvio
 
+Per Unraid o Portainer con Caddy usa lo [stack dedicato](compose.unraid.yaml) e la [guida HTTPS locale](docs/guide/unraid.md). Il processo applicativo usa di default UID 99, GID 100 e UMASK 002.
+
 Con Docker Compose v2, dalla cartella del progetto:
 
 ```sh
