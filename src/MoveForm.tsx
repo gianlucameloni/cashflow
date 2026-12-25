@@ -115,7 +115,8 @@ export function MoveForm(props: FormProps) {
     value: 0,
     frequency: props.recurring ? 'monthly' : undefined,
   }
-  if (duplicate) init = { ...asSingle(init, today()), batch: undefined }
+  if (duplicate)
+    init = { ...asSingle(init, today()), batch: undefined, yieldKey: undefined, valueDate: undefined }
   if (scope !== 'series') init = { ...init, start: date }
   return (
     <Modal title={title} onClose={onClose}>
@@ -210,6 +211,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
       : (splits?.[0]?.category ?? (draft.category.trim() || rule?.category || 'Altro'))
     void commit({
       ...draft,
+      valueDate: card || frequency ? undefined : draft.valueDate,
       kind,
       status,
       name: draft.name.trim(),
@@ -323,6 +325,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
             onChange={(e) => patch({ start: e.target.value })}
           />
         </label>
+
         {card && payment && (
           <span className="fin-sub fin-wide">
             Addebito previsto il {pretty(payment)} su {data.accounts.find((a) => a.id === card.account)?.name}
@@ -534,6 +537,17 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
           />
           Importo stimato
         </label>
+        {!card && !frequency && (
+          <label>
+            Data valuta (facoltativa)
+            <input
+              type="date"
+              min={sources.find((a) => a.id === draft.account)?.start}
+              value={draft.valueDate ?? ''}
+              onChange={(e) => patch({ valueDate: e.target.value || undefined })}
+            />
+          </label>
+        )}
         <label className="fin-wide">
           Tag separati da virgole
           <input value={tags} onChange={(e) => setTags(e.target.value)} />

@@ -1,0 +1,91 @@
+.cf-terms {
+  --space: 16px;
+  overflow-wrap: anywhere;
+}
+.cf-terms :is(h2, h3, b, strong, .row > *) {
+  min-width: 0;
+}
+.cf-terms .cf-money {
+  font-size: clamp(20px, 2.4vw, 29px);
+  letter-spacing: -0.04em;
+  font-weight: 650;
+}
+.cf-terms .cf-lock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+}
+.cf-terms .cf-lock > :last-child {
+  margin-top: auto;
+}
+.cf-terms .cf-line {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.cf-terms .cf-details {
+  border-radius: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+}
+.cf-terms .cf-details > summary {
+  font-weight: 600;
+}
+.cf-terms .cf-details[open] > summary {
+  margin-bottom: 12px;
+}
+.cf-terms .cf-note {
+  padding: 12px;
+  background: var(--soft);
+  color: var(--accent);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.cf-terms .cf-check {
+  flex-direction: row;
+  align-items: center;
+  cursor: pointer;
+}
+.cf-terms .cf-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.cf-terms input:not([type='checkbox']),
+.cf-terms select,
+.cf-terms textarea {
+  width: 100%;
+  scroll-margin-block: 70px;
+}
+.cf-terms .cf-actions {
+  position: sticky;
+  bottom: -16px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  z-index: 1;
+  box-shadow: 0 16px 0 0 var(--panel);
+}
+.cf-terms .cf-tier {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.cf-terms .cf-details:has(:invalid) {
+  border-color: var(--red);
+}
+@media (max-width: 730px) {
+  .cf-terms :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .cf-terms :is(button, input:not([type='checkbox']), select, summary, .cf-check) {
+    min-height: 44px;
+  }
+  .cf-terms .cf-tier {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .cf-terms .cf-details {
+    padding: 10px;
+  }
+}

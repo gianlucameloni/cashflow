@@ -1,0 +1,423 @@
+import { offsetDays } from './analytics.js'
+import { onDay, shift, today, rawForecast } from './ledger.js'
+import type { Data, Move } from './types.js'
+import type { Duty, Exit, Lock, Projection, Rate, RateBase, YieldDay, YieldEvent } from './yieldTypes.js'
+
+const span = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000)
+const yearDays = (day: string) =>
+  new Date(Date.UTC(+day.slice(0, 4), 1, 29)).getUTCMonth() === 1 ? 366 : 365
+const denominator = (term: RateBase, date: string) => (term.basis === 'actual' ? yearDays(date) : term.basis)
+const round = (n: number) => Math.round(n + 1e-8)
+const tax = (gross: number, term: RateBase) => round((gross * term.tax) / 100)
+const net = (gross: number, term: RateBase) => round(gross) - tax(round(gross), term)
+export function freeYield(term: Rate, balance: number) {
+  const base = Math.min(Math.max(0, balance), term.max ?? Infinity)
+  if (balance < (term.min ?? 0)) return { annual: 0, eligible: 0 }
+  let annual = 0,
+    eligible = 0
+  const tiers = [{ from: 0, rate: term.rate }, ...(term.tiers ?? [])]
+  for (let i = 0; i < tiers.length; i++) {
+    const t = tiers[i]
+    if (t.from > base) break
+    if (term.mode === 'threshold') {
+      annual = (base * t.rate) / 100
+      eligible = t.rate ? base : 0
+    } else {
+      const size = Math.min(base, tiers[i + 1]?.from ?? base) - t.from
+      if (t.rate) eligible += size
+      annual += (size * t.rate) / 100
+    }
+  }
+  return { annual, eligible }
+}
+function advance(term: Lock, start: string, end: string, principal: number) {
+  let gross = 0
+  for (let d = start; d < end; d = offsetDays(d, 1))
+    gross += (principal * term.rate) / 100 / denominator(term, d)
+  return round(gross)
+}
+const coupon = (term: Lock, start: string, i: number) =>
+  term.interval > 0 ? onDay(shift(start.slice(0, 7), term.interval * i), +start.slice(-2)) : term.end
+// An early exit takes its proportional share of principal, coupons and accrued interest.
+function settle(l: Lock, value: number, paidNet: number, pending: number, principal: number) {
+  const recovery = l.paid === 'recover' ? Math.max(0, paidNet) : 0
+  const penalty = round((l.fixed ?? 0) + (value * (l.percent ?? 0)) / 100)
+  const gross =
+    l.pending === 'lose'
+      ? 0
+      : round(l.pending === 'reprice' ? (principal * (l.earlyRate ?? 0)) / 100 : pending)
+  return { recovery, penalty, gross, net: paidNet + net(gross, l) - recovery - penalty }
+}
+export function exitQuote(l: Lock, exit: Exit) {
+  const date = offsetDays(exit.date, l.notice)
+  function quote(until: string, early: boolean) {
+    let base = exit.value,
+      due = coupon(l, l.start, 1),
+      i = 1,
+      paid = 0,
+      gross = 0,
+      weighted = 0,
+      paidGross = 0
+    if (l.interval === -1) {
+      paidGross = advance(l, l.start, l.end, base)
+      paid = net(paidGross, l)
+    } else {
+      for (let d = l.start; d < until; d = offsetDays(d, 1)) {
+        if (d === due) {
+          const n = net(gross, l)
+          paid += n
+          paidGross += round(gross)
+          if (l.compound) base += n
+          gross = weighted = 0
+          due = coupon(l, l.start, ++i)
+        }
+        weighted += base / denominator(l, d)
+        gross += (base * l.rate) / 100 / denominator(l, d)
+      }
+    }
+    const s = early
+      ? settle(l, exit.value, paid, gross, weighted)
+      : { gross: round(gross), net: paid + net(gross, l), recovery: 0, penalty: 0 }
+    return { ...s, gross: s.gross + paidGross }
+  }
+  return { date, ...quote(date, true), fullNet: quote(l.end, false).net }
+}
+const names = {
+  interest: 'Interessi lordi',
+  tax: 'Ritenuta',
+  fee: 'Commissioni',
+  stamp: 'Bollo',
+  penalty: 'Penale',
+  recovery: 'Recupero interessi',
+  lock: 'Capitale vincolato',
+  release: 'Capitale svincolato',
+  renew: 'Rinnovo vincolo',
+}
+export const monetary = (e: YieldEvent) => !['lock', 'release', 'renew'].includes(e.kind)
+export function plannedYield(e: YieldEvent): Move {
+  return {
+    id: e.key,
+    name: e.name,
+    account: e.account,
+    start: e.date,
+    value: e.sum,
+    category: e.kind === 'interest' ? 'Interessi' : ['tax', 'stamp'].includes(e.kind) ? 'Imposte' : 'Finanza',
+    kind: e.sum > 0 ? 'income' : 'expense',
+    status: 'planned',
+  }
+}
+type Emit = (
+  term: Lock | Rate | Duty,
+  kind: YieldEvent['kind'],
+  amount: number,
+  account?: string,
+  ref?: string,
+) => number
+function credit(emit: Emit, term: RateBase, gross: number, ref = '') {
+  const amount = round(gross)
+  return (
+    emit(term, 'interest', amount, term.payout, ref) + emit(term, 'tax', -tax(amount, term), term.payout, ref)
+  )
+}
+function contract(l: Lock) {
+  let start = l.start,
+    end = l.end,
+    base = l.value,
+    original = l.value,
+    due = coupon(l, start, 1),
+    i = 1
+  let pending = 0,
+    weighted = 0,
+    paid = 0
+  const exits = new Map(l.exits?.map((e) => [offsetDays(e.date, l.notice), e.value]))
+  const duration = span(start, end)
+  return (date: string, emit: Emit) => {
+    if (date < start || !original) return
+    const exit = exits.get(date)
+    if (exit) {
+      const ratio = exit / original
+      const s = settle(l, exit, round(paid * ratio), pending * ratio, weighted * ratio)
+      const amount = round(base * ratio)
+      emit(l, 'release', amount, l.destination, 'exit')
+      credit(emit, l, s.gross, 'exit')
+      emit(l, 'recovery', -s.recovery, l.payout, 'exit')
+      emit(l, 'penalty', -s.penalty, l.account, 'exit')
+      paid -= round(paid * ratio)
+      pending *= 1 - ratio
+      weighted *= 1 - ratio
+      original -= exit
+      base -= amount
+      if (!original) return
+    }
+    if (date === end || date === due) {
+      const amount = credit(emit, l, pending)
+      if (l.compound && l.interval > 0) base += amount
+      paid += amount
+      pending = weighted = 0
+      if (date === end) {
+        if (!l.renew || (l.renewUntil && date > l.renewUntil)) {
+          emit(l, 'release', base, l.destination)
+          original = 0
+          return
+        }
+        start = date
+        end = offsetDays(start, duration)
+        paid = 0
+        original = base
+        i = 0
+        emit(l, 'renew', base)
+      }
+      due = coupon(l, start, ++i)
+    }
+    if (date === start) {
+      if (start === l.start) emit(l, 'lock', base)
+      if (l.interval === -1) paid = credit(emit, l, advance(l, start, end, base), 'advance')
+    }
+    const gross = (base * l.rate) / 100 / denominator(l, date)
+    if (l.interval !== -1) {
+      weighted += base / denominator(l, date)
+      pending += gross
+    }
+    return { base, gross, accrued: net(pending, l) }
+  }
+}
+function periods<T extends Rate | Duty>(terms: T[]) {
+  const list = [...terms].sort((a, b) => a.start.localeCompare(b.start))
+  return list.map((t, i) => ({
+    t,
+    end: list[i + 1] && (!t.end || list[i + 1].start <= t.end) ? offsetDays(list[i + 1].start, -1) : t.end,
+  }))
+}
+function closes(t: Rate | Duty, date: string, end?: string) {
+  if (date === end) return true
+  if (date !== onDay(date.slice(0, 7), 31)) return false
+  const m = +date.slice(5, 7)
+  const elapsed = (+date.slice(0, 4) - +t.start.slice(0, 4)) * 12 + m - +t.start.slice(5, 7) + 1
+  return (12 % t.interval === 0 ? m : elapsed) % t.interval === 0
+}
+function accountPlan(data: Data, id: string) {
+  const rates = periods(data.rates?.filter((r) => r.account === id) ?? []).map(({ t, end }, index, list) => {
+    const next = list[index + 1]?.t
+    // A change of rate alone must not trigger an off-cycle payout.
+    const carry =
+      next &&
+      end &&
+      offsetDays(end, 1) === next.start &&
+      next.tax === t.tax &&
+      next.interval === t.interval &&
+      (next.payout ?? id) === (t.payout ?? id) &&
+      next.compound === t.compound
+    return { t, end, settlementEnd: carry ? undefined : end }
+  })
+  const duties = periods(data.duties?.filter((r) => r.account === id) ?? [])
+  const locks = (data.locks ?? []).filter((l) => l.account === id).map((l) => ({ l, run: contract(l) }))
+  let unpaid = 0,
+    total = 0,
+    n = 0,
+    fraction = 0,
+    excluded = 0
+  return (date: string, emit: Emit) => {
+    let locked = 0,
+      gross = 0,
+      accrued = 0,
+      eligible = 0,
+      annual = 0
+    for (const { run, l } of locks) {
+      const active = run(date, emit)
+      if (!active) continue
+      locked += active.base
+      gross += active.gross
+      accrued += active.accrued
+      if (l.rate) {
+        eligible += active.base
+        annual += (active.base * l.rate) / 100
+      }
+    }
+    return (balance: number, valueBalance: number) => {
+      const rate = rates.find(({ t, end }) => date >= t.start && (!end || date <= end))
+      if (rate) {
+        const { t, settlementEnd } = rate
+        const value = freeYield(t, valueBalance - locked - excluded)
+        const amount = value.annual / denominator(t, date)
+        annual += value.annual
+        eligible += value.eligible
+        gross += amount
+        unpaid += amount
+        if (closes(t, date, settlementEnd)) {
+          const paid = credit(emit, t, unpaid)
+          if (t.compound === false && (!t.payout || t.payout === id)) excluded += paid
+          unpaid = 0
+        }
+        accrued += net(unpaid, t)
+      }
+      const duty = duties.find(({ t, end }) => date >= t.start && (!end || date <= end))
+      if (duty) {
+        const { t, end } = duty
+        total += Math.max(0, balance)
+        n++
+        fraction += 1 / yearDays(date)
+        if (closes(t, date, end)) {
+          const average = total / n
+          const basis = t.base === 'average' ? average : Math.max(0, balance)
+          if (average > (t.threshold ?? 0) && t.kind !== 'bank') {
+            const cost = t.kind === 'fixed' ? t.value : (basis * t.value) / 100
+            emit(t, 'stamp', -round(cost * fraction))
+          }
+          emit(t, 'fee', -(t.fee ?? 0))
+          n = total = fraction = 0
+        }
+      }
+      return {
+        account: id,
+        date,
+        locked,
+        gross,
+        eligible,
+        accrued,
+        rate: eligible ? (annual * 100) / eligible : 0,
+      }
+    }
+  }
+}
+export const hasYield = (data: Data) => !!(data.rates?.length || data.locks?.length || data.duties?.length)
+function calculate(data: Data, to: string, actualOnly: boolean): Projection {
+  const now = today()
+  const events: YieldEvent[] = [],
+    days: YieldDay[] = []
+  const linked = new Map(
+    data.moves
+      .filter((m) => m.yieldKey && (!m.status || m.status === 'confirmed'))
+      .map((m) => [m.yieldKey, m]),
+  )
+  const byId = new Map(data.accounts.map((a) => [a.id, a]))
+  const plans = data.accounts.map((a) => ({ a, run: accountPlan(data, a.id) }))
+  const later = new Map<string, { id: string; sum: number }[]>()
+  const adjustments = new Map<string, number>(),
+    outstanding = new Map<string, number>()
+  function add(id: string, amount: number) {
+    adjustments.set(id, (adjustments.get(id) ?? 0) + amount)
+  }
+  // Adjust value-date balances only, leaving the visible ledger on booking dates.
+  const offsets = new Map<string, Map<string, number>>()
+  function offset(date: string, id: string, value: number) {
+    const changes = offsets.get(date) ?? new Map<string, number>()
+    changes.set(id, (changes.get(id) ?? 0) + value)
+    offsets.set(date, changes)
+  }
+  for (const m of data.moves) {
+    if (
+      m.status === 'cancelled' ||
+      (actualOnly && (m.status === 'planned' || m.start > now)) ||
+      !byId.has(m.account)
+    )
+      continue
+    const vd = m.valueDate ?? m.start
+    if (m.valueDate && vd !== m.start) {
+      offset(m.start, m.account, -m.value)
+      offset(vd, m.account, m.value)
+      if (m.to) {
+        offset(m.start, m.to, m.value)
+        offset(vd, m.to, -m.value)
+      }
+    }
+    if (m.yieldKey && (!m.status || m.status === 'confirmed') && !m.valueDate) {
+      offset(m.start, m.account, -m.value)
+      offset(offsetDays(m.start, 1), m.account, m.value)
+    }
+  }
+  const valueChanges = new Map<string, number>()
+  const first = data.accounts.map((a) => a.start).sort()[0]
+  if (!first) return { events, days }
+  const limit = actualOnly && to > now ? now : to
+  if (first > limit) return { events, days }
+  // Expand recurring payments and statements once across the whole projection.
+  for (const row of rawForecast(data, first.slice(0, 7), '', actualOnly, limit.slice(0, 7)).rows) {
+    const date = row.date
+    if (date > to || (actualOnly && date > now)) break
+    for (const [id, n] of offsets.get(date) ?? []) valueChanges.set(id, (valueChanges.get(id) ?? 0) + n)
+    for (const c of later.get(date) ?? []) outstanding.set(c.id, (outstanding.get(c.id) ?? 0) - c.sum)
+    const before = new Map(adjustments)
+    const emit: Emit = (t, kind, sum, account = t.account, ref = '') => {
+      const key = [t.id, date, kind, ref].join(':')
+      const candidate = linked.get(key)
+      const match =
+        candidate && candidate.account === account && (!sum || Math.sign(candidate.value) === Math.sign(sum))
+          ? candidate
+          : undefined
+      if (!sum && !match) return 0
+      const name = names[kind] + ' · ' + ('name' in t ? t.name : byId.get(t.account)?.name)
+      const event: YieldEvent = {
+        key,
+        date,
+        account,
+        source: t.account,
+        product: t.id,
+        kind,
+        sum,
+        name,
+        matched: match?.id,
+      }
+      events.push(event)
+      if (!monetary(event)) {
+        if (kind === 'release' && account !== t.account) {
+          add(t.account, -sum)
+          add(account, sum)
+          before.set(t.account, (before.get(t.account) ?? 0) - sum)
+          before.set(account, (before.get(account) ?? 0) + sum)
+        }
+        return 0
+      }
+      if (match) {
+        if (actualOnly && match.start > date && (kind === 'interest' || kind === 'tax')) {
+          outstanding.set(t.account, (outstanding.get(t.account) ?? 0) + sum)
+          const changes = later.get(match.start) ?? []
+          changes.push({ id: t.account, sum })
+          later.set(match.start, changes)
+        }
+        return match.start <= date ? match.value : 0
+      }
+      if (!actualOnly) {
+        add(account, sum)
+        return sum
+      }
+      if (kind === 'interest' || kind === 'tax')
+        outstanding.set(t.account, (outstanding.get(t.account) ?? 0) + sum)
+      return 0
+    }
+    // Principal changes owner on the release date. Settle locks first, then
+    // compute free balances on all accounts, regardless of iteration order.
+    const closing = plans
+      .filter(({ a }) => a.start <= date)
+      .map(({ a, run }) => ({ id: a.id, finish: run(date, emit) }))
+    const results = closing.map(({ id, finish }) => {
+      const opening = row.balances[id] + (before.get(id) ?? 0)
+      return finish(opening, opening + (valueChanges.get(id) ?? 0))
+    })
+    for (const r of results) {
+      const balance = row.balances[r.account] + (adjustments.get(r.account) ?? 0)
+      days.push({
+        ...r,
+        balance,
+        free: balance - r.locked,
+        accrued: r.accrued + (outstanding.get(r.account) ?? 0),
+      })
+    }
+  }
+  return { events, days }
+}
+// UI state uses immutable snapshots. Keep the longest computed prefix per snapshot and mode.
+const cache = new WeakMap<Data, Map<string, { to: string; projection: Projection }>>()
+export function project(data: Data, to: string, actualOnly = false): Projection {
+  const bucket = cache.get(data) ?? new Map()
+  cache.set(data, bucket)
+  const key = today() + String(actualOnly)
+  let stored = bucket.get(key)
+  if (!stored || stored.to < to) {
+    stored = { to, projection: calculate(data, to, actualOnly) }
+    bucket.set(key, stored)
+  }
+  const p: Projection = stored.projection
+  return stored.to === to
+    ? p
+    : { events: p.events.filter((e) => e.date <= to), days: p.days.filter((d) => d.date <= to) }
+}

@@ -13,11 +13,14 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import type { Data, Props, Row } from './types'
-import { today, money, shift, forecast, entries } from './model'
+import { project } from './yields'
+import { onDay, today, money, shift, forecast, entries } from './model'
 import { wealthAt, offsetDays, spend, income, sum, splitEntries } from './analytics'
 import { Chart, labelDate } from './ui'
 export function timeline(data: Data, from: string, to: string, account = '', actual = false) {
   const result: Row[] = []
+  if (data.locks?.length || data.rates?.length || data.duties?.length)
+    project(data, onDay(to.slice(0, 7), 31), actual)
   for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = shift(m, 1))
     result.push(...forecast(data, m, account, actual).rows.filter((r) => r.date >= from && r.date <= to))
   return result
@@ -111,14 +114,14 @@ export function Trend({
 }
 export function Warning({ rows, data }: { rows: Row[]; data: Data }) {
   const alerts = data.accounts.flatMap((a) => {
-    const r = rows.find((r) => r.date >= a.start && r.balances[a.id] < (a.min ?? 0))
+    const r = rows.find((r) => r.date >= a.start && (r.free?.[a.id] ?? r.balances[a.id]) < (a.min ?? 0))
     return r
       ? [
           <div key={a.id} className="alert row">
             <TriangleAlert />
             {a.name} · Il {labelDate(r.date)} il saldo previsto di{' '}
-            <strong className="amount">{money(r.balances[a.id])}</strong> sarà sotto la soglia di{' '}
-            <span className="amount">{money(a.min ?? 0)}</span>
+            <strong className="amount">{money(r.free?.[a.id] ?? r.balances[a.id])}</strong> sarà sotto la
+            soglia di <span className="amount">{money(a.min ?? 0)}</span>
           </div>,
         ]
       : []
@@ -232,6 +235,26 @@ export function Dashboard({
           </button>
         ))}
       </div>
+      {data.locks?.length || data.rates?.length || data.duties?.length ? (
+        <section className="panel between">
+          <div>
+            <h2>Liquidità</h2>
+            <small>Oggi · prima del saldo carte</small>
+          </div>
+          <div>
+            Libera <b className="amount">{money(actual.available ?? actual.total)}</b>
+          </div>
+          <div>
+            Vincolata <b className="amount">{money(actual.total - (actual.available ?? actual.total))}</b>
+          </div>
+          <div>
+            Interessi netti da incassare <b className="amount">{money(actual.accrued ?? 0)}</b>
+          </div>
+          <button onClick={() => go('returns')}>
+            Rendimenti <ArrowRight />
+          </button>
+        </section>
+      ) : null}
       <div className="dashboard">
         <section className="hero">
           <div className="between">
@@ -297,7 +320,8 @@ export function Dashboard({
               </button>
             ))}
           <div className="between muted">
-            Disponibilità netta <b className="amount">{money(actual.total - actual.cardDebt)}</b>
+            Disponibilità libera netta{' '}
+            <b className="amount">{money((actual.available ?? actual.total) - actual.cardDebt)}</b>
           </div>
         </section>
         <section className="panel">
@@ -315,7 +339,9 @@ export function Dashboard({
                 {e.name}
                 <small>{data.accounts.find((a) => a.id === e.account)?.name}</small>
               </span>
-              <b className={'amount ' + (e.sum > 0 ? 'positive' : '')}>{money(e.sum)}</b>
+              <b className={'amount ' + (e.sum > 0 ? 'positive' : '')}>
+                {money(e.sum || e.yieldEvent?.sum || 0)}
+              </b>
             </button>
           ))}
         </section>

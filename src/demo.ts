@@ -108,5 +108,49 @@ export function demo(month: string) {
     value: [230000, 36000, 35000, 25000, 4000][i],
     threshold: 80,
   }))
+  d.rates = [
+    {
+      id: 'bank-demo',
+      account: 'bank',
+      start,
+      interval: 3,
+      rate: 2.5,
+      tax: 26,
+      basis: 365,
+      compound: true,
+      max: 2500000,
+    },
+  ]
+  d.locks = [
+    {
+      id: 'deposit-demo',
+      name: 'Deposito 12 mesi',
+      account: 'deposit',
+      start: shift(month, -6) + '-01',
+      end: shift(month, 6) + '-01',
+      value: 400000,
+      rate: 3.5,
+      tax: 26,
+      basis: 365,
+      interval: 3,
+      release: 'partial',
+      notice: 15,
+      paid: 'keep',
+      pending: 'reprice',
+      earlyRate: 0.5,
+      residual: 50000,
+    },
+  ]
+  d.duties = [
+    {
+      id: 'stamp-demo',
+      account: 'deposit',
+      start,
+      interval: 12,
+      kind: 'percent',
+      base: 'closing',
+      value: 0.2,
+    },
+  ]
   return d
 }

@@ -1,3 +1,4 @@
+import { yieldFields, validateYields } from './yieldSchema.js'
 import { z } from 'zod'
 import type { Data } from './types.js'
 z.config({ jitless: true })
@@ -13,6 +14,7 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/i),
   flag = z.boolean().optional()
 const base = { id, name, start: date, color: color.optional(), archived: flag }
 export const schema = z.object({
+  ...yieldFields,
   accounts: z.array(
     z.object({
       ...base,
@@ -51,6 +53,8 @@ export const schema = z.object({
       estimated: flag,
       splits: z.array(z.object({ category: name, value, asset: id.optional() })).optional(),
       batch: opt,
+      yieldKey: name.optional(),
+      valueDate: date.optional(),
     }),
   ),
   categories: z.array(z.object({ name, color, icon: text })),
@@ -87,10 +91,14 @@ export function validate(data: Data) {
     ...data.assets,
     ...data.budgets,
     ...data.goals,
+    ...(data.rates ?? []),
+    ...(data.duties ?? []),
+    ...(data.locks ?? []),
   ]) {
     if (ids.has(item.id)) throw Error('Identificatore duplicato')
     ids.add(item.id)
   }
+  validateYields(data)
   const banks = new Map(data.accounts.map((a) => [a.id, a]))
   const cards = new Map(data.cards.map((a) => [a.id, a]))
   for (const c of data.cards)

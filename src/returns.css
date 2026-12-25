@@ -1,0 +1,87 @@
+.cf-yields,
+.cf-yield-dialog {
+  overflow-wrap: anywhere;
+}
+.cf-yields .cf-yield-metrics {
+  display: grid;
+  gap: var(--space);
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+}
+.cf-yields .cf-yield-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.cf-yields .cf-yield-metric strong {
+  font-size: clamp(20px, 2vw, 29px);
+  letter-spacing: -0.04em;
+}
+.cf-yields .cf-yield-metric:first-child {
+  background: var(--soft);
+  color: var(--accent);
+  border-color: transparent;
+}
+.cf-yields .cf-yield-metric small {
+  margin-top: auto;
+}
+.cf-yields .cf-yield-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.cf-yields .cf-yield-line:last-child {
+  border: none;
+  padding-bottom: 0;
+}
+.cf-yields .cf-yield-line :is(b, small) {
+  display: block;
+}
+.cf-yields .cf-yield-main {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.cf-yields .cf-yield-body {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cf-yields .cf-yield-section {
+  max-height: 36rem;
+  overflow: auto;
+  padding: 2px;
+}
+.cf-yields :is(label, select, input),
+.cf-yield-dialog :is(label, select, input) {
+  max-width: 100%;
+}
+.cf-yields .chart {
+  overflow: hidden;
+}
+.cf-yield-dialog .cf-yield-details {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  display: grid;
+  gap: 8px;
+}
+.cf-yield-dialog input {
+  width: 100%;
+}
+@media (max-width: 640px) {
+  .cf-yields .cf-yield-line {
+    align-items: flex-start;
+  }
+  .cf-yields .cf-yield-line button {
+    width: 100%;
+  }
+  .cf-yields :is(button, input, select),
+  .cf-yield-dialog :is(button, input, select) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}

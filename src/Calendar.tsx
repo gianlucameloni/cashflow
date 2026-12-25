@@ -75,22 +75,34 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
           <div key={i}>
             <button
               className="lineitem"
-              onClick={() => (e.bill ? props.go('cards') : form({ date: e.date, move: e.entry?.item }))}
+              onClick={() =>
+                e.yieldEvent
+                  ? props.go(e.sum ? 'interest' : 'maturities')
+                  : e.bill
+                    ? props.go('cards')
+                    : form({ date: e.date, move: e.entry?.item })
+              }
             >
               <span>
                 {e.name}
                 <small>
                   {data.accounts.find((a) => a.id === e.account)?.name} ·{' '}
-                  {e.bill
-                    ? e.bill.paid
-                      ? 'Pagato'
-                      : 'Previsto'
-                    : e.entry?.item.status === 'planned' || e.date > now
-                      ? 'Previsto'
-                      : 'Confermato'}
+                  {e.yieldEvent
+                    ? e.sum
+                      ? 'Stima'
+                      : 'Capitale'
+                    : e.bill
+                      ? e.bill.paid
+                        ? 'Pagato'
+                        : 'Previsto'
+                      : e.entry?.item.status === 'planned' || e.date > now
+                        ? 'Previsto'
+                        : 'Confermato'}
                 </small>
               </span>
-              <b className={'amount ' + (e.sum < 0 ? 'negative' : 'positive')}>{money(e.sum)}</b>
+              <b className={'amount ' + (e.sum < 0 ? 'negative' : 'positive')}>
+                {money(e.sum || e.yieldEvent?.sum || 0)}
+              </b>
             </button>
             {e.bill && (
               <details>
@@ -131,6 +143,12 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
               <b className="amount">{money(n)}</b>
             </div>
           ))}
+          {r.available !== undefined && r.available !== r.total && (
+            <div className="between">
+              <b>Disponibile</b>
+              <strong className="amount">{money(r.available)}</strong>
+            </div>
+          )}
           <div className="between">
             <b>Totale</b>
             <strong className="amount">{money(r.total)}</strong>
@@ -231,7 +249,12 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                   onClick={() => select(r.date)}
                 >
                   <span className={r.date === now ? 'today' : ''}>{i + 1}</span>
-                  {r.events.length > 0 && (
+                  {r.events.some((e) => e.yieldEvent && !e.sum) && (
+                    <span className="badge" title="Vincolo">
+                      V
+                    </span>
+                  )}
+                  {r.events.some((e) => e.sum !== 0) && (
                     <b className={'amount ' + (net < 0 ? 'negative' : 'positive')}>
                       {net > 0 ? '+' : ''}
                       {money(net)}
@@ -293,6 +316,12 @@ function Simulation({ account, picker, data }: Props & { account: string; picker
           <h2>Liquidità prevista</h2>
           <b className="amount">{money(rows.at(-1)!.total)}</b>
         </div>
+        {rows.some((r) => r.available !== undefined && r.available !== r.total) && (
+          <div className="between">
+            <span>Liquidità libera a fine periodo</span>
+            <strong className="amount">{money(rows.at(-1)!.available ?? rows.at(-1)!.total)}</strong>
+          </div>
+        )}
         <Trend rows={rows} alternative={alt} />
         <div className="row">
           <CalendarDays />

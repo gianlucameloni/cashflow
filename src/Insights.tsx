@@ -640,10 +640,17 @@ function Wealth({ data, save, page }: Props) {
           <span>Saldo carte da regolare</span>
           <b className="amount">{money(-latest.row.cardDebt)}</b>
         </div>
+        {!!latest.row.locked && (
+          <div className="between">
+            <span>Capitale vincolato incluso nei saldi</span>
+            <b className="amount">{money(latest.row.total - (latest.row.available ?? latest.row.total))}</b>
+          </div>
+        )}
         <small className="muted amount">
-          Autonomia stimata sui conti al netto delle carte ·{' '}
+          Autonomia sulla liquidità libera al netto delle carte ·{' '}
           {spending > 0
-            ? num(Math.max(0, latest.row.total - latest.row.cardDebt) / spending) + ' mesi'
+            ? num(Math.max(0, (latest.row.available ?? latest.row.total) - latest.row.cardDebt) / spending) +
+              ' mesi'
             : 'dati insufficienti'}{' '}
           (spesa media dei tre mesi precedenti)
         </small>

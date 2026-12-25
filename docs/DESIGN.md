@@ -55,3 +55,16 @@ reconstructing past net worth.
 For changes to these rules, compare the account balance, card debt, category
 spending and net worth on either side of the event. Include a transfer, a
 refund and a date on the last day of a short month.
+
+## Interest projections
+
+`src/ledger.ts` expands bank, transfer and card records before applying yields.
+`src/yields.ts` calculates daily accrual, locked principal and settlement
+estimates. `src/model.ts` exposes the combined forecast and budget entries.
+The cache assumes immutable ledger snapshots. A linked movement replaces
+its estimated cash event. Principal releases never become income.
+
+Rates, locks, duty profiles and value dates are optional JSON fields.
+Existing ledgers need no SQL rewrite. Back up before rolling back to a
+version that would discard these fields on save. See the [calculation
+guide](guide/rendimenti.md) for dates, rounding and reconciliation.
