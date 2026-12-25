@@ -37,6 +37,20 @@ export function Modal({
   onClose: () => void
   children: ReactNode
 }) {
+  useEffect(() => {
+    // Radix listens on document capture. Let the browser dismiss the picker first.
+    function handlePickerEscape(event: KeyboardEvent) {
+      if (
+        event.key === 'Escape' &&
+        CSS.supports('selector(select:open)') &&
+        document.querySelector('.modal select:open')
+      ) {
+        event.stopPropagation()
+      }
+    }
+    window.addEventListener('keydown', handlePickerEscape, true)
+    return () => window.removeEventListener('keydown', handlePickerEscape, true)
+  }, [])
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>

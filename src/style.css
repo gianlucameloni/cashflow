@@ -11,7 +11,7 @@
   --panel: #fff;
   --line: #e2e8eb;
   --ink: #172933;
-  --muted: #637482;
+  --muted: #586d7b;
   --accent: #096d61;
   --soft: #e1f3ec;
   --red: #bd4551;
@@ -94,6 +94,108 @@ input,
 textarea {
   font-size: 14px;
   font-weight: 450;
+}
+select {
+  appearance: none;
+  padding-inline-end: 38px;
+  min-height: 41px;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m5 8 5 5 5-5' stroke='%23637482' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 11px center;
+  background-size: 18px;
+  background-repeat: no-repeat;
+}
+.dark select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m5 8 5 5 5-5' stroke='%23a2b3bd' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+select:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+select:enabled:hover,
+select:open {
+  border-color: var(--accent);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:is(input, textarea, select):focus {
+  border-color: var(--accent);
+  outline: 3px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  outline-offset: 0;
+}
+@media (pointer: coarse), (max-width: 730px) {
+  select,
+  textarea,
+  input:not([type='checkbox'], [type='radio']) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+@media (forced-colors: active) {
+  select,
+  .dark select {
+    appearance: auto;
+    background-image: none;
+  }
+}
+/* Retain the platform picker for touch and high contrast users. */
+@media (pointer: fine) and (forced-colors: none) {
+  @supports (appearance: base-select) and selector(::picker(select)) {
+    select,
+    select::picker(select) {
+      appearance: base-select;
+    }
+    select::picker-icon {
+      display: none;
+    }
+    select::picker(select) {
+      margin-block: 5px;
+      padding: 5px;
+      max-height: min(45dvh, 22rem);
+      max-width: calc(100vw - 24px);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      color: var(--ink);
+      box-shadow:
+        0 8px 26px #00172121,
+        0 2px 6px #0017210d;
+    }
+    select option {
+      padding: 9px 11px;
+      gap: 12px;
+      border-radius: 8px;
+      font:
+        450 14px/1.45 Inter,
+        system-ui,
+        sans-serif;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+    select option::checkmark {
+      order: 1;
+      margin-left: auto;
+    }
+    select option:hover,
+    select option:focus {
+      background: var(--bg);
+    }
+    select option:checked {
+      background: var(--soft);
+      color: var(--accent);
+      font-weight: 640;
+    }
+    select option:focus-visible {
+      outline-offset: -2px;
+    }
+  }
 }
 button,
 select,
@@ -300,6 +402,7 @@ nav > div:first-child small {
   margin-top: 5px;
 }
 nav button {
+  text-align: left;
   width: 100%;
   justify-content: flex-start;
   background: none;
@@ -310,6 +413,9 @@ nav button {
   font-weight: 510;
   color: var(--muted);
   margin: 1px 0;
+}
+nav button:focus-visible {
+  outline-offset: -2px;
 }
 nav button[aria-current],
 nav button:hover {
@@ -850,5 +956,38 @@ header .muted {
   }
   nav small {
     margin-block: 8px 4px;
+  }
+}
+
+.calendar-filters select {
+  flex: 0 1 auto;
+  max-width: min(100%, 20rem);
+}
+.calendar-filters small {
+  flex-basis: 100%;
+}
+@media (max-width: 730px) {
+  .calendar-summary {
+    gap: 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 4px 14px;
+  }
+  .calendar-summary .panel {
+    padding: 7px 0;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .calendar-summary .panel + .panel {
+    border-top: 1px solid var(--line);
+  }
+  .calendar-filters select {
+    flex: 1 1 140px;
+    max-width: 100%;
+  }
+  .calendar-filters select:first-child {
+    flex-basis: 100%;
   }
 }
