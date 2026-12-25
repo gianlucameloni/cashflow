@@ -1,3 +1,4 @@
+import type { Rate, Lock, Duty, YieldEvent } from './yieldTypes.js'
 export type Account = {
   id: string
   name: string
@@ -48,6 +49,8 @@ export type Move = {
   estimated?: boolean
   splits?: { category: string; value: number; asset?: string }[]
   batch?: string
+  yieldKey?: string
+  valueDate?: string
 }
 export type Asset = {
   id: string
@@ -57,6 +60,9 @@ export type Asset = {
   history: { date: string; value: number }[]
 }
 export type Data = {
+  rates?: Rate[]
+  locks?: Lock[]
+  duties?: Duty[]
   accounts: Account[]
   cards: Card[]
   moves: Move[]
@@ -85,7 +91,15 @@ export type Bill = {
   lines: Entry[]
   paid: boolean
 }
-export type Event = { name: string; date: string; account: string; sum: number; entry?: Entry; bill?: Bill }
+export type Event = {
+  yieldEvent?: YieldEvent
+  name: string
+  date: string
+  account: string
+  sum: number
+  entry?: Entry
+  bill?: Bill
+}
 export type Row = {
   date: string
   events: Event[]
@@ -93,6 +107,10 @@ export type Row = {
   balances: Record<string, number>
   total: number
   cardDebt: number
+  locked?: Record<string, number>
+  free?: Record<string, number>
+  available?: number
+  accrued?: number
 }
 export type Props = {
   data: Data
@@ -100,5 +118,6 @@ export type Props = {
   month: string
   setMonth: (m: string) => void
   page: string
-  go: (page: string) => void
+  focusAccount?: string
+  go: (page: string, focusAccount?: string) => void
 }

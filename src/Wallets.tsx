@@ -548,7 +548,9 @@ export function Wallets(props: Props) {
             )
           }
           const balance = actual.balances[a.id]
-          const low = plan.rows.find((r) => r.date >= a.start && r.balances[a.id] < (a.min ?? 0))
+          const low = plan.rows.find(
+            (r) => r.date >= a.start && (r.free?.[a.id] ?? r.balances[a.id]) < (a.min ?? 0),
+          )
           return (
             <section className="panel fin-stack" key={a.id}>
               <div className="fin-row fin-nowrap">
@@ -573,10 +575,22 @@ export function Wallets(props: Props) {
                 <span>Previsto al {pretty(end)}</span>
                 <strong className="amount">{money(plan.rows.at(-1)!.balances[a.id])}</strong>
               </div>
+              {actual.locked?.[a.id] ? (
+                <div className="fin-between">
+                  <span>Di cui liberi</span>
+                  <strong className="amount">{money(actual.free![a.id])}</strong>
+                </div>
+              ) : null}
+              {a.kind !== 'cash' && (
+                <div className="fin-row">
+                  <button onClick={() => go('rates', a.id)}>Remunerazione</button>
+                  <button onClick={() => go('locks', a.id)}>Vincoli</button>
+                </div>
+              )}
               {low && (
                 <div className="negative">
                   Sotto soglia il {pretty(low.date)} ·{' '}
-                  <span className="amount">{money(low.balances[a.id])}</span>
+                  <span className="amount">{money(low.free?.[a.id] ?? low.balances[a.id])}</span>
                 </div>
               )}
               {!!linked.length && (
@@ -594,8 +608,10 @@ export function Wallets(props: Props) {
                         <br />
                         <small className="fin-sub">{pretty(event.date)}</small>
                       </span>
-                      <strong className={'amount ' + (event.sum > 0 ? 'positive' : 'negative')}>
-                        {money(event.sum)}
+                      <strong
+                        className={'amount ' + (event.sum > 0 ? 'positive' : event.sum < 0 ? 'negative' : '')}
+                      >
+                        {money(event.sum || event.yieldEvent?.sum || 0)}
                       </strong>
                     </div>
                   ))}

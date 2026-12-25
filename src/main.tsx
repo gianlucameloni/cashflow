@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  TrendingUp,
+  Percent,
+  LockKeyhole,
+  Coins,
+  CalendarClock,
+  Calculator,
   LayoutDashboard,
   CalendarDays,
   ChartSpline,
@@ -38,6 +44,9 @@ import { MoveForm } from './MoveForm'
 import { Insights } from './Insights'
 import { Tools } from './Import'
 import { labelDate } from './ui'
+import { Returns } from './Returns'
+import { Simulator } from './Simulator'
+import { Terms } from './Terms'
 import './style.css'
 
 const pages = [
@@ -53,6 +62,12 @@ const pages = [
   ['reports', 'Report', ChartPie, 'Analisi'],
   ['merchants', 'Esercenti', Store],
   ['subscriptions', 'Abbonamenti', Receipt],
+  ['returns', 'Panoramica rendimenti', TrendingUp, 'Rendimenti'],
+  ['rates', 'Tassi e costi', Percent],
+  ['locks', 'Vincoli', LockKeyhole],
+  ['interest', 'Interessi', Coins],
+  ['maturities', 'Scadenziario', CalendarClock],
+  ['simulator', 'Simulatore', Calculator],
   ['wealth', 'Patrimonio netto', ChartColumn, 'Patrimonio'],
   ['assets', 'Attività e passività', Layers],
   ['categories', 'Categorie e regole', Tags, 'Preferenze'],
@@ -86,7 +101,9 @@ function App() {
   }, [page])
   document.documentElement.classList.toggle('dark', dark)
   document.documentElement.classList.toggle('private', privateMode)
-  const go = (s: string) => {
+  const [focusAccount, focus] = useState<string>()
+  const go = (s: string, id?: string) => {
+    focus(id)
     drawer(false)
     location.hash = s
     navigate(s)
@@ -120,7 +137,7 @@ function App() {
     }
   }
   if (!snapshot) return <div className="panel">{error || 'Apertura archivio…'}</div>
-  const props: Props = { data: example ?? snapshot.data, page, go, save, month, setMonth }
+  const props: Props = { focusAccount, data: example ?? snapshot.data, page, go, save, month, setMonth }
   const showDemo = () => {
     tryDemo(demo(today().slice(0, 7)))
     go('home')
@@ -223,7 +240,13 @@ function App() {
               </button>
             </div>
           )}
-          {['calendar', 'forecast'].includes(page) ? (
+          {['returns', 'interest', 'maturities'].includes(page) ? (
+            <Returns {...props} />
+          ) : ['rates', 'locks'].includes(page) ? (
+            <Terms {...props} />
+          ) : page === 'simulator' ? (
+            <Simulator {...props} />
+          ) : ['calendar', 'forecast'].includes(page) ? (
             <Calendar {...props} date={date} setDate={setDate} />
           ) : ['accounts', 'cards', 'moves', 'recurring', 'categories'].includes(page) ? (
             <Finance {...props} />

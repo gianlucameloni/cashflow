@@ -4,9 +4,17 @@ import { Download, Undo2 } from 'lucide-react'
 import type { Data, Move, Props } from './types'
 import { cents, local, dateKey, uid, money, today, occurrences } from './model'
 import { suggest, addCategories } from './financeOps'
-type Mapping = { date: string; name: string; value: string; category: string; merchant: string }
+type Mapping = {
+  valueDate: string
+  date: string
+  name: string
+  value: string
+  category: string
+  merchant: string
+}
 const labels: Mapping = {
   date: 'Data',
+  valueDate: 'Data valuta',
   name: 'Descrizione',
   value: 'Importo',
   category: 'Categoria',
@@ -70,7 +78,18 @@ export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }
     const rule = name && suggest(data, name)
     const category = row[mapping.category] || (rule && rule.category) || 'Altro'
     const key = JSON.stringify([start, name, value])
-    const invalid = !name || !value || !source || !start || start < source.start
+    const valueDate =
+      row[mapping.valueDate] && data.accounts.some((a) => a.id === account)
+        ? csvDate(row[mapping.valueDate])
+        : undefined
+    const invalid =
+      valueDate === '' ||
+      !!(valueDate && source && source.start > valueDate) ||
+      !name ||
+      !value ||
+      !source ||
+      !start ||
+      start < source.start
     const duplicate =
       seen.has(key) ||
       (!invalid &&
@@ -86,6 +105,7 @@ export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }
     const item: Move = {
       id: uid(),
       batch,
+      valueDate,
       name,
       start,
       category,
@@ -130,6 +150,7 @@ export function Tools({ data, save, showDemo }: Props & { showDemo: () => void }
   function exportCSV() {
     const output = data.moves.map((m) => ({
       Data: m.start,
+      'Data valuta': m.valueDate,
       Descrizione: m.name,
       Importo: (m.value / 100).toFixed(2).replace('.', ','),
       Categoria: m.category,

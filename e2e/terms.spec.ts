@@ -1,0 +1,63 @@
+import { test, expect } from '@playwright/test'
+import { today } from '../src/model'
+import { offsetDays } from '../src/analytics'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await page.getByText('Esplora la demo').click()
+})
+
+test('salva scaglioni e bollo e conserva il tasso storico', async ({ page }) => {
+  await page.locator('[data-page=rates]').click()
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Nuovo tasso' }).click()
+  await dialog.getByLabel('Tasso annuo lordo').fill('3.25')
+  await dialog.getByText('Soglie e scaglioni').click()
+  await dialog.getByRole('button', { name: 'Aggiungi scaglione' }).click()
+  await dialog.getByLabel('Da (€)', { exact: true }).fill('12000')
+  await dialog.getByLabel('Tasso (%)', { exact: true }).fill('1.5')
+  await dialog.getByRole('button', { name: 'Salva tasso' }).click()
+  await expect(dialog).toHaveCount(0)
+  const bank = page.locator('section').filter({ hasText: 'Conto principale' })
+  await expect(bank).toContainText('3,25%')
+  await expect(bank).toContainText('2,5%')
+  await bank.getByText('Scaglioni progressivi').click()
+  await expect(bank).toContainText('1,5%')
+  await bank.getByRole('button', { name: 'Profilo di bollo' }).click()
+  await dialog.getByLabel('Commissioni per periodo').fill('1.23')
+  await dialog.getByRole('button', { name: 'Salva profilo' }).click()
+  await expect(bank).toContainText('1,23')
+})
+
+test('crea un vincolo e simula uno svincolo parziale con preavviso e residuo minimo da smartphone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await page.locator('[data-page=locks]').click()
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Nuovo vincolo' }).click()
+  await dialog.getByLabel('Nome del vincolo').fill('Prova deposito')
+  await dialog.getByLabel('Capitale (€)', { exact: true }).fill('1000')
+  await dialog.getByLabel('Tasso annuo lordo').fill('3.5')
+  await dialog.getByText('Svincolo anticipato', { exact: true }).click()
+  await dialog.getByLabel('Modalità').selectOption('partial')
+  await dialog.getByLabel('Preavviso in giorni').fill('7')
+  await dialog.getByLabel('Residuo minimo').fill('200')
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await dialog.getByRole('button', { name: 'Salva vincolo' }).click()
+  const lock = page.locator('section').filter({ hasText: 'Prova deposito' })
+  await lock.getByRole('button', { name: 'Simula svincolo' }).click()
+  await dialog.getByLabel('Capitale da svincolare').fill('900')
+  await expect(dialog.getByRole('alert')).toContainText('minimo')
+  await dialog.getByLabel('Capitale da svincolare').fill('400')
+  const available = offsetDays(today(), 7).split('-').reverse().join('/')
+  await expect(dialog).toContainText(available)
+  await expect(dialog.locator('canvas')).toBeVisible()
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  page.once('dialog', (d) => d.accept())
+  await dialog.getByRole('button', { name: 'Registra svincolo' }).click()
+  await expect(lock).toContainText('400,00')
+  await expect(lock).toContainText(available)
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390)
+})

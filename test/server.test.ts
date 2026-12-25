@@ -24,7 +24,7 @@ test('SQLite persists changes and rejects stale versions, invalid references and
   const reopened = await server(dir, false)
   const saved = (await reopened.inject('/api')).json()
   expect(saved.version).toBe(1)
-  expect(saved.data.moves).toEqual(payload.data.moves)
+  expect(saved.data).toEqual(payload.data)
   await reopened.close()
 })
 
