@@ -1,0 +1,42 @@
+# Adapted from FlacFlow for Cashflow, 2026-12-25. See docs/licenses/README.md.
+name: Docker Edge
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: docker-edge-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+  packages: read
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.dev.outputs.version }}
+      app: ${{ steps.scope.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/edge_scope.py
+      - id: dev
+        run: echo "version=$(python3 scripts/ci/channel.py version)" >> "$GITHUB_OUTPUT"
+  checks:
+    needs: version
+    if: needs.version.outputs.app == 'true'
+    uses: ./.github/workflows/ci.yml
+  images:
+    needs: [checks, version]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images.yml
+    with:
+      version: ${{ needs.version.outputs.version }}

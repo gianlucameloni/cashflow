@@ -1,0 +1,265 @@
+import { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  LayoutDashboard,
+  CalendarDays,
+  ChartSpline,
+  Landmark,
+  CreditCard,
+  ArrowRightLeft,
+  Repeat,
+  Target,
+  ChartPie,
+  Store,
+  Receipt,
+  Wallet,
+  Plus,
+  Menu,
+  PanelLeft,
+  EyeOff,
+  Eye,
+  Sun,
+  Moon,
+  Tags,
+  Settings,
+  Layers,
+  ChartColumn,
+  ShieldCheck,
+  X,
+} from 'lucide-react'
+import type { Data, Props } from './types'
+import { demo } from './demo'
+import { today } from './model'
+import { schema, validate } from './schema'
+import { Dashboard } from './Dashboard'
+import { Calendar } from './Calendar'
+import { Finance } from './Finance'
+import { MoveForm } from './MoveForm'
+import { Insights } from './Insights'
+import { Tools } from './Import'
+import { labelDate } from './ui'
+import './style.css'
+
+const pages = [
+  ['home', 'Dashboard', LayoutDashboard, 'Panoramica'],
+  ['calendar', 'Calendario', CalendarDays],
+  ['forecast', 'Previsioni', ChartSpline],
+  ['accounts', 'Conti', Landmark, 'Finanze'],
+  ['cards', 'Carte di credito', CreditCard],
+  ['moves', 'Movimenti', ArrowRightLeft],
+  ['recurring', 'Ricorrenze', Repeat],
+  ['budget', 'Budget', Wallet, 'Pianificazione'],
+  ['goals', 'Obiettivi', Target],
+  ['reports', 'Report', ChartPie, 'Analisi'],
+  ['merchants', 'Esercenti', Store],
+  ['subscriptions', 'Abbonamenti', Receipt],
+  ['wealth', 'Patrimonio netto', ChartColumn, 'Patrimonio'],
+  ['assets', 'Attività e passività', Layers],
+  ['categories', 'Categorie e regole', Tags, 'Preferenze'],
+  ['settings', 'Dati e backup', Settings],
+] as const
+function App() {
+  const [snapshot, sync] = useState<{ version: number; data: Data }>(),
+    [example, tryDemo] = useState<Data>()
+  const [page, navigate] = useState(location.hash.slice(1) || 'home'),
+    [date, setDate] = useState(today()),
+    [month, setMonth] = useState(today().slice(0, 7))
+  const [error, warn] = useState(''),
+    [add, show] = useState(false),
+    [busy, wait] = useState(false)
+  const [mobile, drawer] = useState(false),
+    [compact, collapse] = useState(false),
+    [privateMode, hide] = useState(false),
+    [dark, theme] = useState(localStorage.theme === 'dark')
+  useEffect(() => {
+    fetch('/api')
+      .then(async (r) => {
+        if (!r.ok) throw Error()
+        sync(await r.json())
+      })
+      .catch(() => warn('Archivio non raggiungibile. Ricarica la pagina.'))
+    window.onhashchange = () => navigate(location.hash.slice(1) || 'home')
+  }, [])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    drawer(false)
+  }, [page])
+  document.documentElement.classList.toggle('dark', dark)
+  document.documentElement.classList.toggle('private', privateMode)
+  const go = (s: string) => {
+    drawer(false)
+    location.hash = s
+    navigate(s)
+  }
+  const save = async (next: Data) => {
+    if (!snapshot || busy) return false
+    wait(true)
+    warn('')
+    try {
+      if (example) {
+        const checked = schema.safeParse(next)
+        if (!checked.success) throw Error('Campo non valido: ' + checked.error.issues[0].path.join('.'))
+        validate(checked.data)
+        tryDemo(checked.data)
+      } else {
+        const r = await fetch('/api', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: next, version: snapshot.version }),
+        })
+        const json = await r.json()
+        if (!r.ok) throw Error(json.message || 'Salvataggio non riuscito')
+        sync(json)
+      }
+      return true
+    } catch (e) {
+      warn((e as Error).message)
+      return false
+    } finally {
+      wait(false)
+    }
+  }
+  if (!snapshot) return <div className="panel">{error || 'Apertura archivio…'}</div>
+  const props: Props = { data: example ?? snapshot.data, page, go, save, month, setMonth }
+  const showDemo = () => {
+    tryDemo(demo(today().slice(0, 7)))
+    go('home')
+  }
+  const title = pages.find((p) => p[0] === page)?.[1] ?? 'Dashboard'
+  return (
+    <div className={'shell ' + (compact ? 'compact ' : '') + (mobile ? 'opened' : '')}>
+      {mobile && <div className="veil" onClick={() => drawer(false)} />}
+      <aside>
+        <div className="logo">
+          <svg width="35" height="35" viewBox="0 0 36 36">
+            <rect width="36" height="36" rx="11" fill="#087769" />
+            <path
+              d="M8 23L15 16L20 21L29 12M21 12H29V20"
+              fill="none"
+              stroke="#adf5d5"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>Cashflow</span>
+        </div>
+        <nav>
+          {pages.map(([id, text, Icon, group]) => (
+            <div key={id}>
+              {group && <small>{group}</small>}
+              <button
+                title={text}
+                data-page={id}
+                aria-current={page === id ? 'page' : undefined}
+                onClick={() => go(id)}
+              >
+                <Icon />
+                <span>{text}</span>
+              </button>
+            </div>
+          ))}
+        </nav>
+        <div className="local row">
+          <ShieldCheck />
+          <span>{example ? 'Dati dimostrativi' : 'Archivio locale'}</span>
+        </div>
+      </aside>
+      <main>
+        <header className="between">
+          <div className="row">
+            <button
+              className="icon ghost desktop"
+              aria-label="Comprimi menu"
+              onClick={() => collapse(!compact)}
+            >
+              <PanelLeft />
+            </button>
+            <button className="icon ghost mobile" aria-label="Menu" onClick={() => drawer(true)}>
+              <Menu />
+            </button>
+            <h1>{title}</h1>
+          </div>
+          <div className="row">
+            <span className="desktop cap muted">
+              {labelDate(today(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}
+            </span>
+            <button
+              className="icon ghost"
+              aria-label="Nascondi importi"
+              aria-pressed={privateMode}
+              onClick={() => hide(!privateMode)}
+            >
+              {privateMode ? <EyeOff /> : <Eye />}
+            </button>
+            <button
+              className="icon ghost"
+              aria-label="Cambia tema"
+              onClick={() => {
+                localStorage.theme = dark ? 'light' : 'dark'
+                theme(!dark)
+              }}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+            <button className="primary" aria-label="Nuovo movimento" onClick={() => show(true)}>
+              <Plus />
+              <span className="desktop">Nuovo movimento</span>
+            </button>
+          </div>
+        </header>
+        <div className="content" key={page + !!example}>
+          {example && (
+            <div className="demo between">
+              Demo · le modifiche sono temporanee
+              <button
+                onClick={() => {
+                  tryDemo(undefined)
+                  go('home')
+                  setMonth(today().slice(0, 7))
+                }}
+              >
+                Esci dalla demo <X />
+              </button>
+            </div>
+          )}
+          {['calendar', 'forecast'].includes(page) ? (
+            <Calendar {...props} date={date} setDate={setDate} />
+          ) : ['accounts', 'cards', 'moves', 'recurring', 'categories'].includes(page) ? (
+            <Finance {...props} />
+          ) : ['budget', 'goals', 'reports', 'merchants', 'subscriptions', 'wealth', 'assets'].includes(
+              page,
+            ) ? (
+            <Insights {...props} />
+          ) : page === 'settings' ? (
+            <Tools {...props} showDemo={showDemo} />
+          ) : (
+            <Dashboard
+              {...props}
+              showDemo={showDemo}
+              openDay={(d) => {
+                setDate(d)
+                setMonth(d.slice(0, 7))
+                go('calendar')
+              }}
+            />
+          )}
+        </div>
+      </main>
+      {add && (
+        <MoveForm
+          {...props}
+          date={page === 'calendar' && date.startsWith(month) ? date : today()}
+          onClose={() => show(false)}
+        />
+      )}
+      {error && (
+        <button role="alert" className="error" onClick={() => warn('')}>
+          {error}
+          <X />
+        </button>
+      )}
+    </div>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

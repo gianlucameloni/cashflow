@@ -1,0 +1,91 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { shift, local } from './model'
+import type { ECharts } from 'echarts'
+export const labelDate = (
+  date: string,
+  opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' },
+) => local(date).toLocaleDateString('it-IT', opts)
+export function Month({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
+  return (
+    <div className="month">
+      <button aria-label="Mese precedente" onClick={() => setMonth(shift(month, -1))}>
+        <ChevronLeft />
+      </button>
+      <label>
+        {labelDate(month + '-01', { month: 'long', year: 'numeric' })}
+        <input
+          aria-label="Mese"
+          type="month"
+          value={month}
+          onChange={(e) => e.target.value && setMonth(e.target.value)}
+        />
+      </label>
+      <button aria-label="Mese successivo" onClick={() => setMonth(shift(month, 1))}>
+        <ChevronRight />
+      </button>
+    </div>
+  )
+}
+export function Modal({
+  title,
+  onClose,
+  children,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="shade" />
+        <Dialog.Content className="modal panel" aria-describedby={undefined}>
+          <div className="between">
+            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Close className="icon" aria-label="Chiudi">
+              <X />
+            </Dialog.Close>
+          </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+export function Chart({
+  option,
+  height = 260,
+  onClick,
+}: {
+  option: any
+  height?: number
+  onClick?: (params: any) => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let chart: ECharts | undefined,
+      disposed = false
+    const observer = new ResizeObserver(() => chart?.resize())
+    import('echarts').then((e) => {
+      if (disposed || !ref.current) return
+      chart = e.init(ref.current)
+      observer.observe(ref.current)
+      const dark = document.documentElement.classList.contains('dark')
+      chart.setOption({
+        color: ['#128677', '#7468dc', '#ed9c58', '#5089df', '#e27289', '#85baa6', '#b899de'],
+        textStyle: { fontFamily: 'Inter, sans-serif', color: dark ? '#b9cccb' : '#637379' },
+        ...option,
+        ...(option.tooltip ? { tooltip: { ...option.tooltip, renderMode: 'richText', confine: true } } : {}),
+      })
+      if (onClick) chart.on('click', onClick)
+    })
+    return () => {
+      disposed = true
+      observer.disconnect()
+      chart?.dispose()
+    }
+  }, [option, onClick])
+  return <div className="chart" ref={ref} style={{ height, width: '100%', minWidth: 0 }} />
+}

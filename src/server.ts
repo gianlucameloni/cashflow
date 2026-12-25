@@ -1,0 +1,82 @@
+import Fastify from 'fastify'
+import serve from '@fastify/static'
+import { DatabaseSync } from 'node:sqlite'
+import { drizzle } from 'drizzle-orm/sqlite-proxy'
+import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
+import { eq } from 'drizzle-orm'
+import { mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { z } from 'zod'
+import { schema, validate } from './schema.js'
+import { blank } from './data.js'
+import type { Data } from './types.js'
+
+const budget = sqliteTable('budget', {
+  id: integer().primaryKey(),
+  version: integer().notNull(),
+  data: text({ mode: 'json' }).$type<Data>().notNull(),
+})
+export async function server(dir: string, staticFiles = true) {
+  const app = Fastify({ bodyLimit: 32 * 1024 * 1024 })
+  mkdirSync(dir, { recursive: true })
+  const sql = new DatabaseSync(resolve(dir, 'cashflow.sqlite'))
+  const migrations = [
+    'CREATE TABLE budget (id INTEGER PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL)',
+  ]
+  const revision = Number(sql.prepare('PRAGMA user_version').get()!.user_version)
+  if (revision > migrations.length) throw Error('Database più recente di questa versione')
+  for (let i = revision; i < migrations.length; i++)
+    sql.exec('BEGIN;' + migrations[i] + '; PRAGMA user_version=' + (i + 1) + '; COMMIT;')
+  const db = drizzle(async (query, params, method) => {
+    const stmt = sql.prepare(query)
+    if (method === 'run') return { rows: [], ...stmt.run(...params) }
+    stmt.setReturnArrays(true)
+    return { rows: method === 'get' ? stmt.get(...params) : stmt.all(...params) } as { rows: any[] }
+  })
+  await db.insert(budget).values({ id: 1, version: 0, data: blank() }).onConflictDoNothing()
+  app.addHook('onClose', async () => sql.close())
+  app.addHook('onRequest', async (req, reply) => {
+    reply
+      .header('Cache-Control', 'no-store')
+      .header('X-Content-Type-Options', 'nosniff')
+      .header(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
+      )
+    if (
+      req.headers.origin &&
+      req.headers.origin !== 'http://' + req.headers.host &&
+      req.headers.origin !== 'https://' + req.headers.host
+    )
+      return reply.code(403).send('Origine non valida')
+  })
+  if (staticFiles) await app.register(serve, { root: resolve('dist') })
+  app.get('/health', async () => ({ ok: true }))
+  app.get('/api', async () => db.select().from(budget).get())
+  app.put('/api', async (req, reply) => {
+    const result = z.object({ version: z.int().nonnegative(), data: schema }).safeParse(req.body)
+    if (!result.success)
+      return reply.code(400).send({ message: 'Campo non valido: ' + result.error.issues[0].path.join('.') })
+    const { version, data } = result.data
+    try {
+      validate(data)
+    } catch (e) {
+      return reply.code(400).send({ message: (e as Error).message })
+    }
+    const updated = await db
+      .update(budget)
+      .set({ version: version + 1, data })
+      .where(eq(budget.version, version))
+      .returning()
+      .get()
+    if (!updated)
+      return reply.code(409).send({ message: 'Dati modificati in un’altra scheda. Ricarica la pagina.' })
+    return updated
+  })
+  return app
+}
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  const app = await server(process.env.DATA_DIR || 'data')
+  await app.listen({ host: process.env.HOST || '127.0.0.1', port: Number(process.env.PORT || 3000) })
+}

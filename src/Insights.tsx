@@ -1,0 +1,853 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import { ChevronLeft, ChevronRight, CalendarCheck, Pencil, Plus, Trash2 } from 'lucide-react'
+import type { Asset, Data, Entry, Props } from './types'
+import { cents, entries, forecast, money, occurrences, today, uid } from './model'
+import { Chart, Modal, Month } from './ui'
+import {
+  budgetSummary,
+  matches,
+  monthCount,
+  offsetDays,
+  offsetMonth,
+  periodRange,
+  spend,
+  splitEntries,
+  sum,
+  valuation,
+  wealthAt,
+  within,
+} from './analytics'
+import { Reports } from './Reports'
+import { chartText } from './ReportChart'
+import './insights.css'
+
+type Budget = Data['budgets'][number]
+type Goal = Data['goals'][number]
+const value = (n: number) => (n ? (n / 100).toFixed(2) : '')
+const num = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 1 })
+const date = (key: string) => key.split('-').reverse().join('/')
+const pct = (n: number) => num(100 * n) + '%'
+
+function Metric({ label, amount, detail }: { label: string; amount: number | string; detail?: ReactNode }) {
+  return (
+    <section className="panel cf-metric">
+      <span className="muted">{label}</span>
+      <strong className="amount">{typeof amount === 'number' ? money(amount) : amount}</strong>
+      {detail && <small className="muted">{detail}</small>}
+    </section>
+  )
+}
+
+function Edit({ edit, remove }: { edit: () => void; remove: () => void }) {
+  return (
+    <div className="row">
+      <button className="icon" aria-label="Modifica" onClick={edit}>
+        <Pencil size={15} />
+      </button>
+      <button
+        className="icon"
+        aria-label="Elimina"
+        onClick={() => confirm('Eliminare questa voce e il suo storico?') && remove()}
+      >
+        <Trash2 size={15} />
+      </button>
+    </div>
+  )
+}
+
+function Amount({
+  label,
+  name,
+  initial = 0,
+  allowZero = false,
+}: {
+  label: string
+  name: string
+  initial?: number
+  allowZero?: boolean
+}) {
+  return (
+    <label>
+      {label} (€)
+      <input
+        required
+        type="number"
+        step=".01"
+        min={allowZero ? 0 : 0.01}
+        name={name}
+        defaultValue={allowZero && !initial ? 0 : value(initial)}
+        placeholder="0,00"
+      />
+    </label>
+  )
+}
+
+function Meter({
+  used,
+  cap,
+  planned = 0,
+  warn = false,
+}: {
+  used: number
+  cap: number
+  planned?: number
+  warn?: boolean
+}) {
+  const width = (n: number) => Math.min(100, Math.max(0, (100 * n) / cap)) + '%'
+  return (
+    <div className={'cf-meter' + (warn ? ' cf-warn' : '')}>
+      <i style={{ width: width(used) }} />
+      <i style={{ width: width(planned) }} />
+    </div>
+  )
+}
+
+function BudgetPage({ data, save, month, setMonth }: Props) {
+  const [annual, toggle] = useState(false)
+  const [draft, set] = useState<Budget>()
+  const [error, message] = useState('')
+  const [detail, details] = useState<Budget>()
+  const period = annual ? month.slice(0, 4) : month
+  const previous = annual ? String(+period - 1) : offsetMonth(period, -1)
+  const now = today()
+  const items = data.budgets
+    .filter((b) => b.month === period)
+    .sort((a, b) => a.category.localeCompare(b.category))
+  const prior = data.budgets.filter(
+    (b) => b.month === previous && !items.some((x) => x.category === b.category),
+  )
+  const first = [annual ? previous : offsetMonth(month, -3), ...data.budgets.map((b) => b.month)].sort()[0]
+  const all = useMemo(
+    () => splitEntries(entries(data, periodRange(first).from, periodRange(period).to)),
+    [first, data, period],
+  )
+  const summaries = items.map((b) => ({ ...b, ...budgetSummary(b, data.budgets, all, now) }))
+  // Parent category envelopes include their children.
+  const top = summaries.filter((b) => !items.some((p) => p.id !== b.id && matches(b.category, p.category)))
+  const total = sum(top, (b) => b.cap),
+    spent = sum(top, (b) => b.spent),
+    reserved = sum(top, (b) => b.reserved)
+  const days = top[0]?.daysLeft ?? 0
+  const update = (b?: Budget) => {
+    message('')
+    set(b)
+  }
+  function suggest(category: string) {
+    const from = annual ? previous + '-01-01' : offsetMonth(month, -3) + '-01'
+    const range = { from, to: periodRange(previous).to }
+    const history = within(all, range).filter(
+      (e) => e.date <= now && e.item.status !== 'planned' && matches(e.item.category, category),
+    )
+    return Math.max(0, Math.round(sum(history, spend) / (annual ? 1 : 3)))
+  }
+  const lines = detail
+    ? within(all, periodRange(period))
+        .filter((e) => matches(e.item.category, detail.category) && spend(e) !== 0)
+        .sort((a, b) => a.date.localeCompare(b.date))
+    : []
+  return (
+    <div className="stack">
+      <div className="between">
+        <div className="row">
+          <select
+            aria-label="Periodo di budget"
+            value={annual ? 'year' : 'month'}
+            onChange={(e) => toggle(e.target.value === 'year')}
+          >
+            <option value="month">Mensile</option>
+            <option value="year">Annuale</option>
+          </select>
+          {annual ? (
+            <div className="row">
+              <button
+                aria-label="Anno precedente"
+                disabled={+period <= 1901}
+                onClick={() => setMonth(offsetMonth(month, -12))}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <strong>{period}</strong>
+              <button
+                aria-label="Anno successivo"
+                disabled={+period >= 2199}
+                onClick={() => setMonth(offsetMonth(month, 12))}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          ) : (
+            <Month month={month} setMonth={setMonth} />
+          )}
+        </div>
+        <div className="row">
+          {!!prior.length && (
+            <button
+              onClick={() =>
+                save({
+                  ...data,
+                  budgets: [...data.budgets, ...prior.map((b) => ({ ...b, id: uid(), month: period }))],
+                })
+              }
+            >
+              Copia da {previous}
+            </button>
+          )}
+          <button
+            className="primary"
+            onClick={() => update({ id: uid(), category: '', month: period, value: 0, threshold: 80 })}
+          >
+            <Plus size={16} /> Nuovo budget
+          </button>
+        </div>
+      </div>
+      {!!items.length ? (
+        <>
+          <div className="grid4">
+            <Metric label="Budget disponibile" amount={total} />
+            <Metric label="Speso" amount={spent} />
+            <Metric label="Impegni" amount={reserved} />
+            <Metric
+              label="Residuo"
+              amount={total - spent - reserved}
+              detail={
+                days > 0 ? (
+                  <span className="amount">
+                    {money(Math.max(0, Math.floor((total - spent - reserved) / days)))} al giorno
+                  </span>
+                ) : (
+                  'Periodo concluso'
+                )
+              }
+            />
+          </div>
+          <section className="panel stack">
+            <div className="between">
+              <h2>Limiti di spesa</h2>
+              <small className="muted">La fascia tratteggiata indica gli impegni.</small>
+            </div>
+            {summaries.map((b) => (
+              <div key={b.id} className="cf-divider stack">
+                <div className="between">
+                  <div className="row">
+                    <button className="cf-link" onClick={() => details(b)}>
+                      {b.category || 'Totale generale'}
+                    </button>
+                    {b.spent + b.reserved >= (b.cap * (b.threshold ?? 80)) / 100 && (
+                      <span className={b.remaining < 0 ? 'badge negative' : 'badge cf-threshold'}>
+                        {b.remaining < 0 ? 'Limite superato' : 'Soglia raggiunta'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="row">
+                    <b className="amount">
+                      {money(b.spent)} / {money(b.cap)}
+                    </b>
+                    <Edit
+                      edit={() => update(b)}
+                      remove={() => save({ ...data, budgets: data.budgets.filter((x) => x.id !== b.id) })}
+                    />
+                  </div>
+                </div>
+                <Meter used={b.spent} cap={b.cap} planned={b.reserved} warn={b.remaining < 0} />
+                <div className="between amount">
+                  <small className="muted">
+                    Impegni {money(b.reserved)} · Stima finale {money(b.projected)}
+                    {b.carried > 0 ? ' · Riporto ' + money(b.carried) : ''}
+                  </small>
+                  <strong className={b.remaining < 0 ? 'negative' : 'positive'}>
+                    Residuo {money(b.remaining)}
+                  </strong>
+                </div>
+              </div>
+            ))}
+            <small className="muted">
+              Ogni limite comprende le sottocategorie. I totali le contano una volta sola. La stima proietta
+              il ritmo delle spese occasionali e aggiunge gli impegni registrati.
+            </small>
+          </section>
+        </>
+      ) : (
+        <section className="panel">
+          <h2>Quanto vuoi spendere?</h2>
+          <p className="muted">
+            Imposta un limite complessivo o scegli una categoria. Le spese con carta contano il giorno
+            dell’acquisto.
+          </p>
+        </section>
+      )}
+      {detail && (
+        <Modal title={detail.category || 'Totale generale'} onClose={() => details(undefined)}>
+          <div className="stack">
+            {!lines.length && <p className="muted">Nessuna spesa nel periodo.</p>}
+            {lines.map(({ item, date: key, sum }, i) => (
+              <div key={i} className="between cf-divider">
+                <div>
+                  <b>{item.name}</b>
+                  <div className="muted">
+                    {date(key)} · {item.category}
+                  </div>
+                </div>
+                <div className="row">
+                  {(key > now || item.status === 'planned') && <span className="badge">Previsto</span>}
+                  <b className="amount">{money(sum)}</b>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {draft && (
+        <Modal title={'Budget · ' + period} onClose={() => update()}>
+          <form
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (items.some((b) => b.id !== draft.id && b.category === draft.category))
+                return message('Esiste già un budget per questa categoria.')
+              if (await save({ ...data, budgets: [...data.budgets.filter((x) => x.id !== draft.id), draft] }))
+                update()
+            }}
+          >
+            <label>
+              Categoria
+              <select value={draft.category} onChange={(e) => set({ ...draft, category: e.target.value })}>
+                <option value="">Totale generale</option>
+                {[
+                  ...new Set(
+                    [
+                      ...data.categories.map((c) => c.name),
+                      ...all.map((e) => e.item.category),
+                      draft.category,
+                    ].filter(Boolean),
+                  ),
+                ]
+                  .sort()
+                  .map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Limite (€)
+              <input
+                required
+                type="number"
+                step=".01"
+                min=".01"
+                value={draft.value ? draft.value / 100 : ''}
+                onChange={(e) => set({ ...draft, value: cents(e.target.value || '0') })}
+              />
+            </label>
+            {suggest(draft.category) > 0 && (
+              <button
+                className="amount"
+                type="button"
+                onClick={() => set({ ...draft, value: suggest(draft.category) })}
+              >
+                Usa {annual ? 'la spesa dello scorso anno' : 'la media dei tre mesi precedenti'} ·{' '}
+                {money(suggest(draft.category))}
+              </button>
+            )}
+            <label>
+              Soglia di avviso (%)
+              <input
+                type="number"
+                min="1"
+                max="100"
+                required
+                value={draft.threshold ?? 80}
+                onChange={(e) => set({ ...draft, threshold: +e.target.value })}
+              />
+            </label>
+            <label className="row" style={{ flexDirection: 'row' }}>
+              <input
+                type="checkbox"
+                checked={!!draft.rollover}
+                onChange={(e) => set({ ...draft, rollover: e.target.checked })}
+              />
+              Aggiungi il residuo positivo del periodo precedente
+            </label>
+            {error && (
+              <p role="alert" className="negative">
+                {error}
+              </p>
+            )}
+            <button className="primary">Salva budget</button>
+          </form>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+function Goals({ data, save }: Props) {
+  const [draft, set] = useState<Goal>()
+  const now = today()
+  return (
+    <div className="stack">
+      <div className="between">
+        <p className="muted">Registra le somme già accantonate. I saldi dei conti rimangono invariati.</p>
+        <button
+          className="primary"
+          onClick={() => set({ id: uid(), name: '', target: 0, saved: 0, date: offsetDays(now, 365) })}
+        >
+          <Plus size={16} />
+          Nuovo obiettivo
+        </button>
+      </div>
+      <div className="grid2">
+        {data.goals.map((g) => {
+          const remaining = g.target - g.saved
+          const months = Math.max(1, monthCount(now, g.date))
+          return (
+            <section className="panel stack" key={g.id}>
+              <div className="between">
+                <h2>{g.name}</h2>
+                <Edit
+                  edit={() => set(g)}
+                  remove={() => save({ ...data, goals: data.goals.filter((x) => x.id !== g.id) })}
+                />
+              </div>
+              <div className="between amount">
+                <strong>
+                  {money(g.saved)} / {money(g.target)}
+                </strong>
+                <span>{pct(g.saved / g.target)}</span>
+              </div>
+              <Meter used={g.saved} cap={g.target} />
+              <div className="between">
+                <small className="muted">{date(g.date)}</small>
+                <strong className="amount">
+                  {remaining <= 0
+                    ? 'Raggiunto'
+                    : now > g.date
+                      ? 'Scaduto · mancano ' + money(remaining)
+                      : money(Math.ceil(remaining / months)) + ' al mese'}
+                </strong>
+              </div>
+            </section>
+          )
+        })}
+      </div>
+      {draft && (
+        <Modal title="Obiettivo di risparmio" onClose={() => set(undefined)}>
+          <form
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const f = new FormData(e.currentTarget)
+              const goal = {
+                ...draft,
+                name: String(f.get('name')).trim(),
+                date: String(f.get('date')),
+                target: cents(String(f.get('target'))),
+                saved: cents(String(f.get('saved'))),
+              }
+              if (await save({ ...data, goals: [...data.goals.filter((x) => x.id !== goal.id), goal] }))
+                set(undefined)
+            }}
+          >
+            <label>
+              Nome
+              <input name="name" defaultValue={draft.name} required maxLength={60} />
+            </label>
+            <Amount label="Obiettivo" name="target" initial={draft.target} />
+            <Amount label="Accantonato" name="saved" initial={draft.saved} allowZero />
+            <label>
+              Scadenza
+              <input name="date" type="date" defaultValue={draft.date} required />
+            </label>
+            <button className="primary">Salva obiettivo</button>
+          </form>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+const assets = ['Investimenti', 'Immobile', 'Veicolo', 'Credito', 'Bene materiale', 'Altra attività']
+const debts = ['Mutuo', 'Prestito', 'Finanziamento', 'Altro debito']
+
+function Wealth({ data, save, page }: Props) {
+  const [draft, set] = useState<Asset>()
+  const [duration, span] = useState(12)
+  const { legend, yAxis, axisLabel } = chartText()
+  const [at, select] = useState(today())
+  const [error, warn] = useState('')
+  const dateKey = at && at <= today() && at >= '1901-01-01' ? at : today()
+  const capital = useMemo(
+    () => entries(data, '1900-01-01', dateKey).filter((e) => e.item.splits?.some((p) => p.asset)),
+    [data, dateKey],
+  )
+  const series = useMemo(
+    () =>
+      Array.from({ length: duration }, (_, i) => {
+        const month = offsetMonth(dateKey, i - duration + 1)
+        const rows = forecast(data, month, '', true).rows
+        const row = i === duration - 1 ? rows[+dateKey.slice(-2) - 1] : rows.at(-1)!
+        return { row, ...wealthAt(data.assets, row, capital) }
+      }),
+    [duration, dateKey, data, capital],
+  )
+  const latest = series.at(-1)!
+  const delta = latest.net - series.at(-2)!.net
+  const yearAgo = useMemo(() => {
+    const month = offsetMonth(dateKey, -12)
+    const rows = forecast(data, month, '', true).rows
+    const row = rows[Math.min(+dateKey.slice(-2), rows.length) - 1]
+    return wealthAt(data.assets, row, capital)
+  }, [data, capital, dateKey])
+  const spending =
+    sum(
+      splitEntries(
+        entries(data, offsetMonth(dateKey, -3) + '-01', offsetDays(dateKey.slice(0, 7) + '-01', -1)),
+      ).filter((e) => e.item.status !== 'planned'),
+      spend,
+    ) / 3
+  const edit = (a?: Asset) => {
+    warn('')
+    set(a)
+  }
+  const create = (debt: boolean) =>
+    edit({
+      id: uid(),
+      name: '',
+      kind: debt ? 'Mutuo' : 'Investimento',
+      debt,
+      history: [{ date: dateKey, value: 0 }],
+    })
+  const history = (i: number, patch: Partial<Asset['history'][number]>) => {
+    if (draft) set({ ...draft, history: draft.history.map((v, j) => (i === j ? { ...v, ...patch } : v)) })
+  }
+  return (
+    <div className="stack">
+      <div className="between">
+        <label className="row cf-date">
+          Situazione al
+          <input
+            type="date"
+            min="1901-01-01"
+            max={today()}
+            value={at}
+            onChange={(e) => select(e.target.value)}
+          />
+        </label>
+        <div className="row">
+          <button onClick={() => create(true)}>
+            <Plus size={16} />
+            Passività
+          </button>
+          <button className="primary" onClick={() => create(false)}>
+            <Plus size={16} />
+            Attività
+          </button>
+        </div>
+      </div>
+      <div className="grid4">
+        <Metric
+          label="Patrimonio netto"
+          amount={latest.net}
+          detail={
+            <span className="amount">
+              {delta >= 0 ? '+' : ''}
+              {money(delta)} da fine mese scorso
+            </span>
+          }
+        />
+        <Metric label="Totale attività" amount={latest.gross} />
+        <Metric
+          label="Totale passività"
+          amount={latest.debts}
+          detail={
+            latest.gross ? (
+              <span className="amount">{pct(latest.debts / latest.gross)} delle attività</span>
+            ) : null
+          }
+        />
+        <Metric
+          label="Finanziario netto"
+          amount={latest.financial}
+          detail="Esclusi immobili, veicoli e beni materiali"
+        />
+      </div>
+      {page === 'wealth' && (
+        <section className="panel stack">
+          <div className="between">
+            <h2>Evoluzione patrimoniale</h2>
+            <select
+              aria-label="Durata dello storico"
+              value={duration}
+              onChange={(e) => span(+e.target.value)}
+            >
+              {[6, 12, 24, 36, 60].map((n) => (
+                <option key={n} value={n}>
+                  {n} mesi
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="amount">
+            <Chart
+              height={280}
+              option={{
+                tooltip: {
+                  trigger: 'axis',
+                  renderMode: 'richText',
+                  valueFormatter: (n: number) => money(100 * n),
+                },
+                legend,
+                color: ['#089780', '#6980d7', '#d67368'],
+                xAxis: { type: 'category', axisLabel, data: series.map((s) => date(s.row.date).slice(3)) },
+                yAxis,
+                grid: { left: 10, right: 10, bottom: 40, top: 15, containLabel: true },
+                series: [
+                  {
+                    name: 'Netto',
+                    type: 'line',
+                    areaStyle: { opacity: 0.1 },
+                    data: series.map((s) => s.net / 100),
+                  },
+                  { name: 'Attività', type: 'line', data: series.map((s) => s.gross / 100) },
+                  { name: 'Passività', type: 'line', data: series.map((s) => s.debts / 100) },
+                ],
+              }}
+            />
+          </div>
+          <div className="between">
+            <strong>Variazione in 12 mesi</strong>
+            <strong className="amount">{money(latest.net - yearAgo.net)}</strong>
+          </div>
+          <small className="muted">
+            Saldi a fine mese e ultima valutazione disponibile per ogni voce. I movimenti previsti sono
+            esclusi.
+          </small>
+        </section>
+      )}
+      <section className="panel stack">
+        <div className="between">
+          <h2>Conti e carte</h2>
+          <strong className="amount">{money(latest.row.total - latest.row.cardDebt)}</strong>
+        </div>
+        {data.accounts
+          .filter((a) => a.start <= dateKey)
+          .map((a) => (
+            <div className="between" key={a.id}>
+              <span>{a.name}</span>
+              <b className="amount">{money(latest.row.balances[a.id])}</b>
+            </div>
+          ))}
+        <div className="between">
+          <span>Saldo carte da regolare</span>
+          <b className="amount">{money(-latest.row.cardDebt)}</b>
+        </div>
+        <small className="muted amount">
+          Autonomia stimata sui conti al netto delle carte ·{' '}
+          {spending > 0
+            ? num(Math.max(0, latest.row.total - latest.row.cardDebt) / spending) + ' mesi'
+            : 'dati insufficienti'}{' '}
+          (spesa media dei tre mesi precedenti)
+        </small>
+      </section>
+      <div className="grid2">
+        {[false, true].map((debt) => (
+          <section className="panel stack" key={String(debt)}>
+            <div className="between">
+              <h2>{debt ? 'Altre passività' : 'Altre attività'}</h2>
+              <button
+                className="icon"
+                aria-label={debt ? 'Aggiungi passività' : 'Aggiungi attività'}
+                onClick={() => create(debt)}
+              >
+                <Plus size={17} />
+              </button>
+            </div>
+            {data.assets
+              .filter((a) => a.debt === debt)
+              .map((a) => {
+                const current = valuation(a, dateKey, capital)
+                return (
+                  <div key={a.id} className="between cf-divider">
+                    <div>
+                      <strong>{a.name}</strong>
+                      <div className="muted">
+                        {a.kind}
+                        {current ? ' · ' + date(current.date) : ''}
+                      </div>
+                    </div>
+                    <div className="row">
+                      <b className="amount">{current ? money(current.value) : '—'}</b>
+                      <Edit
+                        edit={() => edit(a)}
+                        remove={() => save({ ...data, assets: data.assets.filter((x) => x.id !== a.id) })}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            <small className="muted">
+              {debt
+                ? 'Aggiorna il debito residuo alla data di ogni valutazione.'
+                : 'Registra il valore di immobili, investimenti e altri beni nel tempo.'}
+            </small>
+          </section>
+        ))}
+      </div>
+      {draft && (
+        <Modal title={draft.debt ? 'Passività' : 'Attività'} onClose={() => edit()}>
+          <form
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (new Set(draft.history.map((h) => h.date)).size !== draft.history.length)
+                return warn('Inserisci una sola valutazione per data.')
+              const next = {
+                ...draft,
+                history: [...draft.history].sort((a, b) => a.date.localeCompare(b.date)),
+              }
+              if (await save({ ...data, assets: [...data.assets.filter((a) => a.id !== draft.id), next] }))
+                edit()
+            }}
+          >
+            <label>
+              Nome
+              <input
+                required
+                value={draft.name}
+                maxLength={60}
+                onChange={(e) => set({ ...draft, name: e.target.value })}
+              />
+            </label>
+            <label>
+              Tipo
+              <select value={draft.kind} onChange={(e) => set({ ...draft, kind: e.target.value })}>
+                {[...new Set([...(draft.debt ? debts : assets), draft.kind])].map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </label>
+            <h3>Valutazioni</h3>
+            <small className="muted">
+              Il valore di fine giornata include già le operazioni del giorno. Le quote collegate nei giorni
+              successivi aggiornano il saldo in automatico.
+            </small>
+            {draft.history.map((h, i) => (
+              <div className="cf-history" key={i}>
+                <label>
+                  Data
+                  <input
+                    type="date"
+                    required
+                    min="1900-01-01"
+                    max={today()}
+                    value={h.date}
+                    onChange={(e) => history(i, { date: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Valore (€)
+                  <input
+                    type="number"
+                    step=".01"
+                    min="0"
+                    required
+                    value={Number.isFinite(h.value) ? h.value / 100 : ''}
+                    onChange={(e) => history(i, { value: cents(e.target.value) })}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label="Rimuovi valutazione"
+                  disabled={draft.history.length < 2}
+                  onClick={() => set({ ...draft, history: draft.history.filter((_, j) => j !== i) })}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => set({ ...draft, history: [...draft.history, { date: dateKey, value: 0 }] })}
+            >
+              <Plus size={16} />
+              Valutazione
+            </button>
+            {error && (
+              <p role="alert" className="negative">
+                {error}
+              </p>
+            )}
+            <button className="primary">Salva</button>
+          </form>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+function Subscriptions({ data }: Props) {
+  const now = today()
+  const end = offsetDays(offsetMonth(now, 12) + (now.endsWith('-02-29') ? '-28' : now.slice(7)), -1)
+  const subs = data.moves
+    .filter((m) => m.frequency && m.value < 0 && !m.to && m.kind !== 'adjustment')
+    .flatMap((m) => {
+      const dates = occurrences(m, now, end)
+      if (!dates.length) return []
+      const account = [...data.accounts, ...data.cards].find((a) => a.id === m.account)
+      return [{ m, next: dates[0], instrument: account?.name, annual: -m.value * dates.length }]
+    })
+    .sort((a, b) => a.next.localeCompare(b.next))
+  const total = sum(subs, (s) => s.annual)
+  return (
+    <div className="stack">
+      <div className="grid3">
+        <Metric label="Spese ricorrenti" amount={String(subs.length)} />
+        <Metric label="Media mensile" amount={Math.round(total / 12)} />
+        <Metric label="Prossimi 12 mesi" amount={total} />
+      </div>
+      <section className="panel stack">
+        <h2>Prossimi rinnovi</h2>
+        <small className="muted">
+          Tutte le uscite ricorrenti dal {date(now)} al {date(end)}, incluse quelle stimate. Modifica o
+          sospendi le singole voci in Ricorrenze.
+        </small>
+        {subs.map(({ m, next, instrument, annual }) => (
+          <div className="between cf-divider" key={m.id}>
+            <div>
+              <b>{m.name}</b>
+              <div className="muted">
+                {m.category} · {instrument}
+              </div>
+            </div>
+            <div className="row">
+              <CalendarCheck size={16} />
+              {date(next)}
+            </div>
+            <div className="amount">
+              <b>{money(-m.value)}</b>
+              <div className="muted">{money(annual)} in 12 mesi</div>
+            </div>
+          </div>
+        ))}
+      </section>
+    </div>
+  )
+}
+
+export function Insights(props: Props) {
+  return (
+    <div className="cf-insights">
+      {props.page === 'budget' ? (
+        <BudgetPage {...props} />
+      ) : props.page === 'goals' ? (
+        <Goals {...props} />
+      ) : props.page === 'subscriptions' ? (
+        <Subscriptions {...props} />
+      ) : ['wealth', 'assets'].includes(props.page) ? (
+        <Wealth {...props} />
+      ) : (
+        <Reports key={props.page} {...props} />
+      )}
+    </div>
+  )
+}

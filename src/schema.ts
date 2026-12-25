@@ -1,0 +1,131 @@
+import { z } from 'zod'
+import type { Data } from './types.js'
+z.config({ jitless: true })
+const name = z.string().trim().min(1).max(500),
+  text = z.string().max(4000),
+  id = z.string().regex(/^[\w-]{1,100}$/)
+const date = z.iso.date().refine((d) => d >= '1900' && d < '2200')
+const day = z.int().min(1).max(31),
+  value = z.int().min(-1e13).max(1e13),
+  positive = value.nonnegative()
+const color = z.string().regex(/^#[0-9a-f]{6}$/i),
+  opt = text.optional(),
+  flag = z.boolean().optional()
+const base = { id, name, start: date, color: color.optional(), archived: flag }
+export const schema = z.object({
+  accounts: z.array(
+    z.object({
+      ...base,
+      value,
+      bank: opt,
+      iban: opt,
+      min: value.optional(),
+      kind: z.enum(['cash', 'current', 'deposit']).optional(),
+    }),
+  ),
+  cards: z.array(
+    z.object({ ...base, account: id, close: day, pay: day, limit: positive, last4: opt, circuit: opt }),
+  ),
+  moves: z.array(
+    z.object({
+      id,
+      name,
+      start: date,
+      account: id,
+      value,
+      category: text,
+      merchant: opt,
+      tags: z.array(text).optional(),
+      notes: opt,
+      to: id.optional(),
+      kind: z.enum(['income', 'expense', 'refund', 'transfer', 'adjustment']).optional(),
+      cost: z.enum(['fixed', 'variable', 'optional']).optional(),
+      status: z.enum(['planned', 'confirmed', 'cancelled']).optional(),
+      frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']).optional(),
+      anchorDay: day.optional(),
+      interval: z.int().min(1).max(999).optional(),
+      end: date.optional(),
+      skip: z.array(date).optional(),
+      paused: flag,
+      pausedFrom: date.optional(),
+      estimated: flag,
+      splits: z.array(z.object({ category: name, value, asset: id.optional() })).optional(),
+      batch: opt,
+    }),
+  ),
+  categories: z.array(z.object({ name, color, icon: text })),
+  rules: z.array(z.object({ match: name, category: name, merchant: opt })),
+  payments: z.record(z.string(), z.object({ date, paid: z.boolean() })),
+  budgets: z.array(
+    z.object({
+      id,
+      month: z.string().regex(/^\d{4}(-(0[1-9]|1[012]))?$/),
+      category: text,
+      value: positive,
+      rollover: flag,
+      threshold: z.number().nonnegative().optional(),
+    }),
+  ),
+  goals: z.array(z.object({ id, name, target: positive, saved: positive, date })),
+  assets: z.array(
+    z.object({
+      id,
+      name,
+      kind: name,
+      debt: z.boolean(),
+      history: z.array(z.object({ date, value: positive })).min(1),
+    }),
+  ),
+  reports: z.array(z.object({ name, filters: z.record(z.string(), text) })),
+})
+export function validate(data: Data) {
+  const ids = new Set<string>()
+  for (const item of [
+    ...data.accounts,
+    ...data.cards,
+    ...data.moves,
+    ...data.assets,
+    ...data.budgets,
+    ...data.goals,
+  ]) {
+    if (ids.has(item.id)) throw Error('Identificatore duplicato')
+    ids.add(item.id)
+  }
+  const banks = new Map(data.accounts.map((a) => [a.id, a]))
+  const cards = new Map(data.cards.map((a) => [a.id, a]))
+  for (const c of data.cards)
+    if (!banks.has(c.account) || banks.get(c.account)!.start > c.start)
+      throw Error('Verifica il conto di addebito e la sua data iniziale')
+  for (const [key, payment] of Object.entries(data.payments)) {
+    const [card, close] = key.split(':')
+    if (!cards.has(card) || !date.safeParse(close).success || payment.date < close)
+      throw Error('Verifica la data del pagamento e la carta')
+  }
+  for (const m of data.moves) {
+    const source = banks.get(m.account) ?? cards.get(m.account)
+    if (!source || source.start > m.start || (m.end && m.end < m.start))
+      throw Error('Verifica le date e lo strumento del movimento «' + m.name + '»')
+    if (
+      !m.value ||
+      (m.kind === 'expense' && m.value > 0) ||
+      (['income', 'refund'].includes(m.kind ?? '') && m.value < 0)
+    )
+      throw Error('Importo non valido per «' + m.name + '»')
+    if (m.to || m.kind === 'transfer') {
+      const target = banks.get(m.to ?? '')
+      if (
+        !target ||
+        target.start > m.start ||
+        target.id === m.account ||
+        !banks.has(m.account) ||
+        m.value >= 0 ||
+        m.splits?.length
+      )
+        throw Error('Giroconto non valido')
+    }
+    if (m.splits?.some((s) => s.asset && !data.assets.some((a) => a.id === s.asset)))
+      throw Error('La voce patrimoniale è ancora collegata a un movimento')
+    if (m.splits?.length && m.splits.reduce((s, p) => s + p.value, 0) !== m.value)
+      throw Error('Il totale delle quote non coincide')
+  }
+}

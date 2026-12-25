@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cashflow UI review"
+  short_description: "Check Cashflow themes, controls and keyboard access"
+  default_prompt: "Use $cashflow-ui-review to review the affected Cashflow screens."

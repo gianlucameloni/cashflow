@@ -1,0 +1,57 @@
+# Cashflow architecture
+
+Read [the product principles](PRODUCT.md) for worked examples. The browser
+derives historical spending, budget usage, projected balances and net worth
+from a single set of dated records. Changing an entry can affect all four.
+
+| Concern | Start here |
+| --- | --- |
+| Persisted records and validation | `src/types.ts`, `src/schema.ts` |
+| Empty ledger and sample data | `src/data.ts`, `src/demo.ts` |
+| Recurrences, transfers, card cycles and daily balances | `src/model.ts` |
+| Category splits, refunds, budgets and comparisons | `src/analytics.ts` |
+| HTTP, storage, schema migrations | `src/server.ts` |
+| Shared controls and chart rendering | `src/ui.tsx` |
+| Distribution | [Development and releases](guide/development.md) |
+
+## Runtime and state
+
+The production Node process serves the compiled Vite application and the
+Fastify API on one origin. Compose exposes the application on loopback.
+Anyone with network access to the service can read and modify the ledger.
+There are no user accounts. Protect the volume, exports and backup copies
+as personal financial records.
+
+The server uses Drizzle with Node's SQLite driver. The file is
+`DATA_DIR/cashflow.sqlite`, normally `data/cashflow.sqlite` when running
+locally and `/data/cashflow.sqlite` in a container. Schema migrations use
+SQLite's `user_version`. Startup rejects a database newer than the running
+server. Test changes with an isolated copy and keep a pre-upgrade backup.
+
+`GET /api` returns the ledger and a version counter. `PUT /api` accepts
+the full ledger and the version that the client read. After validation, a
+single conditional update writes the new snapshot and advances the version.
+A stale write gets HTTP 409. Reload current state before retrying so a second
+tab cannot silently overwrite a newer edit.
+
+Each save transfers the full ledger. Keep that cost in mind when adding large
+fields or imports. The stored document represents the current state. The
+version counter checks concurrency and provides no historical rollback.
+Test restore separately with an isolated volume.
+
+## Derived values
+
+Store signed amounts in integer cents. Calendar dates use YYYY-MM-DD and
+month keys use YYYY-MM. Derive occurrences from recurring rules, exceptions
+and pauses. This lets a future calendar show upcoming commitments without
+creating a separate scheduled job.
+
+The forecast groups card purchases by card and closing date. The associated
+account gets one settlement for the full statement. Purchase history uses
+the original entries. Budget calculations consider split categories and
+separate actual spending from commitments. Use dated valuations when
+reconstructing past net worth.
+
+For changes to these rules, compare the account balance, card debt, category
+spending and net worth on either side of the event. Include a transfer, a
+refund and a date on the last day of a short month.
