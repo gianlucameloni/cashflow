@@ -11,11 +11,12 @@ curl -fsS "$base/" | grep -qi '<!doctype html>'
 # not a separate docker exec process (which starts as root).
 "$engine" exec "$id" sh -ec '
   for p in /proc/[0-9]*; do
-    [ "$(cat "$p/comm" 2>/dev/null)" = node ] || continue
+    grep -azFxq "dist-server/server.js" "$p/cmdline" || continue
     grep -Eq "^Uid:[[:space:]]+99[[:space:]]+99[[:space:]]" "$p/status" || continue
     grep -Eq "^Gid:[[:space:]]+100[[:space:]]+100[[:space:]]" "$p/status" || continue
     grep -Eq "^Umask:[[:space:]]+0002$" "$p/status" && exit 0
   done
+  echo "Cashflow server with UID 99, GID 100 and umask 002 not found" >&2
   exit 1'
 "$engine" exec --user 99:100 "$id" test -w /data/cashflow.sqlite
 curl -fsS "$base/api" | jq -e 'has("data") and has("version")'
