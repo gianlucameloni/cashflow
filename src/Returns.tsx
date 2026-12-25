@@ -6,7 +6,7 @@ import { cents, money, onDay, shift, today, uid } from './model'
 import { addCategories } from './financeOps'
 import { group, offsetDays, sum } from './analytics'
 import { project, monetary, plannedYield } from './yields'
-import { Chart, labelDate, Modal } from './ui'
+import { AccountNotice, Chart, labelDate, Modal } from './ui'
 import './returns.css'
 
 const dateLabel = (d: string) => d.split('-').reverse().join('/')
@@ -165,10 +165,14 @@ function Settlement({
               Riconcilia separatamente interessi lordi, ritenute e costi. Per un movimento già importato
               scegli l’accredito o l’addebito corrispondente.
             </p>
+            {!candidates.length && (
+              <p>Nessun movimento compatibile da collegare. Puoi registrare la liquidazione qui sotto.</p>
+            )}
             <label>
               Movimento da collegare
               <select
                 className="amount"
+                disabled={!candidates.length}
                 value={current}
                 onChange={(e) => {
                   select(e.target.value)
@@ -827,6 +831,7 @@ export function Returns(props: Props) {
   const orphans = data.moves.filter(
     (m) => m.yieldKey && m.start <= now && !keys.has(m.yieldKey) && (!account || m.account === account),
   )
+  const canConfigure = data.accounts.some((a) => a.kind !== 'cash' && !a.archived)
   const configured = !!(data.rates?.length || data.locks?.length || data.duties?.length)
   const years = new Set([
     year,
@@ -839,12 +844,21 @@ export function Returns(props: Props) {
   const last = Math.max(...Array.from(years, Number), +now.slice(0, 4) + 10)
   return (
     <div className="cf-yields stack" key={page}>
+      {!canConfigure && (
+        <AccountNotice onOpen={() => go('accounts')}>
+          Per configurare i rendimenti, aggiungi o riattiva un conto corrente o un conto deposito.
+        </AccountNotice>
+      )}
       <div className="between">
         <div className="row">
           <label>
             Conto di origine
-            <select value={account} onChange={(e) => setAccount(e.target.value)}>
-              <option value="">Tutti i conti</option>
+            <select
+              disabled={!data.accounts.length}
+              value={account}
+              onChange={(e) => setAccount(e.target.value)}
+            >
+              <option value="">{data.accounts.length ? 'Tutti i conti' : 'Nessun conto'}</option>
               {data.accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -877,15 +891,15 @@ export function Returns(props: Props) {
           )}
         </div>
       </div>
-      {!configured && (
+      {!configured && canConfigure && (
         <section className="panel stack">
           <h2>Inizia dalle condizioni del conto</h2>
           <p>
             Configura il tasso sulla giacenza, un bollo o un vincolo per vedere gli interessi e le date di
             accredito.
           </p>
-          <button className="primary" onClick={() => go(data.accounts.length ? 'rates' : 'accounts')}>
-            {data.accounts.length ? 'Configura remunerazione' : 'Aggiungi conto'}
+          <button className="primary" onClick={() => go('rates')}>
+            Configura remunerazione
           </button>
         </section>
       )}

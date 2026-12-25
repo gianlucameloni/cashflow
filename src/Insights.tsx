@@ -121,6 +121,15 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
     () => splitEntries(entries(data, periodRange(first).from, periodRange(period).to)),
     [first, data, period],
   )
+  const categories = [
+    ...new Set(
+      [
+        ...data.categories.map((c) => c.name),
+        ...all.map((e) => e.item.category),
+        draft?.category ?? '',
+      ].filter(Boolean),
+    ),
+  ].sort()
   const summaries = items.map((b) => ({ ...b, ...budgetSummary(b, data.budgets, all, now) }))
   // Parent category envelopes include their children.
   const top = summaries.filter((b) => !items.some((p) => p.id !== b.id && matches(b.category, p.category)))
@@ -157,6 +166,9 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
             <option value="month">Mensile</option>
             <option value="year">Annuale</option>
           </select>
+          {annual && (+period <= 1901 || +period >= 2199) && (
+            <small>Puoi consultare gli anni dal 1901 al 2199.</small>
+          )}
           {annual ? (
             <div className="row">
               <button
@@ -308,23 +320,23 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
                 update()
             }}
           >
+            {!categories.length && (
+              <small>
+                Puoi impostare il totale generale. Per un budget specifico aggiungi una categoria in Categorie
+                e regole.
+              </small>
+            )}
             <label>
               Categoria
-              <select value={draft.category} onChange={(e) => set({ ...draft, category: e.target.value })}>
+              <select
+                disabled={!categories.length}
+                value={draft.category}
+                onChange={(e) => set({ ...draft, category: e.target.value })}
+              >
                 <option value="">Totale generale</option>
-                {[
-                  ...new Set(
-                    [
-                      ...data.categories.map((c) => c.name),
-                      ...all.map((e) => e.item.category),
-                      draft.category,
-                    ].filter(Boolean),
-                  ),
-                ]
-                  .sort()
-                  .map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
+                {categories.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
               </select>
             </label>
             <label>
@@ -737,6 +749,9 @@ function Wealth({ data, save, page }: Props) {
               Il valore di fine giornata include già le operazioni del giorno. Le quote collegate nei giorni
               successivi aggiornano il saldo in automatico.
             </small>
+            {draft.history.length === 1 && (
+              <small>Serve almeno una valutazione. Aggiungine un’altra prima di rimuovere questa.</small>
+            )}
             {draft.history.map((h, i) => (
               <div className="cf-history" key={i}>
                 <label>
