@@ -49,3 +49,10 @@ to income and spending. Opening quantities leave the cash balance unchanged.
 The optional price service sends only the configured instrument identifiers,
 date range and server credential to the chosen provider. See the [portfolio
 guide](guide/investimenti.md) for limitations and provider configuration.
+
+A virtual allocation keeps cash in the account and out of spending. A linked
+purchase releases the allocated amount once. Use confirmed activity for
+indicators and keep proposed CSV matches separate until explicitly accepted.
+External alerts are optional. Send summaries only to configured destinations
+and omit amounts by default. Keep recovery and diagnostics available offline
+except for an explicit check for published versions.

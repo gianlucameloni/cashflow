@@ -1,3 +1,5 @@
+import { installArchive, preMigration, revisionSQL } from './archive.js'
+import { installAlerts } from './dispatch.js'
 import { collectPrices, romeClock } from './quotes.js'
 import Fastify from 'fastify'
 import serve from '@fastify/static'
@@ -36,9 +38,11 @@ export async function server(dir: string, staticFiles = true) {
   const sql = new DatabaseSync(resolve(dir, 'cashflow.sqlite'))
   const migrations = [
     'CREATE TABLE budget (id INTEGER PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL)',
+    revisionSQL,
   ]
   const revision = Number(sql.prepare('PRAGMA user_version').get()!.user_version)
   if (revision > migrations.length) throw Error('Database più recente di questa versione')
+  if (revision > 0 && revision < migrations.length) preMigration(sql, dir, revision)
   for (let i = revision; i < migrations.length; i++)
     sql.exec('BEGIN;' + migrations[i] + '; PRAGMA user_version=' + (i + 1) + '; COMMIT;')
   const db = drizzle(async (query, params, method) => {
@@ -67,6 +71,8 @@ export async function server(dir: string, staticFiles = true) {
       return reply.code(403).send('Origine non valida')
   })
   if (staticFiles) await app.register(serve, { root: resolve('dist') })
+  installArchive(app, sql, dir)
+  installAlerts(app, async () => (await db.select().from(budget).get())!.data, staticFiles, dir)
   app.get('/health', async () => ({ ok: true }))
   app.get('/api', async () => db.select().from(budget).get())
   app.put('/api', async (req, reply) => {

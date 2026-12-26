@@ -54,12 +54,12 @@ function preset(key: string, month: string) {
   return { from: start + '-01', to: periodRange(offsetMonth(start, size - 1)).to }
 }
 
-export function Reports({ page, data, month, save }: Props) {
+export function Reports({ page, data, month, save, focusAccount }: Props) {
   const merchants = page === 'merchants'
   const [f, set] = useState<Record<string, string>>({
     mode: 'Da inizio anno',
     ...preset('Da inizio anno', month),
-    chart: merchants ? 'Composizione' : 'Andamento',
+    chart: merchants ? 'Composizione' : focusAccount === 'flows' ? 'Flussi' : 'Andamento',
     group: merchants ? 'Esercente' : 'Categoria',
   })
   const [detail, show] = useState<{ name: string; lines: Entry[] }>()

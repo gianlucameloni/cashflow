@@ -393,13 +393,18 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
   )
 }
 
-function Goals({ data, save }: Props) {
+function Goals({ data, save, go }: Props) {
   const [draft, set] = useState<Goal>()
   const now = today()
   return (
     <div className="stack">
       <div className="between">
-        <p className="muted">Registra le somme già accantonate. I saldi dei conti rimangono invariati.</p>
+        <div>
+          <p className="muted">Registra le somme già accantonate. I saldi dei conti rimangono invariati.</p>
+          <button className="ghost" onClick={() => go('funds')}>
+            Collega un obiettivo ai fondi virtuali
+          </button>
+        </div>
         <button
           className="primary"
           onClick={() => set({ id: uid(), name: '', target: 0, saved: 0, date: offsetDays(now, 365) })}

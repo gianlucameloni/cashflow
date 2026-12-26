@@ -42,6 +42,13 @@ import { schema, validate } from './schema'
 import { Operations } from './Operations'
 import { Investments, SyncQuotes } from './Investments'
 import { Performance, Rebalance } from './Performance'
+import { Navigation } from './Navigation'
+import { Maintenance } from './Maintenance'
+import { Notifications } from './Notifications'
+import { Reserves } from './Reserves'
+import { Reconciliation } from './Reconciliation'
+import { Trends } from './Trends'
+import { Bell, ArchiveRestore, Scale, PiggyBank, Gauge } from 'lucide-react'
 import { Dashboard } from './Dashboard'
 import { Calendar } from './Calendar'
 import { Finance } from './Finance'
@@ -61,13 +68,18 @@ const pages = [
   ['home', 'Dashboard', LayoutDashboard, 'Panoramica'],
   ['calendar', 'Calendario', CalendarDays],
   ['forecast', 'Previsioni', ChartSpline],
+  ['notifications', 'Centro notifiche', Bell],
   ['accounts', 'Conti', Landmark, 'Finanze'],
   ['cards', 'Carte di credito', CreditCard],
   ['moves', 'Movimenti', ArrowRightLeft],
   ['recurring', 'Ricorrenze', Repeat],
+  ['reconcile', 'Riconciliazione', Scale],
   ['budget', 'Budget', Wallet, 'Pianificazione'],
   ['goals', 'Obiettivi', Target],
+  ['funds', 'Fondi virtuali', PiggyBank],
+  ['capacity', 'Liquidità investibile', Gauge],
   ['reports', 'Report', ChartPie, 'Analisi'],
+  ['trends', 'Indicatori', ChartSpline],
   ['merchants', 'Esercenti', Store],
   ['subscriptions', 'Abbonamenti', Receipt],
   ['returns', 'Panoramica rendimenti', TrendingUp, 'Rendimenti'],
@@ -91,6 +103,7 @@ const pages = [
   ['baseline', 'Situazione iniziale', Flag],
   ['periods', 'Periodi', CalendarCheck],
   ['settings', 'Dati e backup', Settings],
+  ['maintenance', 'Manutenzione', ArchiveRestore],
 ] as const
 function App() {
   const [snapshot, sync] = useState<{ version: number; data: Data }>(),
@@ -208,22 +221,7 @@ function App() {
           <img src="/cashflow.svg" width="35" height="35" alt="" />
           <span>Cashflow</span>
         </div>
-        <nav>
-          {pages.map(([id, text, Icon, group]) => (
-            <div key={id}>
-              {group && <small>{group}</small>}
-              <button
-                title={text}
-                data-page={id}
-                aria-current={page === id ? 'page' : undefined}
-                onClick={() => go(id)}
-              >
-                <Icon />
-                <span>{id === 'returns' ? 'Panoramica' : text}</span>
-              </button>
-            </div>
-          ))}
-        </nav>
+        <Navigation pages={pages} {...props} />
         <div className="local row">
           <ShieldCheck />
           <span>{example ? 'Dati dimostrativi' : 'Archivio locale'}</span>
@@ -312,7 +310,17 @@ function App() {
                 </button>
               </div>
             )}
-          {page === 'baseline' ? (
+          {page === 'maintenance' ? (
+            <Maintenance {...props} demo={!!example} />
+          ) : page === 'notifications' ? (
+            <Notifications {...props} />
+          ) : page === 'reconcile' ? (
+            <Reconciliation {...props} />
+          ) : page === 'trends' ? (
+            <Trends {...props} />
+          ) : ['funds', 'capacity'].includes(page) ? (
+            <Reserves {...props} />
+          ) : page === 'baseline' ? (
             <Baseline
               {...props}
               onDirtyChange={(value) => {
@@ -341,7 +349,7 @@ function App() {
           ) : ['calendar', 'forecast'].includes(page) ? (
             <Calendar {...props} date={date} setDate={setDate} />
           ) : ['accounts', 'cards', 'moves', 'recurring', 'categories'].includes(page) ? (
-            <Finance {...props} />
+            <Finance key={focusAccount} {...props} />
           ) : ['budget', 'goals', 'reports', 'merchants', 'subscriptions', 'wealth', 'assets'].includes(
               page,
             ) ? (

@@ -1,3 +1,4 @@
+import { fundSchema, validateFunds } from './funds.js'
 import { investSchema, validateInvest } from './investSchema.js'
 import { yieldFields, validateYields } from './yieldSchema.js'
 import { z } from 'zod'
@@ -16,6 +17,8 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/i),
 const base = { id, name, start: date, color: color.optional(), archived: flag }
 export const schema = z.object({
   ...yieldFields,
+  funds: z.array(fundSchema).optional(),
+  reconciliations: z.array(z.object({ account: id, date, value })).optional(),
   invest: investSchema.optional(),
   baselineDate: date.optional(),
   closings: z
@@ -121,6 +124,7 @@ export function validate(data: Data) {
     ...data.assets,
     ...data.budgets,
     ...data.goals,
+    ...(data.funds ?? []),
     ...(data.rates ?? []),
     ...(data.duties ?? []),
     ...(data.locks ?? []),
@@ -133,7 +137,15 @@ export function validate(data: Data) {
     if (problem) throw Error(problem)
   }
   validateYields(data)
+  validateFunds(data)
   const banks = new Map(data.accounts.map((a) => [a.id, a]))
+  const reconciled = new Set<string>()
+  for (const r of data.reconciliations ?? []) {
+    const key = r.account + ':' + r.date
+    if (reconciled.has(key) || !banks.has(r.account) || banks.get(r.account)!.start > r.date)
+      throw Error('Verifica conto e data di riconciliazione')
+    reconciled.add(key)
+  }
   const cards = new Map(data.cards.map((a) => [a.id, a]))
   for (const c of data.cards) {
     if (!banks.has(c.account) || banks.get(c.account)!.start > c.start)

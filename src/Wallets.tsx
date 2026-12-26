@@ -14,6 +14,7 @@ import {
   today,
   uid,
 } from './model'
+import { bankReference } from './reconcile'
 import { updateCardTerms } from './financeOps'
 import { Modal, Month } from './ui'
 import { CashInput, MoveForm, euro, pretty } from './MoveForm'
@@ -86,6 +87,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
   const card = 'limit' in form
   const editing = [...data.accounts, ...data.cards].some((a) => a.id === item.id)
   const linked =
+    data.reconciliations?.some((r) => r.account === item.id) ||
     data.invest?.portfolios.some((p) => p.account === item.id) ||
     data.moves.some((m) => m.account === item.id || m.to === item.id) ||
     data.cards.some((c) => c.account === item.id || c.changes?.some((t) => t.account === item.id)) ||
@@ -441,7 +443,9 @@ function Reconcile({ item, data, save, close }: WalletProps) {
       category: '',
       value: diff,
     }
-    if (!diff || (await save({ ...data, moves: [...data.moves, move] }))) close()
+    if (!Number.isFinite(diff)) return
+    const checked = bankReference(data, item.id, date, cents(value))
+    if (await save(diff ? { ...checked, moves: [...data.moves, move] } : checked)) close()
   }
   return (
     <Modal title={'Riconcilia · ' + item.name} onClose={close}>
@@ -470,8 +474,8 @@ function Reconcile({ item, data, save, close }: WalletProps) {
           </span>
         )}
         <span className="fin-sub">
-          Verifica prima i movimenti mancanti. La rettifica aggiorna il saldo e resta nel registro, senza
-          incidere sulle statistiche di spesa.
+          Il saldo indicato verrà salvato fra i confronti. Verifica prima i movimenti mancanti. La rettifica
+          aggiorna il saldo e resta nel registro, senza incidere sulle statistiche di spesa.
         </span>
         <button className="primary">{diff === 0 ? 'Saldo verificato' : 'Registra rettifica'}</button>
       </form>

@@ -1,10 +1,14 @@
-import { useState } from 'react'
+import { useState, useMemo, useRef } from 'react'
 import { AccountNotice } from './ui'
 import Papa from 'papaparse'
 import { Download, Undo2 } from 'lucide-react'
-import type { Data, Move, Props } from './types'
-import { allMoves, cents, local, dateKey, uid, money, today, occurrences } from './model'
-import { suggest, addCategories } from './financeOps'
+import type { Move, Props } from './types'
+import { allMoves, cents, local, dateKey, uid, money, today } from './model'
+import { bankReview, commitReview, keepMapping, readMapping } from './reconcile'
+import { backupFile, backupData } from './backup'
+import { schema, validate } from './schema'
+import { pretty } from './MoveForm'
+import './reconcile.css'
 type Mapping = {
   valueDate: string
   date: string
@@ -12,6 +16,7 @@ type Mapping = {
   value: string
   category: string
   merchant: string
+  currency: string
 }
 const labels: Mapping = {
   date: 'Data',
@@ -20,6 +25,7 @@ const labels: Mapping = {
   value: 'Importo',
   category: 'Categoria',
   merchant: 'Esercente',
+  currency: 'Divisa',
 }
 type Key = keyof Mapping
 const keys = Object.keys(labels) as Key[]
@@ -28,7 +34,9 @@ function csvDate(str: string) {
   if (parts.length !== 3) return ''
   if (parts[0].length !== 4) parts.reverse()
   const date = parts.map((p) => p.padStart(2, '0')).join('-')
-  return /^\d{4}-\d\d-\d\d$/.test(date) && dateKey(local(date)) === date ? date : ''
+  return /^\d{4}-\d\d-\d\d$/.test(date) && date >= '1900' && date < '2200' && dateKey(local(date)) === date
+    ? date
+    : ''
 }
 function download(file: string, type: string, str: string) {
   const a = document.createElement('a')
@@ -37,115 +45,155 @@ function download(file: string, type: string, str: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
-export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => void }) {
+export function Tools({ data, save, go, showDemo, focusAccount }: Props & { showDemo: () => void }) {
   const [rows, load] = useState<Record<string, string>[]>([])
-  const [account, set] = useState(data.accounts[0]?.id || '')
+  const [account, set] = useState(
+    data.accounts.find((a) => a.id === focusAccount)?.id || data.accounts[0]?.id || '',
+  )
   const [mapping, map] = useState<Mapping>(labels)
-  const [omit, skip] = useState<number[]>([])
+  const [choices, choose] = useState<Record<number, string>>({})
+  const [busy, wait] = useState(false)
+  const [onlyReview, filter] = useState(false)
+  const generation = useRef(0)
   const [message, tell] = useState('')
   const [limit, more] = useState(100)
-  const [links, link] = useState<Record<number, string>>({})
+
   const source = [...data.accounts, ...data.cards].find((a) => a.id === account)
   const headers = Object.keys(rows[0] ?? {})
   function parse(file: File) {
     tell('')
     load([])
-    skip([])
-    link({})
+    const current = ++generation.current
+    choose({})
+    more(100)
+    filter(false)
+    if (file.size > 2_000_000) return tell('Dividi il file in parti da massimo 2 MB.')
     Papa.parse<Record<string, string>>(file, {
       header: true,
       skipEmptyLines: 'greedy',
       transformHeader: (s) => s.trim(),
       complete: (res) => {
-        if (!res.data.length || res.errors.length)
+        if (current !== generation.current) return
+        if (!res.data.length || res.errors.length || Object.keys(res.meta.renamedHeaders ?? {}).length)
           return tell('CSV non leggibile. Verifica intestazioni e separatori.')
-        const saved = localStorage.getItem('mapping:' + account)
         const fields = res.meta.fields!
+        const alternatives: Record<Key, string[]> = {
+          name: ['causale', 'operazione', 'dettaglio'],
+          date: ['data operazione', 'data contabile', 'data registrazione'],
+          valueDate: [],
+          value: ['ammontare', 'importo eur', 'importo (€)'],
+          category: [],
+          merchant: ['beneficiario'],
+          currency: ['currency', 'codice valuta'],
+        }
         const auto = Object.fromEntries(
-          keys.map((k) => [k, fields.find((f) => f.toLowerCase() === labels[k].toLowerCase()) || '']),
-        )
-        map(saved ? JSON.parse(saved) : auto)
+          keys.map((k) => [
+            k,
+            [labels[k].toLowerCase(), ...alternatives[k]]
+              .map((alias) => fields.find((f) => f.toLowerCase() === alias))
+              .find(Boolean) ?? '',
+          ]),
+        ) as Mapping
+        map(readMapping('mapping:' + account, fields, auto))
         load(res.data)
       },
       error: () => tell('Errore durante la lettura'),
     })
   }
   const movements = allMoves(data)
-  const batch = uid()
-  const seen = new Set<string>()
-  const preview = rows.map((row, i) => {
-    const name = row[mapping.name]?.trim(),
-      value = cents(row[mapping.value]),
-      start = csvDate(row[mapping.date] || '')
-    const rule = name && suggest(data, name)
-    const category = row[mapping.category] || (rule && rule.category) || 'Altro'
-    const key = JSON.stringify([start, name, value])
-    const valueDate =
-      row[mapping.valueDate] && data.accounts.some((a) => a.id === account)
-        ? csvDate(row[mapping.valueDate])
-        : undefined
-    const invalid =
-      valueDate === '' ||
-      !!(valueDate && source && source.start > valueDate) ||
-      !name ||
-      !value ||
-      !source ||
-      !start ||
-      start < source.start
-    const duplicate =
-      seen.has(key) ||
-      (!invalid &&
-        movements.some(
-          (m) =>
-            ((m.account === account && m.value === value && (m.name === name || !!m.investId)) ||
-              (m.to === account && m.value === -value)) &&
-            occurrences(m, start, start).length,
-        ))
-    seen.add(key)
-    const transfer =
-      !!name && /giroconto|trasferimento/i.test(name) && data.accounts.some((a) => a.id === account)
-    const item: Move = {
-      id: uid(),
-      batch,
-      valueDate,
-      name,
-      start,
-      category,
+  const bank = data.accounts.some((a) => a.id === account)
+  const duplicateField =
+    new Set(Object.values(mapping).filter(Boolean)).size !== Object.values(mapping).filter(Boolean).length
+  const reviewed = useMemo(() => {
+    const batch = uid()
+    return bankReview(
+      data,
       account,
-      value,
-      merchant: row[mapping.merchant] || (rule && rule.merchant) || undefined,
-      kind: value < 0 ? 'expense' : data.cards.some((c) => c.id === account) ? 'refund' : 'income',
-    }
-    if (links[i])
-      Object.assign(item, {
-        kind: 'transfer',
-        account: value < 0 ? account : links[i],
-        to: value < 0 ? links[i] : account,
-        value: -Math.abs(value),
-        category: '',
-      })
-    return {
-      item,
-      invalid,
-      duplicate,
-      transfer,
-      checked: !invalid && (duplicate ? omit.includes(i) : !omit.includes(i)),
-    }
+      rows.map((row): Move => {
+        const value = cents(row[mapping.value])
+        return {
+          id: uid(),
+          batch,
+          valueDate: bank && row[mapping.valueDate] ? csvDate(row[mapping.valueDate]) : undefined,
+          name: row[mapping.name]?.trim() || '',
+          start: csvDate(row[mapping.date] || ''),
+          category: row[mapping.category]?.trim() || '',
+          account,
+          value,
+          merchant: row[mapping.merchant]?.trim() || undefined,
+          kind: value < 0 ? 'expense' : bank ? 'income' : 'refund',
+        }
+      }),
+    )
+  }, [rows, mapping, data, account, bank])
+  const preview = reviewed.map((result, i) => {
+    const { item, targets, blocked, reason } = result
+    const invalid =
+      blocked ||
+      duplicateField ||
+      !!(mapping.currency && rows[i][mapping.currency]?.trim().toUpperCase() !== 'EUR') ||
+      !source ||
+      !item.name ||
+      !item.start ||
+      item.start < source.start ||
+      !item.value ||
+      !Number.isSafeInteger(item.value) ||
+      (item.valueDate !== undefined && item.valueDate < source.start)
+    const choice = choices[i] ?? (invalid || reason ? 'skip' : 'new')
+    const target = targets.find((t) => t.key === choice)
+    const selected = choice.startsWith('transfer:') ? choice.slice(9) : ''
+    const validChoice =
+      !!target ||
+      choice === 'new' ||
+      (bank && data.accounts.some((a) => a.id === selected && a.id !== account && a.start <= item.start))
+    const next: Move = selected
+      ? {
+          ...item,
+          kind: 'transfer',
+          account: item.value < 0 ? account : selected,
+          to: item.value < 0 ? selected : account,
+          value: -Math.abs(item.value),
+          category: '',
+          merchant: undefined,
+        }
+      : item
+    return { ...result, invalid, choice, i, target, checked: !invalid && validChoice, next }
   })
-  const added = preview.filter((p) => p.checked).map((p) => p.item)
+  const added = preview.filter((p) => p.checked)
+  const matches = added.filter((p) => p.target)
+  const conflict = new Set(matches.map((p) => p.target!.key)).size !== matches.length
+  const toShow = onlyReview ? preview.filter((p) => p.reason || p.invalid) : preview
   async function apply() {
-    if (!added.length) return
+    if (!added.length || busy || conflict) return
     if (
-      await save(
-        addCategories(
-          { ...data, moves: [...data.moves, ...added] },
-          added.map((m) => m.category),
-        ),
+      matches.length &&
+      !confirm(
+        'Applicare ' +
+          matches.length +
+          ' abbinamenti e aggiungere ' +
+          (added.length - matches.length) +
+          ' movimenti? Gli abbinamenti aggiornano i dati esistenti. Per annullare gli abbinamenti nell’archivio locale puoi ripristinare la versione precedente in Manutenzione finché è fra le ultime 30 modifiche.',
       )
-    ) {
-      localStorage.setItem('mapping:' + account, JSON.stringify(mapping))
-      load([])
-      tell('Importati ' + added.length + ' movimenti.')
+    )
+      return
+    wait(true)
+    try {
+      const next = commitReview(
+        data,
+        added.map((p) => ({ item: p.next, target: p.target })),
+      )
+      if (await save(next)) {
+        keepMapping('mapping:' + account, mapping)
+        load([])
+        tell(
+          'Importati ' +
+            added.length +
+            ' movimenti.' +
+            (matches.length ? ' Abbinamenti inclusi · ' + matches.length : ''),
+        )
+      }
+    } finally {
+      wait(false)
     }
   }
   const batches = [...new Set(data.moves.map((m) => m.batch).filter(Boolean))].reverse()
@@ -189,7 +237,10 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
         </div>
       </section>
       <section className="stack panel">
-        <h2>Importa estratto conto</h2>
+        <div className="between">
+          <h2>Importa estratto conto</h2>
+          <button onClick={() => go('reconcile')}>Verifica saldi</button>
+        </div>
         {!source && (
           <AccountNotice onOpen={() => go('accounts')}>
             <span id="import-hint">
@@ -210,6 +261,7 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
               disabled={!source}
               value={account}
               onChange={(e) => {
+                generation.current++
                 set(e.target.value)
                 load([])
               }}
@@ -247,8 +299,7 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
                   <select
                     value={mapping[k]}
                     onChange={(e) => {
-                      skip([])
-                      link({})
+                      choose({})
                       map({ ...mapping, [k]: e.target.value })
                     }}
                   >
@@ -263,6 +314,17 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
             <h3>
               Anteprima · {added.length} di {rows.length} selezionati
             </h3>
+            {duplicateField && <p role="alert">Abbina ciascuna colonna a un solo campo.</p>}
+            {conflict && <p role="alert">Usa ciascun abbinamento una sola volta.</p>}
+            <p>
+              Per le corrispondenze scegli l’azione dal menu. Spuntare una riga esclusa crea un nuovo
+              movimento. Confermare una ricorrenza aggiorna solo la singola data. I giroconti collegano i due
+              conti e le carte si saldano senza generare spese aggiuntive.
+            </p>
+            <label className="verify-filter">
+              <input type="checkbox" checked={onlyReview} onChange={(e) => filter(e.target.checked)} /> Solo
+              righe da verificare ({preview.filter((p) => p.reason || p.invalid).length})
+            </label>
             {preview.some((row) => row.invalid) && (
               <p>
                 Per includere le righe non valide, verifica la mappatura di data, descrizione e importo. Le
@@ -274,66 +336,62 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
                 Seleziona almeno una riga valida. I possibili duplicati sono esclusi in automatico.
               </p>
             )}
-            <div style={{ overflow: 'auto', maxHeight: 420 }}>
-              <table>
-                <thead>
-                  <tr>
-                    {['Includi', 'Data', 'Descrizione', 'Categoria', 'Importo', 'Verifica'].map((n) => (
-                      <th key={n}>{n}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.slice(0, limit).map(({ item, invalid, duplicate, transfer, checked }, i) => (
-                    <tr key={i}>
-                      <td>
-                        <input
-                          aria-label={'Riga ' + (i + 1)}
-                          type="checkbox"
-                          checked={checked}
-                          disabled={invalid}
-                          onChange={() => skip(omit.includes(i) ? omit.filter((n) => n !== i) : [...omit, i])}
-                        />
-                      </td>
-                      <td>{item.start}</td>
-                      <td>{item.name}</td>
-                      <td>{item.category}</td>
-                      <td className="amount">{money(item.value)}</td>
-                      <td>
-                        {invalid
-                          ? 'Riga non valida'
-                          : duplicate
-                            ? 'Possibile duplicato'
-                            : transfer
-                              ? 'Possibile giroconto'
-                              : ''}
-                        {transfer && data.accounts.length < 2 && (
-                          <small> · Aggiungi un secondo conto per registrare un giroconto.</small>
-                        )}
-                        {transfer && data.accounts.length > 1 && (
-                          <select
-                            aria-label="Altro conto"
-                            value={links[i] || ''}
-                            onChange={(e) => link({ ...links, [i]: e.target.value })}
-                          >
-                            <option value="">Movimento semplice</option>
-                            {data.accounts
-                              .filter((a) => a.id !== account)
-                              .map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.name}
-                                </option>
-                              ))}
-                          </select>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {limit < rows.length && <button onClick={() => more(limit + 100)}>Mostra altre righe</button>}
+            <div className="verify-preview">
+              {toShow
+                .slice(0, limit)
+                .map(({ item, invalid, targets, choice, reason, blocked, learned, checked, i, next }) => (
+                  <div key={i} className="verify-item">
+                    <input
+                      aria-label={'Riga ' + (i + 1)}
+                      type="checkbox"
+                      disabled={invalid}
+                      checked={checked}
+                      onChange={() => choose({ ...choices, [i]: checked ? 'skip' : 'new' })}
+                    />
+                    <div>
+                      <b>{item.name || 'Senza descrizione'}</b>
+                      <small>
+                        Riga {i + 1} · {item.start ? pretty(item.start) : 'Data non valida'} ·{' '}
+                        {next.to ? 'Giroconto' : item.category}
+                        {learned && !next.to ? ' · Dallo storico' : ''}
+                        {next.merchant ? ' · ' + next.merchant : ''}
+                      </small>
+                      {reason && <small>{reason}</small>}
+                    </div>
+                    <b className="amount">{Number.isFinite(item.value) ? money(item.value) : '—'}</b>
+                    {invalid ? (
+                      <small>
+                        {blocked ? 'Periodo consolidato' : 'Riga non valida · verifica campi e divisa EUR'}
+                      </small>
+                    ) : (
+                      <select
+                        className={targets.length ? 'verify-sensitive' : ''}
+                        aria-label={'Azione riga ' + (i + 1)}
+                        value={choice}
+                        onChange={(e) => choose({ ...choices, [i]: e.target.value })}
+                      >
+                        <option value="skip">Ignora</option>
+                        <option value="new">Nuovo movimento</option>
+                        {targets.map((t) => (
+                          <option value={t.key} key={t.key}>
+                            {t.label} · {pretty(t.date)} · {money(t.amount)}
+                          </option>
+                        ))}
+                        {bank &&
+                          data.accounts
+                            .filter((a) => a.id !== account && a.start <= item.start)
+                            .map((a) => (
+                              <option key={a.id} value={'transfer:' + a.id}>
+                                Giroconto {item.value < 0 ? 'a' : 'da'} {a.name}
+                              </option>
+                            ))}
+                      </select>
+                    )}
+                  </div>
+                ))}
+              {limit < toShow.length && <button onClick={() => more(limit + 100)}>Mostra altre righe</button>}
             </div>
-            <button className="primary" disabled={!added.length} onClick={apply}>
+            <button className="primary" disabled={!added.length || busy || conflict} onClick={apply}>
               Importa {added.length} movimenti
             </button>
           </>
@@ -353,7 +411,10 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
         ))}
       </section>
       <section className="panel stack">
-        <h2>Esportazione e backup</h2>
+        <div className="between">
+          <h2>Esportazione e backup</h2>
+          <button onClick={() => go('maintenance')}>Backup automatici</button>
+        </div>
         <p>
           Il CSV elenca i movimenti e le regole ricorrenti. Il backup JSON comprende tutti i dati finanziari.
           Conservalo in un luogo sicuro.
@@ -375,7 +436,7 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
           </button>
           <button
             onClick={() =>
-              download('cashflow-' + today() + '.json', 'application/json', JSON.stringify(data))
+              download('cashflow-' + today() + '.json', 'application/json', JSON.stringify(backupFile(data)))
             }
           >
             <Download />
@@ -392,11 +453,15 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
               e.target.value = ''
               if (!file) return
               try {
-                const restored = JSON.parse(await file.text()) as Data
+                const restored = schema.parse(backupData(JSON.parse(await file.text())))
+                validate(restored)
                 if (
-                  confirm('Sostituire tutti i dati con il backup? Questa operazione è irreversibile.') &&
+                  confirm(
+                    'Sostituire tutti i dati con il backup? In Manutenzione puoi recuperare le ultime 30 modifiche dell’archivio locale.',
+                  ) &&
                   (await save(restored))
                 ) {
+                  generation.current++
                   load([])
                   set(restored.accounts[0]?.id || '')
                   tell('Backup ripristinato.')

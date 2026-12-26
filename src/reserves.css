@@ -1,0 +1,36 @@
+.cf-funds .between,
+.cf-funds .row {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cf-funds .panel,
+.cf-funds label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cf-funds .cf-fund-result {
+  font-size: clamp(24px, 3vw, 34px);
+  color: var(--accent);
+}
+.cf-funds summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 620;
+  padding-block: 6px;
+}
+.cf-funds details p {
+  margin-block: 10px;
+}
+.cf-funds progress {
+  height: 10px;
+  width: 100%;
+  accent-color: var(--accent);
+}
+.cf-funds .cf-fund-line {
+  border-top: 1px solid var(--line);
+  padding-block: 8px;
+}
+.cf-funds .cf-fund-line > span {
+  display: inline-flex;
+  align-items: center;
+}

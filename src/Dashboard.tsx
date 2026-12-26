@@ -1,5 +1,9 @@
 import { book, cents as tradeAmount } from './invest'
 import { chartText } from './ReportChart'
+import { notificationCenter } from './alerts'
+import { Bell } from 'lucide-react'
+import { useMemo } from 'react'
+import { useWidgets } from './Navigation'
 import { useState } from 'react'
 import {
   ArrowDownLeft,
@@ -136,6 +140,8 @@ export function Dashboard({
   showDemo,
   openDay,
 }: Props & { showDemo: () => void; openDay: (date: string) => void }) {
+  const { visible, controls } = useWidgets()
+  const count = useMemo(() => notificationCenter(data).alerts.length, [data])
   const [range, setRange] = useState(90)
   const now = today(),
     m = now.slice(0, 7),
@@ -250,27 +256,36 @@ export function Dashboard({
   return (
     <div className="stack">
       <Warning rows={future} data={data} />
-      <div className="grid4">
-        {(
-          [
-            ['Patrimonio netto', wealth.net, Landmark, 'wealth', 'purple'],
-            ['Entrate del mese', inc, ArrowDownLeft, 'reports', 'mint'],
-            ['Spese del mese', exp, ArrowUpRight, 'reports', 'pink'],
-            ['Risparmio', inc - exp, Wallet, 'budget', 'gold'],
-          ] as const
-        ).map(([label, n, Icon, page, tone]) => (
-          <button key={label} className="panel kpi" onClick={() => go(page)}>
-            <span className="row">
-              <i className={'tile ' + tone}>
-                <Icon />
-              </i>
-              {label}
-            </span>
-            <b className="amount">{money(n)}</b>
-          </button>
-        ))}
+      <div className="between">
+        <button className="ghost" onClick={() => go('notifications')}>
+          <Bell />
+          Avvisi · {count}
+        </button>
+        {controls}
       </div>
-      {!!data.invest?.trades.length && (
+      {visible('numbers') && (
+        <div className="grid4">
+          {(
+            [
+              ['Patrimonio netto', wealth.net, Landmark, 'wealth', 'purple'],
+              ['Entrate del mese', inc, ArrowDownLeft, 'reports', 'mint'],
+              ['Spese del mese', exp, ArrowUpRight, 'reports', 'pink'],
+              ['Risparmio', inc - exp, Wallet, 'budget', 'gold'],
+            ] as const
+          ).map(([label, n, Icon, page, tone]) => (
+            <button key={label} className="panel kpi" onClick={() => go(page)}>
+              <span className="row">
+                <i className={'tile ' + tone}>
+                  <Icon />
+                </i>
+                {label}
+              </span>
+              <b className="amount">{money(n)}</b>
+            </button>
+          ))}
+        </div>
+      )}
+      {visible('growth') && !!data.invest?.trades.length && (
         <section className="panel stack">
           <div className="between" style={{ flexWrap: 'wrap' }}>
             <div>
@@ -314,7 +329,7 @@ export function Dashboard({
           )}
         </section>
       )}
-      {data.locks?.length || data.rates?.length || data.duties?.length ? (
+      {visible('cash') && (data.locks?.length || data.rates?.length || data.duties?.length) ? (
         <section className="panel between">
           <div>
             <h2>Liquidità</h2>
@@ -335,133 +350,141 @@ export function Dashboard({
         </section>
       ) : null}
       <div className="dashboard">
-        <section className="hero">
-          <div className="between">
-            <span>Liquidità totale</span>
-            <div className="switcher">
-              {[30, 90, 180, 365].map((n, i) => (
-                <button key={n} aria-pressed={range === n} onClick={() => setRange(n)}>
-                  {['1M', '3M', '6M', '1A'][i]}
+        {visible('trend') && (
+          <section className="hero">
+            <div className="between">
+              <span>Liquidità totale</span>
+              <div className="switcher">
+                {[30, 90, 180, 365].map((n, i) => (
+                  <button key={n} aria-pressed={range === n} onClick={() => setRange(n)}>
+                    {['1M', '3M', '6M', '1A'][i]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <strong className="big amount">{money(actual.total)}</strong>
+            <div className="legend row">
+              <span>Saldo effettivo</span>
+              <span>Previsione</span>
+            </div>
+            <Trend hero rows={rows} />
+            <button className="light" onClick={() => go('forecast')}>
+              Saldo a fine mese <b className="amount">{money(end.total)}</b>
+              <ArrowRight />
+            </button>
+          </section>
+        )}
+        {visible('accounts') && (
+          <section className="panel">
+            <div className="between">
+              <h2>I miei conti</h2>
+              <button className="ghost icon" aria-label="Vedi conti" onClick={() => go('accounts')}>
+                <ArrowRight />
+              </button>
+            </div>
+            {data.accounts
+              .filter((a) => !a.archived)
+              .map((a) => (
+                <button className="lineitem" key={a.id} onClick={() => go('accounts')}>
+                  <i className="tile" style={{ color: a.color, background: a.color + '18' }}>
+                    <Landmark />
+                  </i>
+                  <span>
+                    {a.name}
+                    <small>{a.bank}</small>
+                  </span>
+                  <b className="amount">{money(actual.balances[a.id])}</b>
                 </button>
               ))}
+            <div className="between separated">
+              <h2>Carte di credito</h2>
+              <button className="ghost icon" aria-label="Vedi carte" onClick={() => go('cards')}>
+                <ArrowRight />
+              </button>
             </div>
-          </div>
-          <strong className="big amount">{money(actual.total)}</strong>
-          <div className="legend row">
-            <span>Saldo effettivo</span>
-            <span>Previsione</span>
-          </div>
-          <Trend hero rows={rows} />
-          <button className="light" onClick={() => go('forecast')}>
-            Saldo a fine mese <b className="amount">{money(end.total)}</b>
-            <ArrowRight />
-          </button>
-        </section>
-        <section className="panel">
-          <div className="between">
-            <h2>I miei conti</h2>
-            <button className="ghost icon" aria-label="Vedi conti" onClick={() => go('accounts')}>
-              <ArrowRight />
-            </button>
-          </div>
-          {data.accounts
-            .filter((a) => !a.archived)
-            .map((a) => (
-              <button className="lineitem" key={a.id} onClick={() => go('accounts')}>
-                <i className="tile" style={{ color: a.color, background: a.color + '18' }}>
-                  <Landmark />
-                </i>
+            {data.cards
+              .filter((c) => !c.archived)
+              .map((c) => (
+                <button className="lineitem" key={c.id} onClick={() => go('cards')}>
+                  <i className="tile purple">
+                    <CreditCard />
+                  </i>
+                  <span>
+                    {c.name}
+                    <small>{c.last4 ? '•••• ' + c.last4 : 'Chiusura il ' + cardAt(c, now).close}</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              ))}
+            <div className="between muted">
+              Disponibilità libera netta{' '}
+              <b className="amount">{money((actual.available ?? actual.total) - actual.cardDebt)}</b>
+            </div>
+          </section>
+        )}
+        {visible('upcoming') && (
+          <section className="panel">
+            <div className="between">
+              <h2>Prossime scadenze</h2>
+              <button className="ghost" onClick={() => go('calendar')}>
+                Calendario <ArrowRight />
+              </button>
+            </div>
+            {!events.length && <p>Nessun addebito o accredito nei prossimi 45 giorni.</p>}
+            {events.map((e, i) => (
+              <button key={i} className="lineitem" onClick={() => openDay(e.date)}>
+                <i className="datebox">{labelDate(e.date)}</i>
                 <span>
-                  {a.name}
-                  <small>{a.bank}</small>
+                  {e.name}
+                  <small>{data.accounts.find((a) => a.id === e.account)?.name}</small>
                 </span>
-                <b className="amount">{money(actual.balances[a.id])}</b>
+                <b className={'amount ' + (e.sum > 0 ? 'positive' : '')}>
+                  {money(e.sum || e.yieldEvent?.sum || 0)}
+                </b>
               </button>
             ))}
-          <div className="between separated">
-            <h2>Carte di credito</h2>
-            <button className="ghost icon" aria-label="Vedi carte" onClick={() => go('cards')}>
-              <ArrowRight />
-            </button>
-          </div>
-          {data.cards
-            .filter((c) => !c.archived)
-            .map((c) => (
-              <button className="lineitem" key={c.id} onClick={() => go('cards')}>
-                <i className="tile purple">
-                  <CreditCard />
-                </i>
-                <span>
-                  {c.name}
-                  <small>{c.last4 ? '•••• ' + c.last4 : 'Chiusura il ' + cardAt(c, now).close}</small>
-                </span>
-                <ChevronRight />
+          </section>
+        )}
+        {visible('spending') && (
+          <section className="panel">
+            <div className="between">
+              <h2>Spese del mese</h2>
+              <button className="ghost icon" aria-label="Analisi spese" onClick={() => go('reports')}>
+                <ArrowRight />
               </button>
-            ))}
-          <div className="between muted">
-            Disponibilità libera netta{' '}
-            <b className="amount">{money((actual.available ?? actual.total) - actual.cardDebt)}</b>
-          </div>
-        </section>
-        <section className="panel">
-          <div className="between">
-            <h2>Prossime scadenze</h2>
-            <button className="ghost" onClick={() => go('calendar')}>
-              Calendario <ArrowRight />
-            </button>
-          </div>
-          {!events.length && <p>Nessun addebito o accredito nei prossimi 45 giorni.</p>}
-          {events.map((e, i) => (
-            <button key={i} className="lineitem" onClick={() => openDay(e.date)}>
-              <i className="datebox">{labelDate(e.date)}</i>
-              <span>
-                {e.name}
-                <small>{data.accounts.find((a) => a.id === e.account)?.name}</small>
-              </span>
-              <b className={'amount ' + (e.sum > 0 ? 'positive' : '')}>
-                {money(e.sum || e.yieldEvent?.sum || 0)}
-              </b>
-            </button>
-          ))}
-        </section>
-        <section className="panel">
-          <div className="between">
-            <h2>Spese del mese</h2>
-            <button className="ghost icon" aria-label="Analisi spese" onClick={() => go('reports')}>
-              <ArrowRight />
-            </button>
-          </div>
-          {!exp ? (
-            <p>Le spese confermate appariranno qui.</p>
-          ) : (
-            <Chart
-              height={250}
-              option={{
-                tooltip: { trigger: 'item', valueFormatter: money },
-                legend: { bottom: 0 },
-                series: [
-                  {
-                    type: 'pie',
-                    center: ['50%', '39%'],
-                    radius: ['45%', '68%'],
-                    itemStyle: { borderRadius: 5 },
-                    padAngle: 2,
-                    label: { show: false },
-                    data: [...new Set(items.map((e) => e.item.category))]
-                      .map((name) => ({
-                        name,
-                        value: sum(
-                          items.filter((e) => e.item.category === name),
-                          spend,
-                        ),
-                      }))
-                      .filter((s) => s.value > 0),
-                  },
-                ],
-              }}
-            />
-          )}
-        </section>
+            </div>
+            {!exp ? (
+              <p>Le spese confermate appariranno qui.</p>
+            ) : (
+              <Chart
+                height={250}
+                option={{
+                  tooltip: { trigger: 'item', valueFormatter: money },
+                  legend: { bottom: 0 },
+                  series: [
+                    {
+                      type: 'pie',
+                      center: ['50%', '39%'],
+                      radius: ['45%', '68%'],
+                      itemStyle: { borderRadius: 5 },
+                      padAngle: 2,
+                      label: { show: false },
+                      data: [...new Set(items.map((e) => e.item.category))]
+                        .map((name) => ({
+                          name,
+                          value: sum(
+                            items.filter((e) => e.item.category === name),
+                            spend,
+                          ),
+                        }))
+                        .filter((s) => s.value > 0),
+                    },
+                  ],
+                }}
+              />
+            )}
+          </section>
+        )}
       </div>
     </div>
   )

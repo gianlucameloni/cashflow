@@ -39,7 +39,7 @@ Data;Operazione;ISIN;Quantità;Prezzo;Commissioni;Imposte;Divisa
 
 Crea prima gli strumenti. Per operazioni nello stesso giorno mantieni l’ordine di esecuzione. Verifica in anteprima i possibili duplicati con stesso portafoglio, strumento, giorno, tipo, quantità e prezzo. Evita di importare acquisti già compresi nella posizione iniziale o di registrare gli stessi addebiti anche come spese bancarie. Il CSV dei movimenti di cassa non sostituisce il backup.
 
-Ogni PAC prevede un importo mensile su uno strumento più le commissioni stimate. Per più ETF crea una regola per ciascuno. La rata compare nel calendario e nelle previsioni. Confermala con prezzo, quantità e data effettivi oppure saltala. Scegli un solo metodo per registrare lo stesso eseguito, conferma o importazione. Se lo importi salta anche la rata corrispondente. Cashflow non invia ordini.
+Ogni PAC prevede un importo mensile su uno strumento più le commissioni stimate. Per più ETF crea una regola per ciascuno. La rata compare nel calendario e nelle previsioni. Confermala con prezzo, quantità e data effettivi oppure saltala. Scegli un solo metodo per registrare lo stesso eseguito, conferma o importazione. Se importi un acquisto, puoi abbinarlo esplicitamente a una rata dello stesso portafoglio e strumento entro quattro giorni dalla data prevista. Le rate abbinate lasciano il posto agli eseguiti. Per un acquisto importato senza abbinamento salta la rata corrispondente se la sostituisce. Consulta la [guida alla riconciliazione](riconciliazione.md). Cashflow non invia ordini.
 
 ## Come leggere i risultati
 
