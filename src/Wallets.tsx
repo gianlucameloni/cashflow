@@ -86,6 +86,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
   const card = 'limit' in form
   const editing = [...data.accounts, ...data.cards].some((a) => a.id === item.id)
   const linked =
+    data.invest?.portfolios.some((p) => p.account === item.id) ||
     data.moves.some((m) => m.account === item.id || m.to === item.id) ||
     data.cards.some((c) => c.account === item.id || c.changes?.some((t) => t.account === item.id)) ||
     !!original?.openingDebt

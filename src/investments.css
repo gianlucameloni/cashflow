@@ -1,0 +1,61 @@
+.inv-overview select {
+  width: auto;
+  max-width: 100%;
+}
+.inv-overview :is(.between, .row) {
+  flex-wrap: wrap;
+}
+.inv-total {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.inv-total strong {
+  font-size: clamp(18px, 1.8vw, 27px);
+  letter-spacing: -0.04em;
+}
+.inv-overview .inv-feature {
+  background: linear-gradient(115deg, #103940, #096d61);
+  color: white;
+}
+.inv-position,
+.inv-breakdown {
+  display: grid;
+  grid-template-columns: 2fr repeat(3, 1fr);
+  align-items: center;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.inv-position {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+}
+.inv-position small {
+  display: block;
+  color: var(--muted);
+}
+.inv-position > div:last-child {
+  text-align: right;
+}
+.inv-breakdown {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+}
+.inv-slice i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.inv-slice {
+  margin: 8px 0;
+}
+@media (max-width: 900px) {
+  .inv-position {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inv-position > div:nth-child(even) {
+    text-align: right;
+  }
+}

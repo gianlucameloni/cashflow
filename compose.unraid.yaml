@@ -6,6 +6,8 @@ services:
     restart: unless-stopped
     init: true
     environment:
+      TWELVE_DATA_API_KEY: "${TWELVE_DATA_API_KEY:-}"
+      EODHD_API_TOKEN: "${EODHD_API_TOKEN:-}"
       PUID: "${PUID:-99}"
       PGID: "${PGID:-100}"
       UMASK: "${UMASK:-002}"

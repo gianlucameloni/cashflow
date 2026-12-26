@@ -85,3 +85,13 @@ those supplied by a restore. The version check and conditional write still
 reject conflicting changes. An explicit reopenFrom request may only remove
 the selected closing and later closings in a separate write. See the
 [opening and closing guide](guide/situazione-iniziale.md).
+
+## Investments
+
+The optional invest document holds portfolios, instruments, trades, monthly
+plans and closing quotes. invest.ts derives linked cash entries and replays
+positions at the valuation date. Share and price products use scaled integers
+before rounding to euro cents. performanceMath.ts tracks external flows across
+brokers. quotes.ts validates daily responses. The server refreshes missing
+open-period prices at startup and at 22:00 Europe/Rome using a conditional
+versioned write. Set credentials only on the server.

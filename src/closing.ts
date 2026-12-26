@@ -21,7 +21,7 @@ export function closing(data: Data, month: string): Closing {
     accrued: row.accrued ?? 0,
     income: sum(lines, income),
     spending: sum(lines, spend),
-    net: wealthAt(data.assets, row, actual).net,
+    net: wealthAt(data.assets, row, actual, data.invest).net,
   }
 }
 
@@ -35,7 +35,31 @@ function history(data: Data, month: string) {
   const end = onDay(month, 31)
   const started = (item: { start: string }) => item.start <= end
   const through = (d?: string) => (d && d <= end ? d : undefined)
+  const trades = data.invest?.trades.filter((t) => t.date <= end || through(t.due)) ?? []
+  const plans =
+    data.invest?.plans
+      .filter(started)
+      .map(({ end: until, skip, ...p }) => ({
+        ...p,
+        end: through(until),
+        skip: (skip ?? []).filter(through).sort(),
+      })) ?? []
+  const used = [...trades, ...plans]
+  const quotes = data.invest?.quotes.filter((q) => q.date <= end) ?? []
   return {
+    trades,
+    plans,
+    quotes,
+    portfolios:
+      data.invest?.portfolios
+        .filter((p) => used.some((t) => t.portfolio === p.id || ('to' in t && t.to === p.id)))
+        .map(({ id, account }) => ({ id, account }))
+        .sort(byId) ?? [],
+    instruments:
+      data.invest?.instruments
+        .filter((i) => used.some((t) => t.instrument === i.id) || quotes.some((q) => q.instrument === i.id))
+        .map(({ id, isin, market, ticker }) => ({ id, isin, market, ticker }))
+        .sort(byId) ?? [],
     accounts: data.accounts
       .filter(started)
       .map(({ id, name, start, value, kind }) => ({ id, name, start, value, kind }))

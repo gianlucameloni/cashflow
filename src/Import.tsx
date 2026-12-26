@@ -3,7 +3,7 @@ import { AccountNotice } from './ui'
 import Papa from 'papaparse'
 import { Download, Undo2 } from 'lucide-react'
 import type { Data, Move, Props } from './types'
-import { cents, local, dateKey, uid, money, today, occurrences } from './model'
+import { allMoves, cents, local, dateKey, uid, money, today, occurrences } from './model'
 import { suggest, addCategories } from './financeOps'
 type Mapping = {
   valueDate: string
@@ -70,6 +70,7 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
       error: () => tell('Errore durante la lettura'),
     })
   }
+  const movements = allMoves(data)
   const batch = uid()
   const seen = new Set<string>()
   const preview = rows.map((row, i) => {
@@ -94,9 +95,9 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
     const duplicate =
       seen.has(key) ||
       (!invalid &&
-        data.moves.some(
+        movements.some(
           (m) =>
-            ((m.account === account && m.value === value && m.name === name) ||
+            ((m.account === account && m.value === value && (m.name === name || !!m.investId)) ||
               (m.to === account && m.value === -value)) &&
             occurrences(m, start, start).length,
         ))
@@ -149,7 +150,7 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
   }
   const batches = [...new Set(data.moves.map((m) => m.batch).filter(Boolean))].reverse()
   function exportCSV() {
-    const output = data.moves.map((m) => ({
+    const output = movements.map((m) => ({
       Data: m.start,
       'Data valuta': m.valueDate,
       Descrizione: m.name,
@@ -162,6 +163,7 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
       Intervallo: m.interval,
       Fine: m.end,
       Note: m.notes,
+      Origine: m.investId ? 'Investimenti' : 'Registro',
     }))
     download(
       'movimenti.csv',
@@ -356,7 +358,7 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
           Il CSV elenca i movimenti e le regole ricorrenti. Il backup JSON comprende tutti i dati finanziari.
           Conservalo in un luogo sicuro.
         </p>
-        {!data.moves.length && (
+        {!movements.length && (
           <p id="export-hint">
             Per esportare un CSV, registra o importa almeno un movimento. Puoi già creare o ripristinare un
             backup JSON.
@@ -364,9 +366,9 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
         )}
         <div className="row">
           <button
-            aria-describedby={!data.moves.length ? 'export-hint' : undefined}
+            aria-describedby={!movements.length ? 'export-hint' : undefined}
             onClick={exportCSV}
-            disabled={!data.moves.length}
+            disabled={!movements.length}
           >
             <Download />
             Esporta CSV

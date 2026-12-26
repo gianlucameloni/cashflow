@@ -84,7 +84,9 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                   ? props.go(e.sum ? 'interest' : 'maturities')
                   : e.bill
                     ? props.go('cards')
-                    : form({ date: e.date, move: e.entry?.item })
+                    : e.entry?.item.investId
+                      ? props.go(e.entry.item.frequency ? 'plans' : 'trades')
+                      : form({ date: e.date, move: e.entry?.item })
               }
             >
               <span>

@@ -38,7 +38,8 @@ In **Rendimenti** puoi configurare tassi e costi, gestire vincoli, riconciliare 
 
 - **Report** ed **Esercenti** mostrano i movimenti confermati fino a oggi. Confronta periodi, apri i dettagli dei grafici e salva i filtri. I periodi salvati hanno date fisse.
 - **Budget** considera l’acquisto alla data di spesa. Il pagamento della carta riduce la liquidità bancaria e il debito. Non genera una seconda spesa. Gli estratti sono considerati saldati alla scadenza salvo correzione manuale. Un saldo a credito è trattato come accredito alla scadenza.
-- **Patrimonio** somma i saldi e i valori manuali e sottrae i debiti. Le valutazioni sono di fine giornata. Per una rata puoi collegare la quota capitale a una passività esistente e classificare gli interessi come spesa. Inserisci il valore iniziale del debito prima della prima rata. Le quote successive aggiornano il capitale fino alla prossima valutazione. Gli investimenti hanno valori manuali, senza quotazioni né gestione titoli.
+- **Patrimonio** somma i saldi e i valori manuali e sottrae i debiti. Le valutazioni sono di fine giornata. Per una rata puoi collegare la quota capitale a una passività esistente e classificare gli interessi come spesa. Inserisci il valore iniziale del debito prima della prima rata. Le quote successive aggiornano il capitale fino alla prossima valutazione. Le attività manuali si possono sostituire con posizioni in titoli.
+- **[Investimenti](docs/guide/investimenti.md)** gestisce portafogli ETF in euro, quotazioni giornaliere facoltative, acquisti e vendite, PAC, dividendi, importazione CSV, performance e simulazione del ribilanciamento.
 - I **giroconti** hanno due contropartite collegate. Le rettifiche di riconciliazione modificano i saldi senza creare spese o ricavi. Le categorie gerarchiche usano il separatore ` / `, ad esempio `Casa / Mutuo`.
 
 ## Dati e sicurezza

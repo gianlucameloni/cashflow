@@ -39,6 +39,9 @@ import type { Data, Props } from './types'
 import { demo } from './demo'
 import { today } from './model'
 import { schema, validate } from './schema'
+import { Operations } from './Operations'
+import { Investments, SyncQuotes } from './Investments'
+import { Performance, Rebalance } from './Performance'
 import { Dashboard } from './Dashboard'
 import { Calendar } from './Calendar'
 import { Finance } from './Finance'
@@ -73,6 +76,15 @@ const pages = [
   ['interest', 'Interessi', Coins],
   ['maturities', 'Scadenziario', CalendarClock],
   ['simulator', 'Simulatore', Calculator],
+  ['investments', 'Panoramica ETF', ChartSpline, 'Investimenti'],
+  ['portfolios', 'Portafogli', Wallet],
+  ['instruments', 'Strumenti', Layers],
+  ['trades', 'Operazioni', ArrowRightLeft],
+  ['plans', 'Piani di accumulo', Repeat],
+  ['dividends', 'Dividendi', Coins],
+  ['quotes', 'Quotazioni', TrendingUp],
+  ['performance', 'Performance', ChartColumn],
+  ['rebalance', 'Ribilanciamento', ChartPie],
   ['wealth', 'Patrimonio netto', ChartColumn, 'Patrimonio'],
   ['assets', 'Attività e passività', Layers],
   ['categories', 'Categorie e regole', Tags, 'Preferenze'],
@@ -307,6 +319,17 @@ function App() {
                 dirty.current = value
               }}
             />
+          ) : page === 'investments' ? (
+            <Investments {...props} />
+          ) : page === 'performance' ? (
+            <Performance {...props} />
+          ) : page === 'rebalance' ? (
+            <Rebalance {...props} />
+          ) : ['portfolios', 'instruments', 'trades', 'plans', 'dividends', 'quotes'].includes(page) ? (
+            <div className="stack">
+              {page === 'quotes' && <SyncQuotes demo={!!example} version={snapshot.version} sync={sync} />}
+              <Operations key={page} {...props} section={page} />
+            </div>
           ) : page === 'periods' ? (
             <Periods {...props} />
           ) : ['returns', 'interest', 'maturities'].includes(page) ? (

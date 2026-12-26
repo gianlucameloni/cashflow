@@ -1,3 +1,4 @@
+import { book } from './invest'
 import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, CalendarCheck, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Asset, Data, Entry, Props } from './types'
@@ -497,7 +498,7 @@ function Wealth({ data, save, page, baselineDate }: Props) {
         const month = offsetMonth(dateKey, i - duration + 1)
         const rows = forecast(data, month, '', true).rows
         const row = i === duration - 1 ? rows[+dateKey.slice(-2) - 1] : rows.at(-1)!
-        return { row, ...wealthAt(data.assets, row, capital) }
+        return { row, ...wealthAt(data.assets, row, capital, data.invest) }
       }),
     [duration, dateKey, data, capital],
   )
@@ -507,7 +508,7 @@ function Wealth({ data, save, page, baselineDate }: Props) {
     const month = offsetMonth(dateKey, -12)
     const rows = forecast(data, month, '', true).rows
     const row = rows[Math.min(+dateKey.slice(-2), rows.length) - 1]
-    return wealthAt(data.assets, row, capital)
+    return wealthAt(data.assets, row, capital, data.invest)
   }, [data, capital, dateKey])
   const spending =
     sum(
@@ -582,6 +583,12 @@ function Wealth({ data, save, page, baselineDate }: Props) {
           detail="Esclusi immobili, veicoli e beni materiali"
         />
       </div>
+      {data.invest && (
+        <div className="panel between">
+          <span>Titoli inclusi nelle attività</span>
+          <b className="amount">{money(sum(book(data.invest, dateKey), (p) => p.value))}</b>
+        </div>
+      )}
       {page === 'wealth' && (
         <section className="panel stack">
           <div className="between">
