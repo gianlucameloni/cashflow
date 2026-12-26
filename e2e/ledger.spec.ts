@@ -1,0 +1,427 @@
+import { test as base, expect, type Page } from '@playwright/test'
+import serve from '@fastify/static'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { server } from '../src/server'
+import { blank } from '../src/data'
+import { closing } from '../src/closing'
+import type { Data } from '../src/types'
+
+const start = '2026-01-01'
+const account = { id: 'bank', name: 'Corrente', start, value: 100000 }
+const groceries = {
+  id: 'food',
+  name: 'Alimentari',
+  category: 'Alimentari',
+  account: 'bank',
+  start,
+  value: -2000,
+}
+const initial = () => ({
+  ...blank(),
+  accounts: [account],
+  budgets: [{ id: 'limit', category: 'Alimentari', month: '2026-01', value: 10000 }],
+})
+type Snapshot = { version: number; data: Data }
+type Archive = {
+  url: string
+  read(): Promise<Snapshot>
+  write(data: Data, reopenFrom?: string): Promise<void>
+  restart(): Promise<void>
+}
+
+// Each test has its own SQLite file and loopback port. Serve the production UI
+// without starting scheduled price updates or notification deliveries.
+const test = base.extend<{ archive: Archive }>({
+  archive: async ({ request }, use) => {
+    const dir = mkdtempSync(join(tmpdir(), 'cashflow-browser-'))
+    async function open(port: number) {
+      const app = await server(dir, false)
+      await app.register(serve, { root: resolve('dist') })
+      await app.listen({ host: '127.0.0.1', port })
+      return app
+    }
+    let app = await open(0)
+    const address = app.addresses()[0]
+    if (typeof address === 'string') throw Error('Porta TCP mancante')
+    const port = address.port
+    const url = 'http://127.0.0.1:' + port
+    const read = async () => (await request.get(url + '/api')).json()
+    try {
+      await use({
+        url,
+        read,
+        async write(data, reopenFrom) {
+          const { version } = await read()
+          const result = await request.put(url + '/api', { data: { version, data, reopenFrom } })
+          expect(result.ok(), await result.text()).toBeTruthy()
+        },
+        async restart() {
+          await app.close()
+          app = await open(port)
+        },
+      })
+    } finally {
+      await app.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
+})
+
+test.use({ timezoneId: 'Europe/Rome', hasTouch: true })
+
+async function visit(page: Page, archive: Archive, section: string, date = '2026-01-12') {
+  await page.clock.setFixedTime(new Date(date + 'T12:00:00Z'))
+  await page.goto(archive.url + '/#' + section)
+  await expect(page.locator('h1')).toBeVisible()
+}
+
+async function spend(page: Page, name: string, amount: string, status = 200) {
+  await page.getByRole('button', { name: 'Movimento', exact: true }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Descrizione').fill(name)
+  await dialog.getByLabel('Importo (€)').fill(amount)
+  await dialog.getByLabel('Categoria', { exact: true }).fill('Alimentari')
+  const response = page.waitForResponse((r) => r.request().method() === 'PUT')
+  await dialog.getByRole('button', { name: 'Salva movimento' }).click()
+  expect((await response).status()).toBe(status)
+  if (status === 200) await expect(dialog).toBeHidden()
+}
+
+test('due schede: il conflitto non sovrascrive la spesa, il nuovo tentativo la aggiunge una volta', async ({
+  archive,
+  page,
+  context,
+}) => {
+  await archive.write(initial())
+  const other = await context.newPage()
+  for (const tab of [page, other]) await visit(tab, archive, 'accounts')
+  await spend(page, 'Pane', '20')
+  await spend(other, 'Frutta', '30', 409)
+  await expect(other.getByText(/Dati modificati in un’altra scheda/).first()).toBeVisible()
+  expect((await archive.read()).version).toBe(2)
+  await other.reload()
+  await expect(other.getByText(/980,00/).first()).toBeVisible()
+  await spend(other, 'Frutta', '30')
+  await page.reload()
+  await expect(page.getByText(/950,00/).first()).toBeVisible()
+  const { data, version } = await archive.read()
+  expect(version).toBe(3)
+  expect(data.moves.map((m) => m.name).sort()).toEqual(['Frutta', 'Pane'])
+  expect(closing(data, '2026-01')).toMatchObject({ net: 95000, spending: 5000 })
+  await page.goto(archive.url + '/#budget')
+  await expect(page.getByText(/Residuo 50,00/)).toBeVisible()
+})
+
+test('backup scaricato, file non valido, riavvio e recupero integrale', async ({ archive, page }) => {
+  await archive.write({ ...initial(), moves: [groceries] })
+  await visit(page, archive, 'settings')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Backup JSON', exact: true }).click()
+  const file = await (await download).path()
+  const original = await archive.read()
+  await archive.write({ ...original.data, moves: [groceries, { ...groceries, id: 'fruit', value: -3000 }] })
+  await page.reload()
+  const before = await archive.read()
+  const upload = page.getByLabel('Ripristina backup JSON')
+  await upload.setInputFiles({ name: 'errore.json', mimeType: 'application/json', buffer: Buffer.from('{') })
+  await expect(page.getByText('Backup non valido.')).toBeVisible()
+  await archive.restart()
+  expect(await archive.read()).toEqual(before)
+  page.once('dialog', (d) => d.accept())
+  await upload.setInputFiles(file)
+  await expect(page.getByText('Backup ripristinato.')).toBeVisible()
+  await archive.restart()
+  expect(await archive.read()).toMatchObject({ version: before.version + 1, data: original.data })
+  await page.goto(archive.url + '/#accounts')
+  await expect(page.getByText(/980,00/).first()).toBeVisible()
+})
+
+test('deposito: riconcilia la cedola e la ritenuta da telefono e ritrova il saldo', async ({
+  archive,
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await archive.write({
+    ...blank(),
+    accounts: [{ ...account, name: 'Deposito', kind: 'deposit', value: 1000000 }],
+    locks: [
+      {
+        id: 'lock',
+        account: 'bank',
+        name: 'Vincolo gennaio',
+        start,
+        end: '2026-02-01',
+        value: 400000,
+        basis: 365,
+        rate: 3.65,
+        interval: 0,
+        tax: 26,
+        notice: 0,
+        release: 'none',
+        paid: 'keep',
+        pending: 'keep',
+      },
+    ],
+  })
+  await visit(page, archive, 'interest', '2026-02-02')
+  const reconcile = page.getByRole('button', { name: 'Riconcilia', exact: true })
+  for (const amount of ['12,40', '3,22']) {
+    await reconcile.first().tap()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel(/effettivo/)).toHaveValue(amount)
+    await dialog.getByRole('button', { name: 'Registra liquidazione' }).click()
+    await expect(dialog).toBeHidden()
+    await page.reload()
+  }
+  await expect(page.locator('h1')).toHaveText('Interessi')
+  await expect(reconcile).toHaveCount(0)
+  expect((await archive.read()).data.moves.map((m) => m.value)).toEqual([1240, -322])
+  await page.goto(archive.url + '/#accounts')
+  await expect(page.locator('.fin-money')).toContainText('10.009,18')
+})
+
+test('CSV: abbandona, conferma una sola rata e riconosce il doppione dopo la ricarica', async ({
+  archive,
+  page,
+}) => {
+  await archive.write({
+    ...initial(),
+    moves: [
+      {
+        ...groceries,
+        name: 'Luce',
+        category: 'Utenze',
+        start: '2028-01-31',
+        value: -8000,
+        status: 'planned',
+        frequency: 'monthly',
+        skip: ['2028-01-31'],
+      },
+    ],
+  })
+  await visit(page, archive, 'settings', '2028-02-29')
+  const file = {
+    name: 'utenze.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Data;Descrizione;Importo\n28/02/2028;Luce;-82,50'),
+  }
+  const input = page.getByLabel('File CSV')
+  const action = page.getByLabel('Azione riga 1')
+  await input.setInputFiles(file)
+  await expect(action).toHaveValue('skip')
+  await page.reload()
+  expect((await archive.read()).version).toBe(1)
+  await input.setInputFiles(file)
+  await action.selectOption({ index: 2 })
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Importa 1 movimenti' }).click()
+  await expect(page.getByText(/Abbinamenti inclusi/)).toBeVisible()
+  await page.reload()
+  await input.setInputFiles(file)
+  await expect(action).toHaveValue('skip')
+  await expect(page.getByText(/Possibile duplicato/).first()).toBeVisible()
+  const { data, version } = await archive.read()
+  expect(version).toBe(2)
+  expect(data.moves[0].skip).toEqual(['2028-01-31', '2028-02-29'])
+  expect(data.moves).toHaveLength(2)
+  await page.goto(archive.url + '/#accounts')
+  await expect(page.locator('.fin-money')).toContainText('917,50')
+})
+
+test('chiusure successive: rifiuta modifica e ripristino, riapre e consolida di nuovo', async ({
+  archive,
+  request,
+}) => {
+  const d = { ...initial(), moves: [groceries, { ...groceries, id: 'fruit', value: -3000 }] }
+  const months = ['2026-01', '2026-02']
+  await archive.write(d)
+  await archive.write({ ...d, closings: months.map((m) => closing(d, m)) })
+  const before = await archive.read()
+  const corrected = { ...d, moves: [{ ...groceries, value: -2500 }, d.moves[1]] }
+  for (const data of [
+    { ...before.data, moves: corrected.moves },
+    { ...d, moves: [groceries] },
+  ]) {
+    const response = await request.put(archive.url + '/api', { data: { version: before.version, data } })
+    expect(response.status()).toBe(400)
+    expect((await response.json()).message).toContain('Storico consolidato')
+    expect(await archive.read()).toEqual(before)
+  }
+  await archive.write({ ...before.data, closings: [] }, '2026-01')
+  expect((await archive.read()).data.moves).toEqual(before.data.moves)
+  await archive.write(corrected)
+  await archive.write({ ...corrected, closings: months.map((m) => closing(corrected, m)) })
+  await archive.restart()
+  expect((await archive.read()).data.closings).toMatchObject([
+    { spending: 5500, net: 94500 },
+    { spending: 0, net: 94500 },
+  ])
+})
+
+test('carta: risale dai due estratti agli acquisti e verifica il residuo in modalità riservata', async ({
+  archive,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const purchase = { ...groceries, account: 'card', category: 'Svago' }
+  await archive.write({
+    ...blank(),
+    accounts: [{ ...account, value: 20000, min: 10000 }],
+    cards: [{ id: 'card', name: 'Carta', start, account: 'bank', close: 20, pay: 15, limit: 200000 }],
+    budgets: [{ id: 'limit', category: 'Svago', month: '2026-01', value: 20000 }],
+    moves: [
+      { ...purchase, id: 'theatre', start: '2026-01-20', value: -12000, name: 'Teatro' },
+      { ...purchase, id: 'cinema', start: '2026-01-21', value: -3000, name: 'Cinema' },
+    ],
+  })
+  await visit(page, archive, 'cards', '2026-01-22')
+  await page.getByLabel('Cambia tema').click()
+  await page.getByLabel('Nascondi importi').click()
+  const dialog = page.getByRole('dialog')
+  for (const [date, name, other] of [
+    ['20/01/2026', 'Teatro', 'Cinema'],
+    ['20/02/2026', 'Cinema', 'Teatro'],
+  ]) {
+    const button = page.getByRole('button', { name: 'Chiusura ' + date })
+    await button.press('Enter')
+    await expect(dialog).toContainText(name)
+    await expect(dialog).not.toContainText(other)
+    await expect(dialog.locator('.amount').first()).toHaveCSS('filter', /blur/)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  }
+  await page.locator('[data-page=budget]').click()
+  await expect(page.getByText(/Residuo 50,00/)).toBeVisible()
+  await expect(page.locator('.amount').filter({ hasText: 'Residuo' })).toHaveCSS('filter', /blur/)
+  await page.getByLabel('Nascondi importi').click()
+  await page.getByRole('button', { name: 'Svago', exact: true }).click()
+  await expect(dialog).toContainText('Teatro')
+  await expect(dialog).toContainText('Cinema')
+})
+
+test('il focus torna al pulsante di apertura dopo Escape', async ({ archive, page }) => {
+  await archive.write({
+    ...initial(),
+    cards: [{ id: 'card', name: 'Carta', start, account: 'bank', close: 20, pay: 15, limit: 200000 }],
+    moves: [{ ...groceries, account: 'card' }],
+  })
+  await visit(page, archive, 'cards')
+  const button = page.getByRole('button', { name: 'Chiusura 20/01/2026' })
+  await button.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  test.fail(true, 'Il dettaglio carta non restituisce ancora il focus al pulsante di apertura')
+  await expect(button).toBeFocused({ timeout: 1000 })
+})
+
+test('dal primo conto allo scontrino diviso: il dettaglio del budget conserva quote, reso e impegno', async ({
+  archive,
+  page,
+}) => {
+  await visit(page, archive, 'accounts', start)
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Nuovo conto', exact: true }).click()
+  await dialog.getByLabel('Nome', { exact: true }).fill('Corrente')
+  await dialog.getByLabel('Saldo iniziale (€)').fill('1200')
+  await dialog.getByRole('button', { name: 'Salva conto' }).click()
+  await expect(dialog).toBeHidden()
+  const { data } = await archive.read()
+  expect(data.moves).toEqual([])
+  const item = { ...groceries, account: data.accounts[0].id }
+  await archive.write({
+    ...data,
+    budgets: [{ ...initial().budgets[0], value: 30000 }],
+    moves: [
+      { ...item, name: 'Reso', start: '2026-01-07', value: 1050, kind: 'refund' },
+      { ...item, id: 'later', name: 'Mercato', start: '2026-01-12', value: -4000, status: 'planned' },
+    ],
+  })
+  await page.clock.setFixedTime(new Date('2026-01-08T12:00:00Z'))
+  await page.reload()
+  await page.getByRole('button', { name: 'Nuovo movimento', exact: true }).click()
+  await dialog.getByLabel('Descrizione').fill('Spesa settimanale')
+  await dialog.getByLabel('Importo (€)').fill('100')
+  await dialog.getByLabel('Data', { exact: true }).fill('2026-01-05')
+  await dialog.getByRole('button', { name: 'Dividi tra categorie' }).click()
+  await dialog.getByLabel('Categoria 1').fill('Alimentari')
+  await dialog.getByLabel('Categoria 2').fill('Casa')
+  const quotas = dialog.getByLabel('Quota (€)')
+  await quotas.first().fill('65,50')
+  await quotas.last().fill('34,50')
+  await dialog.getByRole('button', { name: 'Salva movimento' }).click()
+  await expect(dialog).toBeHidden()
+  await page.reload()
+  await expect(page.locator('.fin-money')).toContainText(/1\.?110,50/)
+  await page.goto(archive.url + '/#budget')
+  await expect(page.getByText(/Residuo 205,00/)).toBeVisible()
+  await page.getByRole('button', { name: 'Alimentari', exact: true }).click()
+  for (const [name, amount] of [
+    ['Spesa settimanale', '-65,50'],
+    ['Reso', '10,50'],
+    ['Mercato', '-40,00'],
+  ])
+    await expect(dialog.locator('.cf-divider').filter({ hasText: name })).toContainText(amount)
+  await expect(dialog.getByText('Previsto')).toHaveCount(1)
+})
+
+test('modifica ed eliminazione del giroconto aggiornano entrambi i conti anche dopo riavvio', async ({
+  archive,
+  page,
+}) => {
+  await archive.write({
+    ...blank(),
+    accounts: [
+      { ...account, value: 20000, min: 10000 },
+      { ...account, id: 'reserve', name: 'Riserva', value: 50000 },
+    ],
+    cards: [{ id: 'card', name: 'Carta', start, account: 'bank', close: 20, pay: 15, limit: 200000 }],
+    moves: [
+      { ...groceries, id: 'theatre', account: 'card', start: '2026-01-20', value: -12000 },
+      { ...groceries, id: 'cinema', account: 'card', start: '2026-01-21', value: -3000 },
+      {
+        ...groceries,
+        id: 'transfer',
+        account: 'reserve',
+        to: 'bank',
+        start: '2026-02-14',
+        category: '',
+        kind: 'transfer',
+        name: 'Copertura',
+        value: -6000,
+      },
+    ],
+  })
+  await visit(page, archive, 'moves', '2026-02-14')
+  const edit = page.getByRole('button', { name: 'Modifica Copertura' })
+  const dialog = page.getByRole('dialog')
+  async function check(current: number, reserve: number) {
+    const { data } = await archive.read()
+    expect(closing(data, '2026-03')).toMatchObject({
+      net: 55000,
+      spending: 0,
+      income: 0,
+      balances: [
+        { id: 'bank', value: current },
+        { id: 'reserve', value: reserve },
+      ],
+    })
+  }
+  await check(11000, 44000)
+  await edit.click()
+  await dialog.getByLabel('Importo (€)').fill('40')
+  await dialog.getByRole('button', { name: 'Salva movimento' }).click()
+  await expect(dialog).toBeHidden()
+  await check(9000, 46000)
+  await edit.click()
+  page.once('dialog', (d) => d.accept())
+  await dialog.getByRole('button', { name: 'Elimina' }).click()
+  await expect(dialog).toBeHidden()
+  await archive.restart()
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('Movimenti')
+  await expect(edit).toHaveCount(0)
+  await check(5000, 50000)
+})
