@@ -168,11 +168,7 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
     if (
       matches.length &&
       !confirm(
-        'Applicare ' +
-          matches.length +
-          ' abbinamenti e aggiungere ' +
-          (added.length - matches.length) +
-          ' movimenti? Gli abbinamenti aggiornano i dati esistenti. Per annullare gli abbinamenti nell’archivio locale puoi ripristinare la versione precedente in Manutenzione finché è fra le ultime 30 modifiche.',
+        `Applicare gli abbinamenti (${matches.length}) e aggiungere i nuovi movimenti (${added.length - matches.length})? Gli abbinamenti aggiornano i dati esistenti. Per annullarli puoi ripristinare l’intero archivio locale in Manutenzione finché la versione precedente è fra le ultime 30 modifiche.`,
       )
     )
       return
@@ -186,9 +182,7 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
         keepMapping('mapping:' + account, mapping)
         load([])
         tell(
-          'Importati ' +
-            added.length +
-            ' movimenti.' +
+          (added.length === 1 ? 'Importato 1 movimento.' : 'Importati ' + added.length + ' movimenti.') +
             (matches.length ? ' Abbinamenti inclusi · ' + matches.length : ''),
         )
       }
@@ -392,23 +386,41 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
               {limit < toShow.length && <button onClick={() => more(limit + 100)}>Mostra altre righe</button>}
             </div>
             <button className="primary" disabled={!added.length || busy || conflict} onClick={apply}>
-              Importa {added.length} movimenti
+              Importa {added.length} {added.length === 1 ? 'movimento' : 'movimenti'}
             </button>
           </>
         )}
-        {batches.map((b) => (
-          <div className="between" key={b}>
-            Importazione {b?.slice(0, 8)} · {data.moves.filter((m) => m.batch === b).length} movimenti
-            <button
-              onClick={() =>
-                confirm('Annullare l’importazione, comprese le modifiche a questi movimenti?') &&
-                save({ ...data, moves: data.moves.filter((m) => m.batch !== b) })
-              }
-            >
-              <Undo2 /> Annulla importazione
-            </button>
-          </div>
-        ))}
+        {batches.map((b) => {
+          const items = data.moves.filter((m) => m.batch === b)
+          const dates = items.map((m) => m.start).sort()
+          const accounts = [
+            ...new Set(
+              items.map((m) => [...data.accounts, ...data.cards].find((a) => a.id === m.account)?.name),
+            ),
+          ]
+          const period = pretty(dates[0]) + (dates[0] === dates.at(-1) ? '' : ' – ' + pretty(dates.at(-1)!))
+          const scope = accounts.join(', ') + ' · ' + period
+          const count = items.length === 1 ? '1 movimento aggiunto' : items.length + ' movimenti aggiunti'
+          return (
+            <div className="stack" key={b}>
+              <strong>{scope}</strong>
+              <small>Lotto {b?.slice(0, 8)} · Gli abbinamenti resteranno attivi.</small>
+              <button
+                onClick={() =>
+                  confirm(
+                    'Eliminare ' +
+                      count +
+                      ' (' +
+                      scope +
+                      '), incluse le modifiche successive a queste voci? Gli abbinamenti restano attivi. Per annullarli verifica la versione precedente in Manutenzione. Il ripristino riguarda tutto l’archivio.',
+                  ) && save({ ...data, moves: data.moves.filter((m) => m.batch !== b) })
+                }
+              >
+                <Undo2 /> Elimina {count}
+              </button>
+            </div>
+          )
+        })}
       </section>
       <section className="panel stack">
         <div className="between">

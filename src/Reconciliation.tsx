@@ -26,11 +26,11 @@ function checkBalances(data: Data, date: string) {
     actual: date ? data.accounts.map((a) => ({ id: a.id, balance: balance(a.id, date) })) : [],
   }
 }
-export function Reconciliation({ data, save, go, focusAccount }: Props) {
+export function Reconciliation({ data, save, go, focusAccount, statement }: Props) {
   const now = today()
-  const [selected, select] = useState(focusAccount || '')
-  const [date, day] = useState(now)
-  const [value, set] = useState('')
+  const [selected, select] = useState(statement?.account ?? focusAccount ?? '')
+  const [date, day] = useState(statement?.date ?? now)
+  const [value, set] = useState(statement?.value ?? '')
   const [message, tell] = useState('')
   const [busy, wait] = useState(false)
   const { checks, actual } = useMemo(
@@ -174,7 +174,11 @@ export function Reconciliation({ data, save, go, focusAccount }: Props) {
               <button className="primary" disabled={busy}>
                 Salva confronto
               </button>
-              <button type="button" onClick={() => go('moves', account.id)}>
+              <button
+                type="button"
+                disabled={known === undefined || date < account.start}
+                onClick={() => go('moves', undefined, { account: account.id, date, value })}
+              >
                 Vedi movimenti
               </button>
             </div>

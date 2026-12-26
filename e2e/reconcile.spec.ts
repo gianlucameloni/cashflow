@@ -44,7 +44,7 @@ test('riconcilia il CSV con una ricorrenza e verifica il saldo senza crearne una
   await expect(action).toHaveValue('skip')
   await action.selectOption({ index: 2 })
   page.once('dialog', (d) => d.accept())
-  await page.getByRole('button', { name: 'Importa 1 movimenti' }).click()
+  await page.getByRole('button', { name: 'Importa 1 movimento' }).click()
   await expect(page.getByText(/Abbinamenti inclusi/)).toBeVisible()
   expect(archive.data.moves[0].skip).toEqual(['2024-02-29'])
   await page.getByLabel('File CSV').setInputFiles(file)

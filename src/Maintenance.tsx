@@ -186,7 +186,7 @@ export function Maintenance({ data, save, go, demo }: Props & { demo: boolean })
             </div>
             <button disabled={busy} onClick={() => open(String(h.version), 'Versione ' + h.version)}>
               <Undo2 />
-              {h === status.history[0] ? 'Annulla ultima modifica' : 'Anteprima'}
+              {h === status.history[0] ? 'Anteprima versione precedente' : 'Anteprima'}
             </button>
           </div>
         ))}
@@ -224,7 +224,7 @@ export function Maintenance({ data, save, go, demo }: Props & { demo: boolean })
                 className="primary"
                 onClick={() => recover(preview.data, 'Ripristinare l’intera versione')}
               >
-                Ripristina tutto
+                Ripristina questa versione
               </button>
             </div>
             {message}

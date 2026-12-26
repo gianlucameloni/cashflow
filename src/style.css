@@ -410,11 +410,17 @@ nav button {
   color: var(--muted);
   margin: 1px 0;
 }
+@media (hover: hover) {
+  nav button:hover {
+    background: var(--soft);
+    color: var(--accent);
+  }
+}
 nav button:focus-visible {
   outline-offset: -2px;
 }
 nav button[aria-current],
-nav button:hover {
+nav button:focus-visible {
   background: var(--soft);
   color: var(--accent);
   font-weight: 640;
@@ -445,17 +451,14 @@ header .muted {
 .mobile {
   display: none;
 }
-.shade,
-.veil {
+.shade {
   position: fixed;
   inset: 0;
   background: #0b252f66;
   z-index: 6;
   backdrop-filter: blur(3px);
 }
-.veil {
-  z-index: 4;
-}
+
 .modal {
   position: fixed;
   width: min(620px, 96%);
@@ -847,9 +850,23 @@ header .muted {
   aside {
     display: none;
   }
-  .opened aside {
+  .modal.sheet {
+    inset: auto 0 0;
+    transform: none;
+    width: min(100%, 620px);
+    margin-inline: auto;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
     display: flex;
-    width: 240px;
+    flex-direction: column;
+    overscroll-behavior: contain;
+  }
+  .sheet nav {
+    flex: auto;
+    padding: 0;
+  }
+  .sheet > .between {
+    flex-shrink: 0;
   }
   main {
     margin-left: 0;

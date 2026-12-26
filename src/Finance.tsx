@@ -37,12 +37,16 @@ type Edit = Pick<ComponentProps<typeof MoveForm>, 'date' | 'move' | 'duplicate' 
 function Ledger(props: Props) {
   const { data, save, month, setMonth } = props
   const recurring = props.page === 'recurring'
-  const [filter, setFilter] = useState({ ...blank, q: props.focusAccount ?? '' })
+  const [filter, setFilter] = useState({
+    ...blank,
+    q: props.focusAccount ?? '',
+    source: props.statement?.account ?? '',
+    to: props.statement?.date ?? '',
+  })
   const [edit, setEdit] = useState<Edit>()
   const [checked, select] = useState<string[]>([])
   const [more, setMore] = useState(false)
-  const [assign, setAssign] = useState('')
-  const [change, setChange] = useState<Move['status']>()
+  const [editingSelection, editSelection] = useState(false)
   const [busy, setBusy] = useState(false)
   const [take, setTake] = useState(100)
   const sources = [...data.accounts, ...data.cards]
@@ -94,7 +98,7 @@ function Ledger(props: Props) {
           const state: keyof typeof statusNames =
             item.status === 'cancelled'
               ? 'cancelled'
-              : !recurring && date > now
+              : !recurring && date > now && item.status !== 'confirmed'
                 ? 'planned'
                 : (item.status ?? 'confirmed')
           return { date, item, key: item.id + ':' + date, state }
@@ -107,7 +111,7 @@ function Ledger(props: Props) {
   const chosen = rows.filter((r) => !r.item.investId && checked.includes(r.key))
   const canAssign =
     names.length > 0 && chosen.every(({ item: m }) => !m.splits?.length && !m.to && m.kind !== 'adjustment')
-  async function bulk() {
+  async function bulk(assign: string, change: Move['status']) {
     let moves = data.moves
     for (const { date, item } of chosen) {
       const next = {
@@ -120,8 +124,7 @@ function Ledger(props: Props) {
     setBusy(true)
     if (await save({ ...data, moves })) {
       select([])
-      setAssign('')
-      setChange(undefined)
+      editSelection(false)
     }
     setBusy(false)
   }
@@ -136,6 +139,13 @@ function Ledger(props: Props) {
   }
   return (
     <div className="fin-stack">
+      {props.statement && (
+        <div>
+          <button onClick={() => props.go('reconcile', undefined, props.statement)}>
+            Torna al confronto del {pretty(props.statement.date)}
+          </button>
+        </div>
+      )}
       {!sources.length && (
         <AccountNotice onOpen={() => props.go('accounts')}>
           Aggiungi un conto per registrare movimenti e ricorrenze.
@@ -160,7 +170,7 @@ function Ledger(props: Props) {
           />
         )}
         <span className="muted">
-          {rows.length} {recurring ? 'serie' : 'movimenti'}
+          {rows.length} {recurring ? 'serie' : rows.length === 1 ? 'movimento' : 'movimenti'}
         </span>
       </div>
       <div className="panel fin-stack">
@@ -287,52 +297,36 @@ function Ledger(props: Props) {
                     checked={!!editable.length && editable.every((r) => checked.includes(r.key))}
                     onChange={(e) => select(e.target.checked ? editable.map((r) => r.key) : [])}
                   />
-                  Seleziona visibili{visible.length !== editable.length ? ' modificabili' : ''}
+                  {editable.length === rows.length
+                    ? rows.length === 1
+                      ? 'Seleziona movimento'
+                      : 'Seleziona tutti (' + rows.length + ')'
+                    : visible.length !== editable.length
+                      ? 'Seleziona modificabili (' + editable.length + ' su ' + rows.length + ')'
+                      : 'Seleziona i ' + editable.length + ' caricati su ' + rows.length}
                 </label>
-                {!!chosen.length && (
-                  <>
-                    <span className="fin-sub">{chosen.length} selezionati</span>
-                    {!change && !(canAssign && assign) && (
-                      <small>
-                        {canAssign
-                          ? 'Scegli una categoria o uno stato da applicare.'
-                          : 'Scegli uno stato da applicare.'}
-                      </small>
-                    )}
-                    {canAssign && (
-                      <label className="fin-grow">
-                        <select
-                          aria-label="Assegna categoria"
-                          value={assign}
-                          onChange={(e) => setAssign(e.target.value)}
-                        >
-                          <option value="">Mantieni categoria</option>
-                          {names.map((n) => (
-                            <option key={n}>{n}</option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    <label className="fin-grow">
-                      <select
-                        aria-label="Cambia stato"
-                        value={change ?? ''}
-                        onChange={(e) => setChange(e.target.value as Move['status'])}
-                      >
-                        <option value="">Mantieni stato</option>
-                        {Object.entries(statusNames).map(([v, n]) => (
-                          <option value={v} key={v}>
-                            {n}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button disabled={busy || (!change && !(canAssign && assign))} onClick={bulk}>
-                      Applica
-                    </button>
-                  </>
-                )}
               </div>
+            )}
+            {!!chosen.length && (
+              <div className="fin-selection fin-row">
+                <strong aria-live="polite">
+                  {chosen.length} {chosen.length === 1 ? 'selezionato' : 'selezionati'}
+                </strong>
+                <button className="primary" onClick={() => editSelection(true)}>
+                  Modifica…
+                </button>
+                <button onClick={() => select([])}>Deseleziona</button>
+              </div>
+            )}
+            {editingSelection && !!chosen.length && (
+              <BulkEdit
+                count={chosen.length}
+                recurring={chosen.some((r) => r.item.frequency)}
+                names={canAssign ? names : []}
+                busy={busy}
+                close={() => editSelection(false)}
+                apply={bulk}
+              />
             )}
             <div className="fin-divider">
               {visible.map(({ item: m, date, key, state }) => {
@@ -379,6 +373,10 @@ function Ledger(props: Props) {
                       <small>
                         {recurring ? rhythm(m) + ' · dal ' : ''}
                         {pretty(date)}
+                        {!recurring &&
+                          date > now &&
+                          state === 'confirmed' &&
+                          ' · In previsione fino a questa data'}
                         {recurring && m.end ? ' al ' + pretty(m.end) : ''}
                         {m.merchant && m.merchant !== m.name ? ' · ' + m.merchant : ''}
                         <span className="fin-status"> · {account}</span>
@@ -670,5 +668,86 @@ function Categories({ data, save }: Props) {
         </Modal>
       )}
     </div>
+  )
+}
+
+function BulkEdit({
+  count,
+  recurring,
+  names,
+  busy,
+  close,
+  apply,
+}: {
+  count: number
+  recurring: boolean
+  names: string[]
+  busy: boolean
+  close: () => void
+  apply: (category: string, status: Move['status']) => Promise<void>
+}) {
+  const [category, setCategory] = useState('')
+  const [status, setStatus] = useState<Move['status']>()
+  const scope = count + (count === 1 ? ' movimento' : ' movimenti')
+  return (
+    <Modal
+      sheet
+      title={'Modifica ' + scope}
+      onClose={() => {
+        if (!busy) close()
+      }}
+    >
+      <div className="fin-stack">
+        {recurring && <small>Per le ricorrenze verranno modificate solo le date selezionate.</small>}
+        <label>
+          Cambia categoria
+          <select
+            disabled={!names.length || busy}
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            <option value="">Lascia invariata</option>
+            {names.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        {!names.length && (
+          <small>
+            Per cambiare categoria servono categorie disponibili e una selezione senza giroconti, rettifiche o
+            movimenti suddivisi.
+          </small>
+        )}
+        <label>
+          Cambia stato
+          <select
+            disabled={busy}
+            value={status ?? ''}
+            onChange={(e) => setStatus((e.target.value as Move['status']) || undefined)}
+          >
+            <option value="">Lascia invariato</option>
+            {Object.entries(statusNames).map(([v, n]) => (
+              <option key={v} value={v}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div role="status">
+          Categoria {category ? '→ ' + category : 'invariata'} · Stato{' '}
+          {status ? '→ ' + statusNames[status] : 'invariato'}
+        </div>
+        {status === 'cancelled' && (
+          <small>I movimenti annullati restano nel registro ma sono esclusi dai saldi e dai totali.</small>
+        )}
+        <button
+          className="primary"
+          disabled={busy || (!category && !status)}
+          onClick={() => apply(category, status)}
+        >
+          Applica a {scope}
+        </button>
+      </div>
+    </Modal>
   )
 }

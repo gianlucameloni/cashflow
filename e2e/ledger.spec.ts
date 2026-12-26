@@ -114,7 +114,7 @@ test('deposito: riconcilia la cedola e la ritenuta da telefono e ritrova il sald
     ],
   })
   await visit(page, archive, 'interest', '2026-02-02')
-  const reconcile = page.getByRole('button', { name: 'Riconcilia', exact: true })
+  const reconcile = page.getByRole('button', { name: 'Abbina liquidazione…', exact: true })
   for (const amount of ['12,40', '3,22']) {
     await reconcile.first().tap()
     const dialog = page.getByRole('dialog')
@@ -164,7 +164,7 @@ test('CSV: abbandona, conferma una sola rata e riconosce il doppione dopo la ric
   await input.setInputFiles(file)
   await action.selectOption({ index: 2 })
   page.once('dialog', (d) => d.accept())
-  await page.getByRole('button', { name: 'Importa 1 movimenti' }).click()
+  await page.getByRole('button', { name: 'Importa 1 movimento' }).click()
   await expect(page.getByText(/Abbinamenti inclusi/)).toBeVisible()
   await page.reload()
   await input.setInputFiles(file)
@@ -371,4 +371,64 @@ test('modifica ed eliminazione del giroconto aggiornano entrambi i conti anche d
   await expect(page.locator('h1')).toHaveText('Movimenti')
   await expect(edit).toHaveCount(0)
   await check(5000, 50000)
+})
+
+test('dal confronto al registro del conto fino alla data selezionata e ritorno', async ({
+  archive,
+  page,
+}) => {
+  await archive.write({
+    ...initial(),
+    accounts: [account, { ...account, id: 'b', name: 'Riserva' }],
+    moves: [
+      { ...groceries, start: '2026-01-03', account: 'b' },
+      { ...groceries, id: 'later', start: '2026-01-18', account: 'b' },
+      { ...groceries, id: 'other' },
+    ],
+  })
+  await visit(page, archive, 'reconcile', '2026-02-02')
+  await page.getByRole('button', { name: /Riserva/ }).click()
+  const date = page.getByLabel('Data dell’estratto')
+  const balance = page.getByLabel('Saldo in banca')
+  await date.fill('2026-01-14')
+  await balance.fill('950')
+  await page.getByRole('button', { name: 'Vedi movimenti' }).click()
+  await expect(page.getByLabel('Cerca movimenti')).toHaveValue('')
+  await expect(page.getByLabel('Conto o carta')).toHaveValue('b')
+  await expect(page.locator('.fin-ledger')).toHaveCount(1)
+  await expect(page.locator('.fin-ledger')).toContainText('03/01/2026')
+  await page.goBack()
+  await expect(date).toHaveValue('2026-01-14')
+  await expect(balance).toHaveValue('950')
+  expect((await archive.read()).version).toBe(1)
+})
+
+test('eliminare il lotto misto conserva l’abbinamento mostrato nella conferma', async ({ archive, page }) => {
+  await archive.write({ ...initial(), moves: [{ ...groceries, status: 'planned' }] })
+  await visit(page, archive, 'settings')
+  await page
+    .getByLabel('File CSV')
+    .setInputFiles({
+      name: 'prova.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'Data;Descrizione;Importo\n01/01/2026;Alimentari;-20,50\n02/01/2026;Negozio;-10,00',
+      ),
+    })
+  await page.getByLabel('Azione riga 1').selectOption({ index: 2 })
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Importa 2 movimenti' }).click()
+  const remove = page.getByRole('button', { name: 'Elimina 1 movimento aggiunto' })
+  await expect(remove).toBeVisible()
+  let message = ''
+  page.once('dialog', (d) => {
+    message = d.message()
+    return d.accept()
+  })
+  await remove.click()
+  await expect(remove).toBeHidden()
+  expect(message).toContain('Gli abbinamenti restano attivi')
+  expect((await archive.read()).data.moves).toEqual([
+    expect.objectContaining({ id: 'food', value: -2050, status: 'confirmed' }),
+  ])
 })

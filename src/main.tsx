@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { navigateTo, useMobileBack } from './mobile'
+import { navigateTo } from './mobile'
 import { createRoot } from 'react-dom/client'
 import {
   TrendingUp,
@@ -56,7 +56,7 @@ import { Finance } from './Finance'
 import { MoveForm } from './MoveForm'
 import { Insights } from './Insights'
 import { Tools } from './Import'
-import { labelDate, ScreenContext } from './ui'
+import { labelDate, Modal, ScreenContext } from './ui'
 import { Returns } from './Returns'
 import { Simulator } from './Simulator'
 import { Terms } from './Terms'
@@ -119,7 +119,7 @@ function App() {
     [compact, collapse] = useState(false),
     [privateMode, hide] = useState(() => sessionStorage.getItem('private') === 'true'),
     [dark, theme] = useState(localStorage.theme === 'dark')
-  useMobileBack(mobile, () => drawer(false))
+
   const dirty = useRef(false)
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -165,15 +165,20 @@ function App() {
     }
   }, [])
   useEffect(() => {
+    if (page !== 'moves' && page !== 'reconcile') setStatement(undefined)
     window.scrollTo(0, 0)
     drawer(false)
   }, [page])
   document.documentElement.classList.toggle('dark', dark)
   document.documentElement.classList.toggle('private', privateMode)
-  const [focusAccount, focus] = useState<string>()
-  const go = (s: string, id?: string) => {
+  const [target, focus] = useState<{ page: string; id?: string }>()
+  const focusAccount = target?.page === page ? target.id : undefined
+  const [statement, setStatement] = useState<Props['statement']>()
+  const go: Props['go'] = (s, id, comparison) => {
     if (!canLeave(s)) return
-    focus(id)
+    setStatement(comparison)
+    if (comparison && s === 'moves') setMonth(comparison.date.slice(0, 7))
+    focus({ page: s, id })
     drawer(false)
     navigateTo(s)
     navigate(s)
@@ -221,12 +226,22 @@ function App() {
     }
   }
   if (!snapshot) return <div className="panel">{error || 'Apertura archivio…'}</div>
-  const props: Props = { focusAccount, data: example ?? snapshot.data, page, go, save, month, setMonth }
+  const props: Props = {
+    statement,
+    focusAccount,
+    data: example ?? snapshot.data,
+    page,
+    go,
+    save,
+    month,
+    setMonth,
+  }
   const showDemo = () => {
     tryDemo(demo(today().slice(0, 7)))
     go('home')
   }
   const title = pages.find((p) => p[0] === page)?.[1] ?? 'Dashboard'
+  const navigation = <Navigation pages={pages} {...props} />
   const screen = (
     <div
       onClickCapture={(e) => {
@@ -234,15 +249,19 @@ function App() {
         if (document.activeElement === document.body && e.target instanceof Element)
           e.target.closest('button')?.focus({ preventScroll: true })
       }}
-      className={'shell ' + (compact ? 'compact ' : '') + (mobile ? 'opened' : '')}
+      className={compact ? 'shell compact' : 'shell'}
     >
-      {mobile && <div className="veil" onClick={() => drawer(false)} />}
+      {mobile && (
+        <Modal sheet title="Altre sezioni" onClose={() => drawer(false)}>
+          {navigation}
+        </Modal>
+      )}
       <aside>
         <div className="logo">
           <img src="/cashflow.svg" width="35" height="35" alt="" />
           <span>Cashflow</span>
         </div>
-        <Navigation pages={pages} {...props} />
+        {!mobile && navigation}
         <div className="local row">
           <ShieldCheck />
           <span>{example ? 'Dati dimostrativi' : 'Archivio locale'}</span>
@@ -253,14 +272,12 @@ function App() {
           <div className="row">
             <button
               className="icon ghost desktop"
-              aria-label="Comprimi menu"
+              aria-label={compact ? 'Espandi menu' : 'Comprimi menu'}
               onClick={() => collapse(!compact)}
             >
               <PanelLeft />
             </button>
-            <button className="icon ghost mobile" aria-label="Menu" onClick={() => drawer(true)}>
-              <Menu />
-            </button>
+
             <h1>{title}</h1>
           </div>
           <div className="row">
@@ -409,7 +426,7 @@ function App() {
           onClick={() => show(true)}
         >
           <Plus />
-          <span>Aggiungi</span>
+          <span>Movimento</span>
         </button>
         <button aria-current={page === 'moves' ? 'page' : undefined} onClick={() => go('moves')}>
           <ArrowRightLeft />

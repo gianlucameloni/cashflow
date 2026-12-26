@@ -6,7 +6,7 @@ In **Riconciliazione**, seleziona un conto e inserisci la data e il saldo contab
 
 **Salva confronto** memorizza il riferimento nel backup JSON senza cambiare disponibilità, spese o patrimonio. Se correggi un vecchio movimento, gli scarti vengono ricalcolati. Due importi uguali possono comunque nascondere errori che si compensano. Verifica anche le singole righe. Dopo 31 giorni il confronto viene segnalato come da aggiornare.
 
-In **Conti → Riconcilia** puoi registrare una rettifica se, dopo le verifiche, resta uno scarto. Questa azione cambia il saldo e il patrimonio, esclude la rettifica dalle spese e salva il riferimento. Per rimuovere soltanto un riferimento usa **Rimuovi** in Riconciliazione.
+In **Conti → Rettifica saldo…** puoi registrare una rettifica se, dopo le verifiche, resta uno scarto. Questa azione cambia il saldo e il patrimonio, esclude la rettifica dalle spese e salva il riferimento. Per rimuovere soltanto un riferimento usa **Rimuovi** in Riconciliazione.
 
 ## Importa l’estratto
 
@@ -19,6 +19,6 @@ Scegli **Importa estratto conto** oppure **Dati e backup**. Verifica il conto o 
 - Per il pagamento di una carta verifica conto di addebito e importo dell’estratto. **Registra pagamento** indica la data effettiva di pagamento senza duplicare gli acquisti. Se registri gli addebiti sul conto della carta, verifica che il saldo dell’estratto non venga importato di nuovo come rimborso.
 - Per un giroconto scegli il secondo conto. Se l’altro estratto contiene già un movimento semplice di segno opposto nella stessa data, la causale di trasferimento può suggerire **Converti in giroconto**. Questa scelta sostituisce la registrazione precedente e collega i due conti. Nell’estratto successivo ignora la seconda copia.
 
-Tutte le righe selezionate vengono salvate insieme. **Annulla importazione** elimina i nuovi movimenti del lotto. Per annullare anche gli abbinamenti recupera la versione precedente in **Manutenzione** finché compare fra le ultime 30 modifiche dell’archivio locale. Il recupero completo annulla anche le modifiche successive. Conserva un backup prima dell’importazione. I periodi consolidati restano protetti.
+Tutte le righe selezionate vengono salvate insieme. **Elimina … movimenti aggiunti** rimuove solo le operazioni create dal lotto, incluse le loro eventuali modifiche successive. Gli abbinamenti restano attivi. Per annullare anche gli abbinamenti recupera la versione precedente in **Manutenzione** finché compare fra le ultime 30 modifiche dell’archivio locale. Il recupero completo annulla anche le modifiche successive. Conserva un backup prima dell’importazione. I periodi consolidati restano protetti.
 
 Per acquisti e vendite usa [Operazioni → Importa CSV](investimenti.md). Un eseguito importato e il suo movimento di cassa devono essere contabilizzati una sola volta.

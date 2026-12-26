@@ -78,7 +78,7 @@ test('giroconto e riconciliazione modificano i saldi senza generare spesa', asyn
   await dialog.getByLabel('Importo (€)').fill('150')
   await dialog.getByRole('combobox', { name: 'A', exact: true }).selectOption({ label: 'Riserva' })
   await save('Salva movimento')
-  await page.getByRole('button', { name: 'Riconcilia', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Rettifica saldo…', exact: true }).first().click()
   await dialog.getByLabel('Saldo effettivo (€)').fill('1049')
   await save('Registra rettifica')
   const month = archive.data.moves[0].start.slice(0, 7)

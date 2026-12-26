@@ -380,3 +380,34 @@
 .fin-preview small {
   color: var(--ink);
 }
+.fin-bank-grid > section:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.fin-selection {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 12px;
+  box-shadow: 0 3px 14px #0b252f18;
+}
+.fin-selection strong {
+  margin-right: auto;
+}
+@media (max-width: 960px) {
+  .fin-selection {
+    order: 1;
+    top: auto;
+    bottom: calc(var(--bar) + 4px);
+    margin-inline: -12px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .fin-selection button {
+    font-size: inherit;
+    padding-inline: 7px;
+  }
+}
