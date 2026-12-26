@@ -135,7 +135,10 @@ function Ledger(props: Props) {
       )}
       <div className="fin-between">
         {recurring ? (
-          <button className="primary" onClick={() => setEdit({ date: now, recurring: true })}>
+          <button
+            className="primary"
+            onClick={() => setEdit({ date: props.baselineDate ?? now, recurring: true })}
+          >
             <Plus size={16} />
             Nuova ricorrenza
           </button>
@@ -358,6 +361,7 @@ function Ledger(props: Props) {
                       <small>
                         {recurring ? rhythm(m) + ' · dal ' : ''}
                         {pretty(date)}
+                        {recurring && m.end ? ' al ' + pretty(m.end) : ''}
                         {m.merchant && m.merchant !== m.name ? ' · ' + m.merchant : ''}
                         <span className="fin-status"> · {account}</span>
                       </small>

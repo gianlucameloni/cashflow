@@ -220,10 +220,9 @@
 }
 .fin-ledger {
   display: grid;
-  grid-template-columns: 18px minmax(100px, 1.7fr) minmax(90px, 1fr) minmax(75px, 1fr) minmax(
-      80px,
-      1fr
-    ) min-content;
+  grid-template-columns:
+    18px minmax(100px, 1.7fr) minmax(90px, 1fr) minmax(75px, 1fr) minmax(80px, 1fr)
+    min-content;
   gap: 12px;
   align-items: center;
 }
@@ -369,4 +368,15 @@
 }
 .fin-extras {
   scroll-margin-block-end: 90px;
+}
+.fin-preview {
+  display: grid;
+  gap: 5px;
+  padding: 14px;
+  background: var(--soft);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.fin-preview small {
+  color: var(--ink);
 }

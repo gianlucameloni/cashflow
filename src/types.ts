@@ -11,7 +11,11 @@ export type Account = {
   archived?: boolean
   kind?: 'current' | 'cash' | 'deposit'
 }
+export type CardTerms = { start: string; account: string; close: number; pay: number; limit: number }
 export type Card = {
+  openingDebt?: number
+  openingDue?: string
+  changes?: CardTerms[]
   id: string
   name: string
   start: string
@@ -59,7 +63,19 @@ export type Asset = {
   debt: boolean
   history: { date: string; value: number }[]
 }
+export type Closing = {
+  month: string
+  balances: { id: string; name: string; value: number }[]
+  cardDebt: number
+  locked: number
+  accrued: number
+  income: number
+  spending: number
+  net: number
+}
 export type Data = {
+  baselineDate?: string
+  closings?: Closing[]
   rates?: Rate[]
   locks?: Lock[]
   duties?: Duty[]
@@ -113,8 +129,10 @@ export type Row = {
   accrued?: number
 }
 export type Props = {
+  baselineDate?: string
+  onDirtyChange?: (dirty: boolean) => void
   data: Data
-  save: (next: Data) => Promise<boolean>
+  save: (next: Data, reopenFrom?: string) => Promise<boolean>
   month: string
   setMonth: (m: string) => void
   page: string

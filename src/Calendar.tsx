@@ -39,7 +39,9 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
     setMonth(d.slice(0, 7))
     setDate(d)
   }
-  const cards = data.cards.filter((c) => !account || c.account === account)
+  const cards = data.cards.filter(
+    (c) => !account || c.account === account || c.changes?.some((t) => t.account === account),
+  )
   const picker = (
     <select
       disabled={!data.accounts.length}
@@ -106,7 +108,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                 {money(e.sum || e.yieldEvent?.sum || 0)}
               </b>
             </button>
-            {e.bill && (
+            {e.bill && e.bill.lines.length > 0 && (
               <details>
                 <summary>Estratto conto · {e.bill.lines.length} operazioni</summary>
                 {e.bill.lines.map((l) => (

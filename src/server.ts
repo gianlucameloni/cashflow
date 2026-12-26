@@ -9,6 +9,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { schema, validate } from './schema.js'
+import { checkClosingUpdate } from './closing.js'
 import { blank } from './data.js'
 import type { Data } from './types.js'
 
@@ -68,12 +69,18 @@ export async function server(dir: string, staticFiles = true) {
   app.get('/health', async () => ({ ok: true }))
   app.get('/api', async () => db.select().from(budget).get())
   app.put('/api', async (req, reply) => {
-    const result = z.object({ version: z.int().nonnegative(), data: schema }).safeParse(req.body)
+    const result = z
+      .object({ version: z.int().nonnegative(), data: schema, reopenFrom: z.string().optional() })
+      .safeParse(req.body)
     if (!result.success)
       return reply.code(400).send({ message: 'Campo non valido: ' + result.error.issues[0].path.join('.') })
     const { version, data } = result.data
     try {
       validate(data)
+      const current = await db.select().from(budget).get()
+      if (!current || current.version !== version)
+        return reply.code(409).send({ message: 'Dati modificati in un’altra scheda. Ricarica la pagina.' })
+      checkClosingUpdate(schema.parse(current.data), data, result.data.reopenFrom)
     } catch (e) {
       return reply.code(400).send({ message: (e as Error).message })
     }

@@ -1,5 +1,27 @@
-import type { Data, Move } from './types'
-import { dateKey, local, uid } from './model'
+import type { Card, CardTerms, Data, Move } from './types'
+import { cardAt, dateKey, local, occurrences, uid } from './model'
+
+// Only financial conditions are versioned. Later scheduled changes stay intact.
+export function updateCardTerms(card: Card, next: CardTerms): Card {
+  const { start, ...terms } = next
+  if (start === card.start) return { ...card, ...terms }
+  const current = cardAt(card, start)
+  if (
+    current.account === next.account &&
+    current.close === next.close &&
+    current.pay === next.pay &&
+    current.limit === next.limit
+  )
+    return card
+  const kept = (card.changes ?? []).filter((t) => t.start !== start)
+  return { ...card, changes: [...kept, next].sort((a, b) => a.start.localeCompare(b.start)) }
+}
+
+// A change effective between two charges must not invent a charge on that day.
+// Paused schedules retain their dates and stay paused in the new segment.
+export function effectiveOccurrence(item: Move, date: string) {
+  return occurrences({ ...item, paused: false, status: 'confirmed' }, date, item.end ?? '2199-12-31', 1)[0]
+}
 
 export type Scope = 'one' | 'future' | 'series'
 export function before(date: string) {

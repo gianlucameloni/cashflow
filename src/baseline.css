@@ -1,0 +1,87 @@
+.cf-opening-guide,
+.cf-opening-group {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.cf-opening-guide label {
+  justify-self: start;
+}
+.cf-opening-guide .ghost {
+  padding: 5px;
+}
+.cf-opening-track {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-block: 4px;
+}
+.cf-opening-track button {
+  flex-wrap: wrap;
+  padding: 8px 4px;
+  color: var(--muted);
+  min-height: 44px;
+}
+.cf-opening-track button[aria-current] {
+  background: var(--soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cf-opening-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 12px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  border-radius: 14px;
+  box-shadow: 0 -3px 20px #0001;
+}
+.cf-opening-actions .ghost {
+  margin-right: auto;
+}
+.cf-opening-group small {
+  display: block;
+}
+.cf-opening-group > .between + .between {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.cf-opening-number {
+  display: grid;
+  gap: 5px;
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.cf-opening-number strong {
+  font-size: 19px;
+}
+.cf-opening-number:last-child {
+  background: var(--soft);
+  color: var(--accent);
+}
+@media (max-width: 860px) {
+  .cf-opening-track span {
+    display: none;
+  }
+  .cf-opening-track {
+    gap: 3px;
+  }
+  .cf-opening-actions {
+    gap: 4px;
+    padding-inline: 5px;
+    flex-wrap: wrap;
+  }
+  .cf-opening-actions button {
+    min-height: 44px;
+    padding: 8px;
+  }
+}

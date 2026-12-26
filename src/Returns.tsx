@@ -5,7 +5,7 @@ import type { YieldDay, YieldEvent } from './yieldTypes'
 import { cents, money, onDay, shift, today, uid } from './model'
 import { addCategories } from './financeOps'
 import { group, offsetDays, sum } from './analytics'
-import { project, monetary, plannedYield } from './yields'
+import { openingState, project, monetary, plannedYield } from './yields'
 import { AccountNotice, Chart, labelDate, Modal } from './ui'
 import './returns.css'
 
@@ -768,14 +768,19 @@ function Overview({
               (data.locks ?? []).filter(
                 (l) =>
                   (!account || l.account === account) &&
-                  l.start <= now &&
+                  (l.opening?.date ?? l.start) <= now &&
                   l.end > date &&
                   l.release !== 'none' &&
                   l.notice <= n &&
                   offsetDays(now, l.notice) > l.start &&
                   !l.exits?.some((x) => x.date >= now || offsetDays(x.date, l.notice) > now),
               ),
-              (l) => l.value - sum(l.exits ?? [], (e) => e.value),
+              (l) =>
+                openingState(l).original -
+                sum(
+                  (l.exits ?? []).filter((e) => !l.opening || offsetDays(e.date, l.notice) >= l.opening.date),
+                  (e) => e.value,
+                ),
             )
             return (
               <div key={n} className="cf-yield-line">

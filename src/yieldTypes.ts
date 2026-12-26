@@ -12,6 +12,8 @@ export type RateBase = {
   notes?: string
 }
 export type Rate = RateBase & {
+  continuation?: boolean
+  carry?: number // gross accrued before start, already excluded from the available balance
   end?: string // inclusive; subsequent terms supersede earlier permanently
   min?: number // threshold to qualify
   max?: number // cap
@@ -19,6 +21,7 @@ export type Rate = RateBase & {
   tiers?: { from: number; rate: number }[] // from >0, ascending
 }
 export type Duty = {
+  continuation?: boolean
   id: string
   account: string
   start: string
@@ -31,7 +34,18 @@ export type Duty = {
   fee?: number // fee in cents per period
 }
 export type Exit = { date: string; value: number } // request date, original principal
+export type LockChange = Pick<RateBase, 'rate' | 'tax' | 'basis'> & {
+  date: string
+  fixed?: number
+  percent?: number
+  earlyRate?: number
+  paid: 'keep' | 'recover'
+  pending: 'keep' | 'lose' | 'reprice'
+}
 export type Lock = RateBase & {
+  // At start of day. Amounts refer to the unredeemed principal only.
+  opening?: { date: string; remaining?: number; lastPaid?: string; gross?: number; paid?: number }
+  changes?: LockChange[]
   name: string
   value: number
   signed?: string

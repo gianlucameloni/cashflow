@@ -1,0 +1,38 @@
+# Partire dai saldi e consolidare i mesi
+
+## Da dove iniziare
+
+Apri **Preferenze → Situazione iniziale** oppure **Dati e backup → Situazione iniziale**. Puoi usare la procedura anche se hai già inserito dati. Le modifiche restano in memoria nel browser fino a **Conferma e salva**. Chiudendo la pagina perdi la bozza. Se hai già uno storico, scarica prima una copia con **Backup JSON**.
+
+Scegli una data di riferimento fino a oggi. Serve per proporre le date dei nuovi elementi e calcolare il riepilogo. Ogni conto può avere una data diversa. Cambiare la data di riferimento lascia invariate le registrazioni già inserite. Puoi passare direttamente ai passaggi che ti servono.
+
+1. **Conti e liquidità**. Inserisci il saldo all’inizio della giornata, compreso il capitale vincolato. Se disponi del saldo di chiusura del 31 dicembre, usa il 1° gennaio. Inserisci solo movimenti ancora da contabilizzare a partire da quella data.
+2. **Carte**. Indica il debito maturato prima della data iniziale della carta, ancora da pagare, e la data di addebito. Puoi indicare un importo complessivo con una scadenza per carta. Il debito iniziale riduce il patrimonio fino al pagamento. Il pagamento riduce saldo e debito insieme. Evita di importare una seconda volta gli acquisti inclusi o il relativo addebito.
+3. **Vincoli**. Crea un vincolo per contratto e seleziona **Vincolo già attivo al saldo iniziale**. La decorrenza originale deve precedere la data iniziale del conto e la scadenza deve essere successiva. Compila capitale originario, condizioni, date e, se necessario, gli svincoli precedenti. Il residuo nominale indica il capitale rimasto dopo questi svincoli. Se hai solo il residuo puoi indicarlo direttamente. Il capitale già sul deposito non richiede un altro giroconto.
+4. **Interessi**. Sul vincolo Cashflow stima il maturato fino al giorno prima del saldo iniziale e le cedole pregresse in base alle condizioni inserite. Puoi correggere ultima liquidazione, importo lordo ancora da liquidare e cedole nette già incassate per la quota residua. Un campo vuoto usa la stima, zero la sostituisce. Le cedole pregresse sono già comprese nei saldi. Sulla giacenza libera, se il tasso decorre dal saldo iniziale, puoi riportare il lordo maturato prima di quel giorno. Questo importo richiede il dato della banca perché mancano le giacenze passate.
+5. **Patrimonio**. Inserisci beni e passività con valutazioni di fine giornata. I saldi bancari e i debiti delle carte sono già inclusi.
+6. **Ricorrenze**. Parti dalla prima operazione che il saldo iniziale non comprende. Verifica gli importi previsti prima della conferma.
+7. **Riepilogo**. Controlla il patrimonio di fine giornata, la parte libera dei saldi, i debiti e gli interessi in attesa di liquidazione. Sono inclusi i movimenti confermati del giorno. I saldi iniziali non generano entrate. I conti con data iniziale successiva sono elencati separatamente.
+
+## Esempio
+
+Al 1° gennaio hai 15.000 € sul conto corrente e 50.000 € sul deposito, di cui 40.000 € vincolati dal 1° luglio precedente. Sulla carta devi ancora pagare 500 € il 15 gennaio. Senza altri movimenti, beni o debiti hai 65.000 € sui conti, 25.000 € liberi e un patrimonio netto di 64.500 €. Dopo l’addebito restano 64.500 € sui conti e 24.500 € liberi. Il patrimonio resta invariato. Il pagamento compare nel calendario e non consuma il budget di gennaio.
+
+## Cambi di condizioni
+
+Per una variazione su un rapporto attivo scegli prima la decorrenza, poi modifica i campi. Verifica l’anteprima e conferma.
+
+- In **Tassi e costi** e **Vincoli** la modifica parte da oggi per impostazione iniziale. Puoi scegliere una data precisa o correggere le condizioni originarie. Passando da ACT/365 ad ACT/360 dal 16 gennaio, i primi 15 giorni mantengono il divisore 365. Le condizioni successive già programmate restano valide. L’anteprima considera anche gli altri prodotti sul conto, per 12 mesi o fino alla scadenza del vincolo. Per cambiare il capitale originario, le date contrattuali o i dati iniziali devi correggere il contratto.
+- Le variazioni datate sulla giacenza riportano il maturato alla liquidazione successiva. Le ritenute seguono le condizioni alla liquidazione. Verifica le registrazioni già collegate dopo una correzione storica. I movimenti confermati mantengono gli importi inseriti.
+- Per le **Carte di credito** contano le condizioni alla data di acquisto. Cambiando conto o ciclo di pagamento possono risultare due estratti con la stessa chiusura. Verifica gli addebiti personalizzati. Il debito iniziale segue la scadenza inserita a parte.
+- In **Ricorrenze** la variazione dalla data scelta parte dalla prima occorrenza utile. La serie precedente finisce prima di quella data. L’anteprima mostra le prime occorrenze. Puoi ancora correggere una sola operazione dal calendario.
+
+## Chiusura e riapertura
+
+In **Periodi** seleziona un mese concluso. Verifica saldi, addebiti, valutazioni e incassi. Le operazioni previste restano fuori dal consuntivo. Le somme da incassare sono stime. Scegli **Consolida mese** e conferma i saldi.
+
+Ogni chiusura salva il riepilogo del mese scelto e protegge le registrazioni fino all’ultimo giorno del mese, inclusi i mesi precedenti. Se vuoi conservare un riepilogo per ogni mese, procedi in ordine cronologico. Una chiusura di marzo dopo quella di gennaio protegge anche febbraio e salva il riepilogo di marzo.
+
+Una modifica che incide sullo storico protetto mostra il confronto con la chiusura e lascia invariato l’archivio. Anche cambi di categoria, data valuta o budget possono richiedere la riapertura a parità di saldo. Per correggere febbraio, apri la prima chiusura che comprende febbraio, scegli **Riapri** e conferma. Vengono rimosse anche le chiusure successive. Le registrazioni restano al loro posto. Ripeti la modifica e consolida di nuovo i mesi verificati.
+
+Il backup JSON comprende le chiusure e la situazione iniziale. Il ripristino verifica i riepiloghi e rispetta le chiusure già presenti. Per sostituire lo storico protetto devi prima riaprirlo. Conserva un backup precedente all’aggiornamento per un eventuale ritorno a una versione che non conosce questi campi.
