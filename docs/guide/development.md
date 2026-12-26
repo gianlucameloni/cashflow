@@ -8,8 +8,9 @@ npm ci
 npm run check
 npm test
 npm run build
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run e2e
+npx playwright test mobile.spec.ts --browser=webkit
 python3 -m unittest discover -s scripts/ci
 docker compose config --quiet
 ```
@@ -34,7 +35,7 @@ temporary container. The script needs Bash, curl and jq.
 ## Releases
 
 A pull request runs **CI** with read-only access. The workflow checks types,
-unit tests, the production build, release scripts, Compose and Chromium,
+unit tests, the production build, release scripts, Compose, Chromium and mobile scenarios in WebKit,
 then builds and tests a container. **Nightly CI** runs the application checks
 on changed code and can be dispatched manually.
 

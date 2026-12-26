@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Search, Star, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { ChevronDown, LockKeyhole, Search, Star, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import type { Data, Props } from './types'
 import { Modal } from './ui'
 import { allMoves } from './ledger'
@@ -103,6 +103,11 @@ export function Navigation({ pages, page, data, go, setMonth }: Props & { pages:
           <Star fill={favorites.includes(page) ? 'currentColor' : 'none'} />
           <span>{favorites.includes(page) ? 'Rimuovi preferito' : 'Aggiungi preferito'}</span>
         </button>
+        {!!data.locks?.length && !favorites.includes('locks') && (
+          <button className="mobile" onClick={() => go('locks')}>
+            <LockKeyhole />I miei vincoli
+          </button>
+        )}
         {!!favorites.length && (
           <div className="cf-pinned">
             <small>Preferiti</small>

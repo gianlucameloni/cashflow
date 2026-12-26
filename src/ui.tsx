@@ -1,6 +1,15 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useMobileBack } from './mobile'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Eye, EyeOff, X } from 'lucide-react'
 import { shift, local } from './model'
 import type { ECharts } from 'echarts'
 export const labelDate = (
@@ -39,6 +48,49 @@ export function Month({ month, setMonth }: { month: string; setMonth: (m: string
     </div>
   )
 }
+export const ScreenContext = createContext({ error: '', privateMode: false })
+
+export function PrivateInput(props: ComponentPropsWithoutRef<'input'>) {
+  const { privateMode } = useContext(ScreenContext)
+  const [visible, reveal] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!visible) return
+    const hide = () => reveal(false)
+    const timer = window.setTimeout(hide, 10000)
+    window.addEventListener('blur', hide)
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('blur', hide)
+      document.removeEventListener('visibilitychange', hide)
+    }
+  }, [visible])
+  return (
+    <span
+      className="private-field"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) reveal(false)
+      }}
+    >
+      <input {...props} ref={input} data-revealed={visible || undefined} />
+      {privateMode && (
+        <button
+          type="button"
+          className="icon"
+          aria-label={visible ? 'Nascondi valore' : 'Mostra valore per 10 secondi'}
+          onClick={() => {
+            reveal(!visible)
+            input.current?.focus()
+          }}
+        >
+          {visible ? <EyeOff /> : <Eye />}
+        </button>
+      )}
+    </span>
+  )
+}
+
 export function Modal({
   title,
   onClose,
@@ -48,6 +100,12 @@ export function Modal({
   onClose: () => void
   children: ReactNode
 }) {
+  const opener = useRef(document.activeElement)
+  const changed = useRef(false)
+  const { error } = useContext(ScreenContext)
+  useMobileBack(true, () => {
+    if (!changed.current || confirm('Scartare le modifiche non salvate?')) onClose()
+  })
   useEffect(() => {
     // Radix listens on document capture. Let the browser dismiss the picker first.
     function handlePickerEscape(event: KeyboardEvent) {
@@ -66,13 +124,29 @@ export function Modal({
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="shade" />
-        <Dialog.Content className="modal panel" aria-describedby={undefined}>
+        <Dialog.Content
+          className="modal panel"
+          aria-describedby={undefined}
+          onChangeCapture={(e) => {
+            if ((e.target as HTMLElement).closest('form')) changed.current = true
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            if (opener.current instanceof HTMLElement && opener.current.isConnected)
+              opener.current.focus({ preventScroll: true })
+          }}
+        >
           <div className="between">
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close className="icon" aria-label="Chiudi">
               <X />
             </Dialog.Close>
           </div>
+          {error && (
+            <div role="alert" className="save-error">
+              {error}
+            </div>
+          )}
           {children}
         </Dialog.Content>
       </Dialog.Portal>

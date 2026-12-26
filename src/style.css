@@ -913,11 +913,12 @@ header .muted {
     display: none;
   }
   .monthgrid button b {
-    width: 7px;
-    height: 7px;
-    border-radius: 100%;
-    background: currentColor;
     font-size: 0;
+  }
+  .monthgrid button b::before {
+    content: attr(data-sign);
+    font-size: 16px;
+    line-height: 1;
   }
   .modal {
     padding: 16px;
@@ -1040,4 +1041,179 @@ input:disabled::file-selector-button {
 .closing-totals > div:last-child {
   color: var(--accent);
   font-weight: 650;
+}
+
+.quick-bar,
+.private-field > button {
+  display: none;
+}
+.private-field {
+  display: contents;
+}
+.private .private-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.private .private-field input {
+  width: 100%;
+  padding-right: 48px;
+  min-height: 46px;
+}
+.private .private-field input:not([data-revealed]) {
+  filter: blur(7px);
+  user-select: none;
+}
+.private .private-field input[data-revealed] {
+  filter: none;
+  user-select: auto;
+}
+.private .private-field > button {
+  position: absolute;
+  display: inline-flex;
+  right: 1px;
+  top: 1px;
+  width: 44px;
+  height: 44px;
+}
+body:has(.modal) .error {
+  display: none;
+}
+.save-error {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  border: 1px solid var(--red);
+  color: var(--red);
+  padding: 10px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  z-index: 2;
+}
+.kpi,
+.kpi .row,
+.kpi .amount {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.kpi {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 960px) {
+  :root {
+    --bar: var(--bar-height, 70px);
+    scroll-padding-bottom: var(--bar);
+  }
+  .cf-opening-actions {
+    bottom: var(--bar);
+  }
+  main {
+    padding-bottom: var(--bar);
+  }
+  .quick-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    padding: 5px 4px calc(5px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -3px 14px #0b252f0a;
+  }
+  .quick-bar button {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 0;
+    gap: 4px;
+    min-height: 58px;
+    font-size: 11px;
+    container-type: inline-size;
+    overflow-wrap: anywhere;
+  }
+  @container (width < 5.8em) {
+    .quick-bar button span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  .quick-bar button:not(.primary) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+  }
+  .quick-bar button[aria-current] {
+    color: var(--accent);
+    background: var(--soft);
+    font-weight: 700;
+  }
+  .quick-bar svg {
+    width: 21px;
+    height: 21px;
+  }
+  .error {
+    bottom: var(--bar);
+  }
+  .calendar > section {
+    scroll-margin-top: 8px;
+    overflow-wrap: anywhere;
+  }
+  .calendar > section > .between:first-child {
+    order: -3;
+  }
+  .calendar > section > .separated {
+    order: -2;
+  }
+  .calendar .return-month {
+    order: -1;
+  }
+  .grid4.totals {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.6em), 1fr));
+  }
+  .fin-money {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .cf-lock .row button.danger {
+    margin-inline-start: 8px;
+  }
+  .modal {
+    max-height: 94dvh;
+  }
+  nav .cf-star {
+    color: var(--accent);
+    background: var(--soft);
+    margin-top: 6px;
+  }
+  nav .cf-search kbd {
+    display: none;
+  }
+  header h1 {
+    overflow-wrap: anywhere;
+  }
+}
+@media (pointer: coarse), (max-width: 960px) {
+  body :is(button, summary):not(.kpi, .monthgrid button, .quick-bar button) {
+    min-height: 44px;
+  }
+  body button.icon {
+    min-width: 44px;
+  }
+  body :is(input:not([type='checkbox'], [type='radio']), select, textarea):not(:disabled, :focus) {
+    border-color: #798b95;
+  }
+  body .fin-ledger .select-move {
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  body .fin-ledger .select-move input {
+    height: 20px;
+    width: 20px;
+  }
 }

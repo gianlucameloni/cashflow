@@ -18,3 +18,26 @@ dialogs when privacy mode is active.
 
 Run the checks in [the development guide](guide/development.md). Use
 `$cashflow-ui-review` for a detailed audit and save any evidence locally.
+
+## Mobile acceptance checks
+
+Use the touch profiles in `e2e/mobile.spec.ts`. The Galaxy S24 and Ultra
+profiles use 360 × 780 and 384 × 832 CSS pixels. Pixel 11, Pro and Pro XL
+use 412 × 924, 412 × 915 and 448 × 997. These approximate screen shapes.
+Android display settings and browser controls change the usable area.
+
+- Keep frequent controls reachable with a thumb. Aim for 44–48 CSS pixels
+  in each direction and 3:1 contrast for essential field boundaries.
+- Keep the last action above the bottom bar. At 200% text size check
+  the bounds of amounts inside their cards, including negative values.
+- Tap a day in a six-week month. Check the date, account and closing balance
+  together. Return to the same day and verify selection without relying on color.
+- Try Back with a changed form, a nested dialog and the menu. Check keyboard
+  focus after closing. Interrupt a save and retry it against a disposable ledger.
+- Check privacy after reload and while verifying a single amount. Try a
+  partial release at 384 × 420 and after rotation to 832 × 384.
+
+For device testing use Samsung Internet and Chrome on a Galaxy, and Chrome
+on a Pixel. Check the decimal keyboard, Android Back gesture, TalkBack,
+large system text, rotation, browser bars and resuming after screen lock.
+Record which checks ran in emulation and which ran on hardware.

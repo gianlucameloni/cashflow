@@ -6,7 +6,7 @@ import { cents, money, onDay, shift, today, uid } from './model'
 import { addCategories } from './financeOps'
 import { group, offsetDays, sum } from './analytics'
 import { openingState, project, monetary, plannedYield } from './yields'
-import { AccountNotice, Chart, labelDate, Modal } from './ui'
+import { AccountNotice, Chart, labelDate, Modal, PrivateInput } from './ui'
 import './returns.css'
 
 const dateLabel = (d: string) => d.split('-').reverse().join('/')
@@ -215,7 +215,7 @@ function Settlement({
                   </label>
                   <label>
                     {event.sum > 0 ? 'Accredito' : 'Addebito'} effettivo (€)
-                    <input
+                    <PrivateInput
                       className="amount"
                       inputMode="decimal"
                       value={raw}

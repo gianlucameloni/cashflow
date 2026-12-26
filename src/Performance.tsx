@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Chart } from './ui'
+import { Chart, PrivateInput } from './ui'
 import { chartText } from './ReportChart'
 import { book, emptyInvest } from './invest'
 import { cents, money, onDay, shift, today } from './model'
@@ -241,7 +241,7 @@ export function Rebalance({ data, go }: Props) {
       <div className="between">
         <label>
           Versamento (€)
-          <input
+          <PrivateInput
             className="amount"
             inputMode="decimal"
             value={input}
@@ -274,7 +274,7 @@ export function Rebalance({ data, go }: Props) {
           </div>
           <label>
             Obiettivo {name} (%)
-            <input
+            <PrivateInput
               className="amount"
               inputMode="decimal"
               value={percentages[i]}

@@ -56,3 +56,17 @@ indicators and keep proposed CSV matches separate until explicitly accepted.
 External alerts are optional. Send summaries only to configured destinations
 and omit amounts by default. Keep recovery and diagnostics available offline
 except for an explicit check for published versions.
+
+## Mobile use
+
+A phone is a primary way to use Cashflow. A person should be able to record
+a purchase, correct it, check the account that will pay a bill and review a
+deposit release with one hand. Keep the date, amount and affected account
+available at the point of decision. Before recording an early release, show
+when the money becomes available, the principal left and the difference in
+net interest. Recording the request does not instruct the bank.
+
+Protect edits when the user goes back. Keep the form available after a
+connection failure. Retain the privacy preference on reload within the tab.
+A person can briefly reveal an individual field without exposing other
+balances. Ask before displaying a private transaction summary.

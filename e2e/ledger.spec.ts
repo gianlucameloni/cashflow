@@ -1,12 +1,7 @@
-import { test as base, expect, type Page } from '@playwright/test'
-import serve from '@fastify/static'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { server } from '../src/server'
+import { expect, type Page } from '@playwright/test'
+import { test, visit } from './archive'
 import { blank } from '../src/data'
 import { closing } from '../src/closing'
-import type { Data } from '../src/types'
 
 const start = '2026-01-01'
 const account = { id: 'bank', name: 'Corrente', start, value: 100000 }
@@ -23,59 +18,7 @@ const initial = () => ({
   accounts: [account],
   budgets: [{ id: 'limit', category: 'Alimentari', month: '2026-01', value: 10000 }],
 })
-type Snapshot = { version: number; data: Data }
-type Archive = {
-  url: string
-  read(): Promise<Snapshot>
-  write(data: Data, reopenFrom?: string): Promise<void>
-  restart(): Promise<void>
-}
-
-// Each test has its own SQLite file and loopback port. Serve the production UI
-// without starting scheduled price updates or notification deliveries.
-const test = base.extend<{ archive: Archive }>({
-  archive: async ({ request }, use) => {
-    const dir = mkdtempSync(join(tmpdir(), 'cashflow-browser-'))
-    async function open(port: number) {
-      const app = await server(dir, false)
-      await app.register(serve, { root: resolve('dist') })
-      await app.listen({ host: '127.0.0.1', port })
-      return app
-    }
-    let app = await open(0)
-    const address = app.addresses()[0]
-    if (typeof address === 'string') throw Error('Porta TCP mancante')
-    const port = address.port
-    const url = 'http://127.0.0.1:' + port
-    const read = async () => (await request.get(url + '/api')).json()
-    try {
-      await use({
-        url,
-        read,
-        async write(data, reopenFrom) {
-          const { version } = await read()
-          const result = await request.put(url + '/api', { data: { version, data, reopenFrom } })
-          expect(result.ok(), await result.text()).toBeTruthy()
-        },
-        async restart() {
-          await app.close()
-          app = await open(port)
-        },
-      })
-    } finally {
-      await app.close()
-      rmSync(dir, { recursive: true, force: true })
-    }
-  },
-})
-
 test.use({ timezoneId: 'Europe/Rome', hasTouch: true })
-
-async function visit(page: Page, archive: Archive, section: string, date = '2026-01-12') {
-  await page.clock.setFixedTime(new Date(date + 'T12:00:00Z'))
-  await page.goto(archive.url + '/#' + section)
-  await expect(page.locator('h1')).toBeVisible()
-}
 
 async function spend(page: Page, name: string, amount: string, status = 200) {
   await page.getByRole('button', { name: 'Movimento', exact: true }).first().click()
@@ -99,7 +42,12 @@ test('due schede: il conflitto non sovrascrive la spesa, il nuovo tentativo la a
   for (const tab of [page, other]) await visit(tab, archive, 'accounts')
   await spend(page, 'Pane', '20')
   await spend(other, 'Frutta', '30', 409)
-  await expect(other.getByText(/Dati modificati in un’altra scheda/).first()).toBeVisible()
+  await expect(
+    other
+      .getByRole('dialog')
+      .getByRole('alert')
+      .filter({ hasText: /Dati modificati in un’altra scheda/ }),
+  ).toBeVisible()
   expect((await archive.read()).version).toBe(2)
   await other.reload()
   await expect(other.getByText(/980,00/).first()).toBeVisible()
@@ -313,7 +261,6 @@ test('il focus torna al pulsante di apertura dopo Escape', async ({ archive, pag
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeHidden()
-  test.fail(true, 'Il dettaglio carta non restituisce ancora il focus al pulsante di apertura')
   await expect(button).toBeFocused({ timeout: 1000 })
 })
 

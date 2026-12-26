@@ -1,9 +1,9 @@
-import { useState, useMemo, type FormEvent, type ReactNode } from 'react'
+import { useContext, useState, useMemo, type FormEvent, type ReactNode } from 'react'
 import { CalendarDays, LockKeyhole, Plus, Trash2, Pencil } from 'lucide-react'
 import type { Data, Props, Account } from './types'
 import { money, today, onDay, shift, uid } from './model'
 import { offsetDays } from './analytics'
-import { Modal, Chart } from './ui'
+import { Modal, Chart, PrivateInput, ScreenContext } from './ui'
 import type { RateBase, Rate, Lock, Duty, Exit } from './yieldTypes'
 import { exitQuote, project, monetary, lockAt, openingState } from './yields'
 import { validateYields } from './yieldSchema'
@@ -49,7 +49,7 @@ function useCommit(save: Props['save'], close: () => void) {
     try {
       validateYields(data)
       if (await save(data)) close()
-      else warn('Salvataggio non riuscito. Controlla gli importi e le date.')
+      else warn('')
     } catch (e) {
       warn(e instanceof Error ? e.message : 'Salvataggio non riuscito.')
     } finally {
@@ -171,7 +171,7 @@ function Num({
     <label>
       {label}
       {unit ? ' (' + unit + ')' : ''}
-      <input
+      <PrivateInput
         className={unit === '€' ? 'amount' : ''}
         type="number"
         inputMode={unit ? 'decimal' : 'numeric'}
@@ -1120,6 +1120,7 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
 }
 
 function EarlyExit({ lock, data, save, close }: Props & Close & { lock: Lock }) {
+  const { privateMode } = useContext(ScreenContext)
   const { commit, submit } = useCommit(save, close)
   const max = remaining(lock)
   const last = offsetDays(lock.end, -1 - lock.notice)
@@ -1146,9 +1147,21 @@ function EarlyExit({ lock, data, save, close }: Props & Close & { lock: Lock }) 
     : []
   function apply(e: FormEvent) {
     e.preventDefault()
+    if (!quote) return
+    const name = (id: string) => data.accounts.find((a) => a.id === id)?.name
+    const destination = lock.destination ?? lock.account
+    if (privateMode && !confirm('Mostrare gli importi dello svincolo per verificare la richiesta?')) return
     if (
-      !quote ||
-      !confirm('Registrare lo svincolo su Cashflow? Dovrai richiederlo separatamente alla banca.')
+      !confirm(
+        [
+          'Registrare lo svincolo su Cashflow?',
+          lock.name + ' · ' + name(lock.account),
+          money(exit.value) + ' disponibili dal ' + date(quote.date) + ' su ' + name(destination),
+          'Capitale residuo ' + money(residue),
+          'Differenza di rendimento ' + money(quote.net - quote.fullNet),
+          'Dovrai richiederlo separatamente alla banca.',
+        ].join('\n'),
+      )
     )
       return
     const exits = [...(lock.exits ?? []), exit].sort((a, b) => a.date.localeCompare(b.date))

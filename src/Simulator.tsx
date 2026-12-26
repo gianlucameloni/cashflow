@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowRight, ChartNoAxesCombined, TriangleAlert } from 'lucide-react'
 import type { Account, Props } from './types'
 import { cents, money, today } from './model'
-import { Chart } from './ui'
+import { Chart, PrivateInput } from './ui'
 import { chartText } from './ReportChart'
 import { sum } from './analytics'
 import { capacities, forgone, ladder, quote, simulationBase, type Offer } from './simulation'
@@ -18,7 +18,7 @@ function Percent({ label, value, update }: { label: string; value: number; updat
   return (
     <label>
       {label}
-      <input
+      <PrivateInput
         type="number"
         step="any"
         min={0}
@@ -67,7 +67,7 @@ function OfferBox({
         />
         <label>
           Costi fissi per vincolo (€)
-          <input
+          <PrivateInput
             type="number"
             inputMode="decimal"
             min={0}
@@ -209,7 +209,7 @@ function Planner({ data, accounts }: Props & { accounts: Account[] }) {
           </label>
           <label>
             Margine aggiuntivo (€)
-            <input
+            <PrivateInput
               className="amount"
               inputMode="decimal"
               value={margin}
@@ -279,7 +279,7 @@ function Planner({ data, accounts }: Props & { accounts: Account[] }) {
             <div className="grid2">
               <label>
                 Capitale da simulare (€)
-                <input
+                <PrivateInput
                   inputMode="decimal"
                   className="amount"
                   placeholder={(plan.capacity / 100).toFixed(2).replace('.', ',')}
