@@ -141,5 +141,6 @@ export type Props = {
   setMonth: (m: string) => void
   page: string
   focusAccount?: string
-  go: (page: string, focusAccount?: string) => void
+  statement?: { account: string; date: string; value: string }
+  go: (page: string, focusAccount?: string, statement?: Props['statement']) => void
 }

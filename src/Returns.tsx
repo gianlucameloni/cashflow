@@ -113,7 +113,7 @@ function Settlement({
     await commit(addCategories({ ...data, moves: [...data.moves, move] }, [move.category]))
   }
   return (
-    <Modal title={match ? 'Dettaglio liquidazione' : 'Riconcilia liquidazione'} onClose={close}>
+    <Modal title={match ? 'Dettaglio liquidazione' : 'Abbina liquidazione'} onClose={close}>
       <form className="stack cf-yield-dialog" onSubmit={submit}>
         <div className="cf-yield-details">
           <strong>{event.name}</strong>
@@ -615,7 +615,7 @@ function EventList({
                 ) : (
                   <>
                     <Link2 />
-                    Riconcilia
+                    Abbina liquidazione…
                   </>
                 )}
               </button>

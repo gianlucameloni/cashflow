@@ -15,19 +15,17 @@ test('calendar, simulation and CSV import changes stay inside demo', async ({ pa
   await expect(page.getByText(/saldo finale simulato/)).toBeVisible()
   await visit('settings')
   const date = today().split('-').reverse().join('/')
-  await page
-    .getByLabel('File CSV')
-    .setInputFiles({
-      name: 'banca.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from('Data;Descrizione;Importo\n' + date + ';Prova;-15,21\n' + date + ';Prova;-15,21'),
-    })
+  await page.getByLabel('File CSV').setInputFiles({
+    name: 'banca.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Data;Descrizione;Importo\n' + date + ';Prova;-15,21\n' + date + ';Prova;-15,21'),
+  })
   await expect(page.getByText('Possibile duplicato')).toBeVisible()
-  await page.getByRole('button', { name: 'Importa 1 movimenti' }).click()
-  await expect(page.getByText('Importati 1 movimenti.')).toBeVisible()
+  await page.getByRole('button', { name: 'Importa 1 movimento' }).click()
+  await expect(page.getByText('Importato 1 movimento.')).toBeVisible()
   page.once('dialog', (d) => d.accept())
-  await page.getByText('Annulla importazione').click()
-  await expect(page.getByText('Annulla importazione')).toHaveCount(0)
+  await page.getByText('Elimina 1 movimento aggiunto').click()
+  await expect(page.getByText('Elimina 1 movimento aggiunto')).toHaveCount(0)
   await page.getByText('Esci dalla demo').click()
   expect(await (await page.request.get('/api')).json()).toEqual(initial)
 })

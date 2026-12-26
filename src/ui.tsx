@@ -92,10 +92,12 @@ export function PrivateInput(props: ComponentPropsWithoutRef<'input'>) {
 }
 
 export function Modal({
+  sheet = false,
   title,
   onClose,
   children,
 }: {
+  sheet?: boolean
   title: string
   onClose: () => void
   children: ReactNode
@@ -125,7 +127,7 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="shade" />
         <Dialog.Content
-          className="modal panel"
+          className={sheet ? 'modal panel sheet' : 'modal panel'}
           aria-describedby={undefined}
           onChangeCapture={(e) => {
             if ((e.target as HTMLElement).closest('form')) changed.current = true

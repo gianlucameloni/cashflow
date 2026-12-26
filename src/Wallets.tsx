@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type CSSProperties } from 'react'
 import { Check, Nfc, CreditCard, Landmark, Pencil, Plus, Scale, Wallet } from 'lucide-react'
 import type { Account, Bill, Card, Data, Move, Props } from './types'
 import {
@@ -448,7 +448,7 @@ function Reconcile({ item, data, save, close }: WalletProps) {
     if (await save(diff ? { ...checked, moves: [...data.moves, move] } : checked)) close()
   }
   return (
-    <Modal title={'Riconcilia · ' + item.name} onClose={close}>
+    <Modal title={'Rettifica saldo · ' + item.name} onClose={close}>
       <form className="fin-stack" onSubmit={submit}>
         <label>
           Data
@@ -576,7 +576,17 @@ export function Wallets(props: Props) {
   const [check, setCheck] = useState<Account>()
   const [source, setSource] = useState<string>()
   const [bill, setBill] = useState<Bill>()
-  const [showArchived, setArchived] = useState(false)
+  const target = useRef<HTMLElement>(null)
+  const [showArchived, setArchived] = useState(() =>
+    (cards ? data.cards : data.accounts).some((a) => a.id === props.focusAccount && a.archived),
+  )
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      target.current?.scrollIntoView({ block: 'center' })
+      target.current?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [props.focusAccount])
   const now = today()
   const current = forecast(data, now.slice(0, 7), '', true)
   const actual = current.rows.find((r) => r.date === now)!
@@ -650,7 +660,7 @@ export function Wallets(props: Props) {
               {!('limit' in a) && a.start <= now && (
                 <button onClick={() => setCheck(a)}>
                   <Scale size={15} />
-                  Riconcilia
+                  Rettifica saldo…
                 </button>
               )}
               <button
@@ -673,7 +683,12 @@ export function Wallets(props: Props) {
               .reverse()
             const bank = data.accounts.find((c) => c.id === active.account)
             return (
-              <section className="panel fin-stack fin-statement" key={a.id}>
+              <section
+                className="panel fin-stack fin-statement"
+                key={a.id}
+                tabIndex={-1}
+                ref={a.id === props.focusAccount ? target : undefined}
+              >
                 <div className="fin-stack">
                   <div className="fin-personal-card" style={style(a.color)}>
                     <div className="fin-between">
@@ -763,7 +778,12 @@ export function Wallets(props: Props) {
             (r) => r.date >= a.start && (r.free?.[a.id] ?? r.balances[a.id]) < (a.min ?? 0),
           )
           return (
-            <section className="panel fin-stack" key={a.id}>
+            <section
+              className="panel fin-stack"
+              key={a.id}
+              tabIndex={-1}
+              ref={a.id === props.focusAccount ? target : undefined}
+            >
               <div className="fin-row fin-nowrap">
                 <div className="fin-bank-icon" style={style(a.color)}>
                   {a.kind === 'cash' ? <Wallet size={20} /> : <Landmark size={20} />}
