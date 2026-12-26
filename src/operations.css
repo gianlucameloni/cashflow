@@ -1,0 +1,39 @@
+.broker-list,
+.broker-preview {
+  overflow-wrap: anywhere;
+}
+.broker-row {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.broker-row:last-child {
+  padding-bottom: 0;
+}
+.broker-desc {
+  flex: 1 1 270px;
+  min-width: 0;
+}
+.broker-desc small,
+.broker-preview small {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.55;
+}
+.broker-dates {
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 12px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.broker-preview {
+  overflow: auto;
+  max-height: 40dvh;
+}
+.fin-stack .broker-preview label.fin-check {
+  flex-wrap: nowrap;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}

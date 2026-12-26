@@ -1,3 +1,4 @@
+import { investSchema, validateInvest } from './investSchema.js'
 import { yieldFields, validateYields } from './yieldSchema.js'
 import { z } from 'zod'
 import type { Data } from './types.js'
@@ -15,6 +16,7 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/i),
 const base = { id, name, start: date, color: color.optional(), archived: flag }
 export const schema = z.object({
   ...yieldFields,
+  invest: investSchema.optional(),
   baselineDate: date.optional(),
   closings: z
     .array(
@@ -125,6 +127,10 @@ export function validate(data: Data) {
   ]) {
     if (ids.has(item.id)) throw Error('Identificatore duplicato')
     ids.add(item.id)
+  }
+  if (data.invest) {
+    const problem = validateInvest(data.invest, data.accounts)
+    if (problem) throw Error(problem)
   }
   validateYields(data)
   const banks = new Map(data.accounts.map((a) => [a.id, a]))

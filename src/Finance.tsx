@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ComponentProps } from 'react'
 import { Copy, Pause, Pencil, Play, Plus, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { Data, Move, Props } from './types'
-import { cents, money, occurrences, onDay, today } from './model'
+import { allMoves, cents, money, occurrences, onDay, today } from './model'
 import { AccountNotice, Modal, Month } from './ui'
 import { MoveForm, CashInput, kindNames, pretty, rhythm, statusNames } from './MoveForm'
 import { asSingle, before, categoryNames, renameCategory, replaceOccurrence } from './financeOps'
@@ -56,11 +56,18 @@ function Ledger(props: Props) {
     select([])
     setTake(100)
   }
-  const rows = data.moves
+  const rows = allMoves(data)
     .filter((m) => {
       if (recurring && !m.frequency) return false
       if (filter.repeat && Boolean(m.frequency) !== (filter.repeat === 'yes')) return false
-      if (filter.kind && filter.kind !== (m.kind ?? (m.value < 0 ? 'expense' : 'income'))) return false
+      if (
+        filter.kind === 'invest'
+          ? !m.investId
+          : filter.kind &&
+            (filter.kind !== (m.kind ?? (m.value < 0 ? 'expense' : 'income')) ||
+              (filter.kind === 'adjustment' && m.investId))
+      )
+        return false
 
       if (filter.source && m.account !== filter.source && m.to !== filter.source) return false
       if (
@@ -96,7 +103,8 @@ function Ledger(props: Props) {
     })
     .sort((a, b) => b.date.localeCompare(a.date))
   const visible = rows.slice(0, take)
-  const chosen = rows.filter((r) => checked.includes(r.key))
+  const editable = visible.filter((r) => !r.item.investId)
+  const chosen = rows.filter((r) => !r.item.investId && checked.includes(r.key))
   const canAssign =
     names.length > 0 && chosen.every(({ item: m }) => !m.splits?.length && !m.to && m.kind !== 'adjustment')
   async function bulk() {
@@ -230,6 +238,7 @@ function Ledger(props: Props) {
               Tipo
               <select value={filter.kind} onChange={(e) => apply({ kind: e.target.value })}>
                 <option value="">Tutti</option>
+                <option value="invest">Investimenti</option>
                 {Object.entries(kindNames).map(([v, n]) => (
                   <option value={v} key={v}>
                     {n}
@@ -274,10 +283,11 @@ function Ledger(props: Props) {
                 <label className="fin-check">
                   <input
                     type="checkbox"
-                    checked={visible.every((r) => checked.includes(r.key))}
-                    onChange={(e) => select(e.target.checked ? visible.map((r) => r.key) : [])}
+                    disabled={!editable.length}
+                    checked={!!editable.length && editable.every((r) => checked.includes(r.key))}
+                    onChange={(e) => select(e.target.checked ? editable.map((r) => r.key) : [])}
                   />
-                  Seleziona visibili
+                  Seleziona visibili{visible.length !== editable.length ? ' modificabili' : ''}
                 </label>
                 {!!chosen.length && (
                   <>
@@ -341,7 +351,9 @@ function Ledger(props: Props) {
                 const account = source(m.account) + (m.to ? ' → ' + source(m.to) : '')
                 return (
                   <div className="fin-ledger" key={key}>
-                    {recurring ? (
+                    {m.investId ? (
+                      <span title="Gestito in Investimenti">↗</span>
+                    ) : recurring ? (
                       <Repeat2 size={16} />
                     ) : (
                       <input
@@ -355,7 +367,11 @@ function Ledger(props: Props) {
                     )}
                     <button
                       className="fin-action fin-name"
-                      onClick={() => setEdit({ date, move: m, series: recurring })}
+                      onClick={() =>
+                        m.investId
+                          ? props.go(m.frequency ? 'plans' : 'trades')
+                          : setEdit({ date, move: m, series: recurring })
+                      }
                     >
                       <strong>{m.name}</strong>
                       <small>
@@ -390,7 +406,7 @@ function Ledger(props: Props) {
                       </small>
                     </span>
                     <div className="fin-row fin-tight fin-opts">
-                      {recurring ? (
+                      {m.investId ? null : recurring ? (
                         <button
                           className="icon"
                           title={m.paused ? 'Riprendi da oggi' : 'Sospendi da oggi'}
@@ -412,7 +428,11 @@ function Ledger(props: Props) {
                       <button
                         className="icon"
                         aria-label={'Modifica ' + m.name}
-                        onClick={() => setEdit({ date, move: m, series: recurring })}
+                        onClick={() =>
+                          m.investId
+                            ? props.go(m.frequency ? 'plans' : 'trades')
+                            : setEdit({ date, move: m, series: recurring })
+                        }
                       >
                         <Pencil size={15} />
                       </button>

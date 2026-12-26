@@ -1,5 +1,6 @@
 import { blank } from './data'
-import { shift, onDay, uid } from './model'
+import { offsetDays, dayCount } from './analytics'
+import { shift, onDay, uid, today } from './model'
 import type { Move } from './types'
 export function demo(month: string) {
   const d = blank(),
@@ -80,18 +81,47 @@ export function demo(month: string) {
     add('Weekend', 'Viaggi', -234 - i * 6, 24, 'visa', m)
     if (i % 3 === 0) add('Consulenza', 'Finanza', 620, 21, 'bank', m)
   }
-  d.assets = [
-    {
-      id: 'fund',
-      name: 'Portafoglio ETF',
-      kind: 'Investimenti',
-      debt: false,
-      history: [
-        { date: start, value: 1850000 },
-        { date: month + '-01', value: 2045000 },
-      ],
-    },
-  ]
+  d.invest = {
+    portfolios: [{ id: 'directa', name: 'Directa', account: 'bank' }],
+    instruments: [
+      {
+        id: 'swda',
+        name: 'iShares Core MSCI World UCITS ETF',
+        ticker: 'SWDA',
+        market: 'XMIL',
+        isin: 'IE00B4L5Y983',
+        provider: 'manual',
+        symbol: 'SWDA',
+        assetClass: 'Azionario',
+        region: 'Mercati sviluppati',
+        distribution: 'acc',
+      },
+    ],
+    trades: [
+      {
+        id: 'synthetic',
+        kind: 'opening',
+        portfolio: 'directa',
+        instrument: 'swda',
+        date: start,
+        quantity: 200,
+        price: 92.5,
+        fees: 0,
+        tax: 0,
+      },
+    ],
+    quotes: Array.from(
+      { length: dayCount({ from: start, to: today().startsWith(month) ? today() : month + '-01' }) },
+      (_, i) => {
+        const date = offsetDays(start, i)
+        const price = date.startsWith(month)
+          ? 102.25
+          : Math.round((92.5 + i * 0.027 + Math.sin(i / 15) * 2 + Math.sin(i / 4) * 0.4) * 100) / 100
+        return { instrument: 'swda', date, source: 'Demo', price }
+      },
+    ),
+    plans: [],
+  }
   d.goals = [
     {
       id: 'holiday',

@@ -1,3 +1,4 @@
+import { cashMoves } from './invest.js'
 import type { Data, Move, Card, Entry, Bill, Row, Event } from './types.js'
 export const pad = (n: number) => String(n).padStart(2, '0')
 export const dateKey = (d: Date) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
@@ -93,8 +94,13 @@ function expand(data: Data, item: Move, from: string, to: string): Entry[] {
     }
   })
 }
+export function allMoves(data: Data) {
+  return data.invest ? data.moves.concat(cashMoves(data.invest)) : data.moves
+}
 export function records(data: Data, from: string, to: string): Entry[] {
-  return data.moves.filter((m) => !m.to && m.kind !== 'adjustment').flatMap((m) => expand(data, m, from, to))
+  return allMoves(data)
+    .filter((m) => !m.to && m.kind !== 'adjustment')
+    .flatMap((m) => expand(data, m, from, to))
 }
 
 // Each event posts a signed amount to its instrument and the opposite to its counterpart.
@@ -146,7 +152,11 @@ export function rawForecast(
       return
     }
     index.get(date)!.events.push(event)
-    if ((event.entry?.item.to && !accountId) || event.entry?.item.kind === 'adjustment') return
+    if (
+      (event.entry?.item.to && !accountId) ||
+      (event.entry?.item.kind === 'adjustment' && !event.entry.item.investId)
+    )
+      return
     if (sum > 0) income += sum
     else expense -= sum
   }
@@ -176,7 +186,7 @@ export function rawForecast(
     if (card.start < from) debt += card.openingDebt
     else openings.set(card.start, (openings.get(card.start) ?? 0) + card.openingDebt)
   }
-  for (const item of data.moves) {
+  for (const item of allMoves(data)) {
     if (actualOnly && item.status === 'planned') continue
     for (const entry of expand(data, item, item.start, actualOnly && to > now ? now : to)) {
       const { date, sum, card, account, pay } = entry

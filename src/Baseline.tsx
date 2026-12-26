@@ -5,6 +5,8 @@ import { schema, validate } from './schema'
 import { records, forecast, money, today } from './model'
 import { wealthAt, valuation } from './analytics'
 import { pretty, rhythm } from './MoveForm'
+import { Operations } from './Operations'
+import { book } from './invest'
 import { Finance } from './Finance'
 import { Terms } from './Terms'
 import { Insights } from './Insights'
@@ -46,7 +48,7 @@ const steps = [
     page: 'assets',
     short: 'Patrimonio',
     title: 'Attività e passività',
-    help: 'Registra il valore di beni e investimenti e il capitale residuo dei finanziamenti. Conti, vincoli e debiti delle carte sono già inclusi nel patrimonio.',
+    help: 'Registra il valore di beni e investimenti manuali e il capitale residuo dei finanziamenti. Conti, vincoli e debiti delle carte sono già inclusi nel patrimonio.',
   },
   {
     page: 'recurring',
@@ -70,7 +72,7 @@ function Review({ draft, date, jump }: { draft: Data; date: string; jump: (step:
   const movements = draft.assets.length
     ? records(draft, '1900-01-01', date).filter((e) => e.item.splits?.some((p) => p.asset))
     : []
-  const wealth = wealthAt(draft.assets, row, movements)
+  const wealth = wealthAt(draft.assets, row, movements, draft.invest)
   const instruments = new Map([...draft.accounts, ...draft.cards].map((a) => [a.id, a.name]))
   const available = row.available ?? row.total
   const future = draft.accounts.filter((a) => a.start > date)
@@ -193,6 +195,7 @@ function Review({ draft, date, jump }: { draft: Data; date: string; jump: (step:
               ['Liquidità libera', available],
               ['Debito carte', row.cardDebt],
               ['Interessi netti da liquidare', row.accrued ?? 0],
+              ['Titoli', draft.invest ? book(draft.invest, date).reduce((s, p) => s + p.value, 0) : 0],
               ['Patrimonio netto', wealth.net],
             ] as const
           ).map(([label, n]) => (
@@ -376,7 +379,10 @@ export function Baseline(props: Props) {
       {index > 0 &&
         !reviewing &&
         (current.page === 'assets' ? (
-          <Insights {...child} />
+          <>
+            <Operations {...child} section="opening" />
+            <Insights {...child} />
+          </>
         ) : current.page === 'locks' || current.page === 'rates' ? (
           <Terms key={current.page} {...child} />
         ) : (

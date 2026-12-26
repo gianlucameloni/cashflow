@@ -1,0 +1,50 @@
+# Investimenti in euro
+
+## Configurare Directa e SWDA
+
+1. Crea un conto Directa con il saldo della sola liquidità alla data iniziale. Registra eventuali versamenti successivi dal conto corrente come giroconti.
+2. In **Investimenti → Portafogli** collega Directa al conto. Se usi lo stesso conto per più portafogli, il totale aggregato lo conta una sola volta.
+3. In **Strumenti** trovi la proposta SWDA. Verifica ISIN `IE00B4L5Y983`, mercato `XMIL` e negoziazione in euro. La [scheda iShares](https://www.ishares.com/it/professionisti/it/prodotti/251882/) distingue la quotazione di Milano da quelle di Londra e Zurigo. Classe e area geografica sono etichette assegnate al fondo intero.
+4. In **Operazioni** scegli **Posizione iniziale** e riporta quantità e prezzo medio di carico alla data di partenza. Puoi farlo anche dal passaggio **Patrimonio** della situazione iniziale. Se un’attività manuale rappresenta gli stessi titoli, selezionala per azzerarla da quella data dopo conferma. Controlla prima eventuali valutazioni successive.
+5. In **Quotazioni** registra il prezzo di chiusura in euro alla data iniziale e le successive valorizzazioni, oppure abilita il recupero automatico. Senza una quotazione disponibile il patrimonio usa il costo. Con una quotazione precedente usa l’ultima nota, anche se datata. Verifica la data nella panoramica.
+
+Esempio con valori inventati. Con 500 € sul conto e 10 quote già possedute a un costo medio di 90 €, una quotazione di 100 € porta il totale a 1.500 €. Comprando altre 2 quote a 100 € con 1,50 € di commissioni, la liquidità scende a 298,50 € e i titoli valgono 1.200 €. La spesa è 1,50 €.
+
+## Prezzi automatici facoltativi
+
+Configura sul server una chiave personale. I Compose inclusi inoltrano già queste variabili. Se usi un tuo stack, aggiungi sotto `services.cashflow.environment` la sola riga del servizio scelto e ricrea il container.
+
+```yaml
+TWELVE_DATA_API_KEY: "${TWELVE_DATA_API_KEY:-}"
+EODHD_API_TOKEN: "${EODHD_API_TOKEN:-}"
+```
+
+- [Twelve Data](https://twelvedata.com/markets/351157/etf/mta/swda) elenca SWDA sul mercato XMIL. Inserisci `SWDA`. Cashflow verifica simbolo, mercato e valuta della serie giornaliera.
+- [EODHD](https://eodhd.com/financial-apis/search-api-for-stocks-etfs-mutual-funds) richiede due richieste per strumento, ricerca per ISIN e prezzi. Per Milano prova `SWDA.MI`. La ricerca deve restituire lo stesso ISIN, ticker, mercato e valuta EUR. I mercati configurati sono XMIL, XETR, XAMS, XPAR e XBRU.
+
+In **Strumenti** seleziona il fornitore. In **Quotazioni → Aggiorna ora** verifica la risposta prima di fare affidamento sull’automatismo. La disponibilità dipende dal catalogo e dall’abbonamento. La presenza in catalogo da sola non garantisce accesso API gratuito. Puoi lasciare la fonte manuale. Non sono necessarie credenziali Directa.
+
+Il server prova all’avvio e alle 22 ora italiana, con recupero degli ultimi 364 giorni. Prima delle 22 considera solo le sedute fino a ieri. Salva il prezzo di chiusura non rettificato, salta date già presenti e mesi protetti. Per correggere una quotazione esistente intervieni manualmente. In caso di errore conserva i dati locali. Una scheda aperta prima dell’aggiornamento potrebbe dover essere ricaricata. La demo usa prezzi simulati.
+
+Il provider riceve la chiave, gli identificativi necessari dello strumento e il periodo richiesto. Saldi, eseguiti e quantità rimangono locali. Il backup JSON comprende i prezzi e le operazioni. Le chiavi rimangono sul server.
+
+## Operazioni, importazione e piani
+
+Usa **Operazioni → Importa CSV** per acquisti e vendite. Prepara un CSV UTF-8 con intestazioni e una riga per eseguito. Esempio adattabile tramite la mappatura delle colonne.
+
+```csv
+Data;Operazione;ISIN;Quantità;Prezzo;Commissioni;Imposte;Divisa
+10/02/2026;Acquisto;IE00B4L5Y983;2;100,00;1,50;0,00;EUR
+```
+
+Crea prima gli strumenti. Per operazioni nello stesso giorno mantieni l’ordine di esecuzione. Verifica in anteprima i possibili duplicati con stesso portafoglio, strumento, giorno, tipo, quantità e prezzo. Evita di importare acquisti già compresi nella posizione iniziale o di registrare gli stessi addebiti anche come spese bancarie. Il CSV dei movimenti di cassa non sostituisce il backup.
+
+Ogni PAC prevede un importo mensile su uno strumento più le commissioni stimate. Per più ETF crea una regola per ciascuno. La rata compare nel calendario e nelle previsioni. Confermala con prezzo, quantità e data effettivi oppure saltala. Scegli un solo metodo per registrare lo stesso eseguito, conferma o importazione. Se lo importi salta anche la rata corrispondente. Cashflow non invia ordini.
+
+## Come leggere i risultati
+
+Il prezzo medio di carico esclude commissioni e imposte, mostrate separatamente. Una vendita parziale scarica il costo medio proporzionale. Un trasferimento di titoli lo conserva. Il capitale comprato o venduto modifica il conto senza consumare budget. I dividendi lordi generano entrate, commissioni e imposte registrate generano spese. Per SWDA ad accumulazione evita di registrare come incasso le distribuzioni interne al fondo.
+
+La dashboard confronta risparmio e risultato lordo dei titoli, includendo il realizzato e la variazione del latente. Performance aggrega i portafogli. Considera gli acquisti a inizio giornata e le vendite, i dividendi e i costi a fine giornata. Il rendimento ponderato nel tempo (TWR) neutralizza gli apporti. Il rendimento annualizzato (XIRR) tiene conto delle date e richiede almeno 365 giorni di flussi idonei. Per il massimo calo servono prezzi almeno settimanali. Un trattino segnala dati insufficienti. Il confronto usa la variazione di prezzo di un secondo strumento in EUR, senza dividendi.
+
+Il ribilanciamento simula un versamento in base agli obiettivi per classe. Le percentuali si azzerano uscendo dalla pagina. Fiscalità automatica, conversioni valutarie e rettifiche automatiche per frazionamenti restano escluse.

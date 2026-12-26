@@ -1,3 +1,4 @@
+import { book } from './invest.js'
 import type { Data, Entry, Asset, Row } from './types.js'
 export type Range = { from: string; to: string }
 
@@ -139,7 +140,7 @@ export function valuation(asset: Asset, date: string, entries: Entry[] = []) {
   return { ...base, value }
 }
 
-export function wealthAt(assets: Asset[], row: Row, entries: Entry[] = []) {
+export function wealthAt(assets: Asset[], row: Row, entries: Entry[] = [], invest?: Data['invest']) {
   // Overdrawn accounts are liabilities. A credit balance on a card is an asset.
   const cash = Object.values(row.balances)
   const accountAssets = sum(cash, (x) => Math.max(0, x))
@@ -152,6 +153,7 @@ export function wealthAt(assets: Asset[], row: Row, entries: Entry[] = []) {
       (a) => valuation(a, row.date, entries)?.value ?? 0,
     )
   const gross =
+    (invest ? sum(book(invest, row.date), (p) => p.value) : 0) +
     accountAssets +
     Math.max(0, -row.cardDebt) +
     sum(

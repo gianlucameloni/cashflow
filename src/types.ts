@@ -30,6 +30,7 @@ export type Card = {
 }
 export type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly'
 export type Move = {
+  investId?: string
   id: string
   name: string
   start: string
@@ -74,6 +75,7 @@ export type Closing = {
   net: number
 }
 export type Data = {
+  invest?: import('./invest.js').Invest
   baselineDate?: string
   closings?: Closing[]
   rates?: Rate[]

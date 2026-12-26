@@ -40,3 +40,12 @@ Favor a short path from the first account to the first movement. Keep advanced
 settings close to the decisions they affect. Preview imports, explain bulk
 changes and preserve a recovery path for destructive operations. Record any
 agreed exceptions here.
+
+## ETF portfolios
+
+Security purchases exchange cash for shares. Include the principal in cash
+forecasts and exclude it from spending. Dividends, fees and taxes contribute
+to income and spending. Opening quantities leave the cash balance unchanged.
+The optional price service sends only the configured instrument identifiers,
+date range and server credential to the chosen provider. See the [portfolio
+guide](guide/investimenti.md) for limitations and provider configuration.

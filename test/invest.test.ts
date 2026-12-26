@@ -1,0 +1,185 @@
+import { test, expect } from 'vitest'
+import { book, cashMoves, cents, emptyInvest, type Invest, type Trade } from '../src/invest'
+import { validateInvest } from '../src/investSchema'
+import { blank } from '../src/data'
+import { forecast, records } from '../src/model'
+import { budgetSummary, wealthAt } from '../src/analytics'
+import { closing, checkClosingUpdate } from '../src/closing'
+import { schema, validate } from '../src/schema'
+
+const start = '2024-01-31'
+const accounts = [{ id: 'a', name: 'Directa', start, value: 100000 }]
+const buy: Trade = {
+  id: 't',
+  portfolio: 'p',
+  instrument: 's',
+  date: start,
+  kind: 'buy',
+  quantity: 3,
+  price: 102.5,
+  fees: 150,
+  tax: 0,
+}
+
+function sample(): Invest {
+  return {
+    ...emptyInvest(),
+    portfolios: [
+      { id: 'p', name: 'Directa', account: 'a' },
+      { id: 'other', name: 'Altri', account: 'a' },
+    ],
+    instruments: [
+      {
+        id: 's',
+        name: 'ETF',
+        ticker: 'SWDA',
+        market: 'XMIL',
+        isin: 'IE00B4L5Y983',
+        provider: 'manual',
+        symbol: '',
+        assetClass: 'Azioni',
+        region: 'Mondo',
+      },
+    ],
+    trades: [buy],
+  }
+}
+
+test('la compravendita sposta il capitale, i costi vanno a budget e il dividendo è un’entrata', () => {
+  const invest = sample()
+  invest.trades.push(
+    { ...buy, id: 'sale', kind: 'sell', date: '2024-02-01', quantity: 1, price: 110, tax: 100 },
+    { ...buy, id: 'div', kind: 'dividend', date: '2024-02-02', quantity: 0, price: 10, fees: 0, tax: 260 },
+  )
+  const data = { ...blank(), accounts, invest }
+  const january = forecast(data, '2024-01').rows.at(-1)!
+  expect(january.total).toBe(69100)
+  expect(wealthAt([], january, [], invest).net).toBe(99850)
+  const february = forecast(data, '2024-02').rows.at(-1)!
+  expect(february.total).toBe(80590)
+  expect(wealthAt([], february, [], invest).net).toBe(101090)
+  expect(closing(data, '2024-02')).toMatchObject({ net: 101090, spending: 510, income: 1000 })
+  const budget = { id: 'b', category: '', month: '2024-02', value: 10000 }
+  const entries = records(data, start, february.date)
+  expect(budgetSummary(budget, [budget], entries, february.date)).toMatchObject({ spent: 510, reserved: 0 })
+  expect(book(invest, february.date)[0]).toMatchObject({
+    cost: 20500,
+    quantity: 2,
+    fees: 300,
+    tax: 360,
+    dividends: 1000,
+    realized: 750,
+  })
+})
+
+test('apertura senza addebito e prezzi storici con recupero del costo quando manca la quotazione', () => {
+  const invest = sample()
+  invest.trades = [{ ...buy, kind: 'opening', fees: 0 }]
+  invest.quotes = [
+    { instrument: 's', date: '2024-02-05', price: 105, source: 'manual' },
+    { instrument: 's', date: '2024-02-02', price: 101, source: 'manual' },
+  ]
+  expect(cashMoves(invest)).toEqual([])
+  expect(book(invest, '2024-01-30')).toEqual([])
+  expect(book(invest, start)[0]).toMatchObject({ value: 30750, quoteDate: undefined })
+  expect(book(invest, '2024-02-04')[0]).toMatchObject({ value: 30300, quoteDate: '2024-02-02' })
+  expect(book(invest, '2024-02-05')[0]).toMatchObject({ value: 31500, quoteDate: '2024-02-05' })
+})
+
+test('precisione di quote, trasferimento a costo medio e vendita totale senza residui', () => {
+  expect(cents(3, 1.005)).toBe(302)
+  const invest = sample()
+  const t = { ...buy, quantity: 0.1, price: 100, fees: 0 }
+  invest.trades = [
+    t,
+    { ...t, id: 'more', quantity: 0.2, price: 115 },
+    { ...t, id: 'split', kind: 'transfer', price: 0, to: 'other' },
+    { ...t, id: 'exit', kind: 'sell', quantity: 0.2, price: 120 },
+  ]
+  expect(validateInvest(invest, accounts)).toBeUndefined()
+  expect(cashMoves(invest)).toHaveLength(3)
+  const [sold, acquired] = book(invest, start)
+  expect(sold).toMatchObject({ quantity: 0, cost: 0, realized: 200 })
+  expect(acquired).toMatchObject({ quantity: 0.1, cost: 1100, realized: 0 })
+})
+
+test('PAC del 31, esecuzione differita e rata saltata, senza doppio addebito', () => {
+  const invest = sample()
+  invest.plans.push({
+    id: 'pac',
+    portfolio: 'p',
+    instrument: 's',
+    start,
+    amount: 30000,
+    fees: 100,
+    skip: ['2024-03-31'],
+  })
+  invest.trades = [{ ...buy, plan: 'pac', due: start, date: '2024-02-01' }]
+  expect(validateInvest(invest, accounts)).toBeUndefined()
+  const d = { ...blank(), accounts, invest }
+  expect(forecast(d, '2024-01').rows.at(-1)!.total).toBe(100000)
+  expect(forecast(d, '2024-02').rows.at(-1)!.total).toBe(39000)
+  expect(forecast(d, '2024-02', '', true).rows.at(-1)!.total).toBe(69100)
+  expect(forecast(d, '2024-03').rows.at(-1)!.total).toBe(39000)
+  expect(book(invest, '2024-03-31')[0].quantity).toBe(3)
+  invest.trades.push({ ...invest.trades[0], id: 'again' })
+  expect(validateInvest(invest, accounts)).toMatch(/PAC/)
+})
+
+test('verifica cronologica anche per rettifiche, riferimenti, duplicati e limiti di precisione', () => {
+  const invest = sample()
+  const invalid = (change: Partial<Trade>) =>
+    validateInvest({ ...invest, trades: [{ ...buy, ...change }] }, accounts)
+  expect(invalid({ kind: 'sell' })).toMatch(/insufficienti/)
+  expect(invalid({ kind: 'transfer', price: 0, to: 'p' })).toMatch(/trasferimento/)
+  expect(invalid({ date: '2024-01-30' })).toBeTruthy()
+  expect(invalid({ instrument: 'x' })).toBeTruthy()
+  expect(invalid({ quantity: 0.0000001 })).toBeTruthy()
+  expect(invalid({ price: 0 })).toBeTruthy()
+  expect(invalid({ price: 1e9, quantity: 1e9 })).toBeTruthy()
+  invest.trades.push({ ...buy })
+  expect(validateInvest(invest, accounts)).toMatch(/duplicato/)
+  invest.trades = [buy]
+  const q = { instrument: 's', date: start, price: 100, source: 'test' }
+  invest.quotes.push(q, q)
+  expect(validateInvest(invest, accounts)).toMatch(/Quotazione/)
+})
+
+test('backup precedente, ripristino titoli e protezione di operazioni e quotazioni consolidate', () => {
+  const old = { ...blank(), accounts }
+  const invest = sample()
+  const d = { ...old, invest }
+  expect(schema.parse(old)).toEqual(old)
+  const saved = { ...d, closings: [closing(d, '2024-01')] }
+  const restored = schema.parse(JSON.parse(JSON.stringify(saved)))
+  validate(restored)
+  expect(restored).toEqual(saved)
+  checkClosingUpdate(blank(), restored)
+  const change = (date: string) => ({
+    ...saved,
+    invest: { ...invest, quotes: [{ instrument: 's', date, price: 105, source: 'test' }] },
+  })
+  expect(() => checkClosingUpdate(saved, change(start))).toThrow(/consolidato/)
+  checkClosingUpdate(saved, change('2024-02-01'))
+  expect(() => checkClosingUpdate(saved, { ...saved, invest: emptyInvest() })).toThrow(/consolidato/)
+})
+
+test('un unico saldo iniziale per posizione anche con operazioni dello stesso giorno', () => {
+  const d = sample()
+  const opening: Trade = { ...buy, id: 'initial', kind: 'opening', fees: 0 }
+  d.trades.push(opening)
+  expect(validateInvest(d, accounts)).toBeUndefined()
+  expect(book(d, start)[0].quantity).toBe(6)
+  d.trades.push({ ...opening, id: 'again' })
+  expect(validateInvest(d, accounts)).toMatch(/iniziale/)
+  d.trades = [buy, { ...opening, date: '2024-02-01' }]
+  expect(validateInvest(d, accounts)).toMatch(/iniziale/)
+})
+
+test('anche una posizione venduta deve restare valorizzabile nello storico', () => {
+  const d = sample()
+  const large = { ...buy, quantity: 1e6, price: 1 }
+  d.trades = [large, { ...large, id: 'exit', date: '2024-02-02', kind: 'sell' }]
+  d.quotes.push({ instrument: 's', date: '2024-02-01', price: 1e9, source: 'test' })
+  expect(validateInvest(d, accounts)).toMatch(/limite/)
+})

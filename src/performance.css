@@ -1,0 +1,79 @@
+.perf {
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.perf-range {
+  gap: 4px;
+}
+.perf-range button {
+  padding: 8px;
+  min-width: 42px;
+}
+.perf-range button[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.perf-kpi strong {
+  font-size: clamp(20px, 2vw, 28px);
+}
+.perf-months,
+.perf-target {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 10px;
+}
+.perf-months div {
+  background: var(--bg);
+  display: grid;
+  gap: 4px;
+  border-radius: 10px;
+  padding: 8px;
+  text-align: center;
+  font-size: 13px;
+}
+.perf-months .perf-gain {
+  background: var(--soft);
+  color: var(--accent);
+}
+.perf-months .perf-loss {
+  background: color-mix(in srgb, var(--red) 12%, var(--panel));
+}
+.perf-target {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  align-items: center;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.perf label {
+  min-width: 0;
+  max-width: 100%;
+}
+.perf summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .perf-target {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .perf-kpi {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+}
+
+@container (min-width: 555px) {
+  .perf-months {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@container (min-width: 1030px) {
+  .perf-months {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}

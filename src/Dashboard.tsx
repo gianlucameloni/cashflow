@@ -1,3 +1,5 @@
+import { book, cents as tradeAmount } from './invest'
+import { chartText } from './ReportChart'
 import { useState } from 'react'
 import {
   ArrowDownLeft,
@@ -204,7 +206,37 @@ export function Dashboard({
   const items = splitEntries(history.filter((e) => e.date.startsWith(m)))
   const inc = sum(items, income),
     exp = sum(items, spend)
-  const wealth = wealthAt(data.assets, actual, history)
+  function resultAt(date: string) {
+    const positions = book(data.invest!, date)
+    if (positions.some((p) => p.quantity && !p.quoteDate)) return
+    return sum(positions, (p) => p.value - p.cost + p.realized)
+  }
+  function gain(month: string) {
+    const from = month + '-01',
+      to = month === m ? now : onDay(month, 31)
+    const start = resultAt(offsetDays(from, -1)),
+      end = resultAt(to)
+    if (start === undefined || end === undefined) return null
+    let result = end - start
+    // Exclude unrealized gains already present when tracking starts.
+    for (const t of data.invest!.trades) {
+      if (t.kind !== 'opening' || t.date < from || t.date > to) continue
+      const p = book(data.invest!, t.date).find(
+        (p) => p.instrument === t.instrument && p.portfolio === t.portfolio,
+      )
+      if (!p?.quoteDate) return null
+      result -= tradeAmount(t.quantity, p.price) - tradeAmount(t.quantity, t.price)
+    }
+    return result / 100
+  }
+  const months = Array.from({ length: 6 }, (_, i) => shift(m, i - 5))
+  const gains = data.invest?.trades.length ? months.map(gain) : []
+  const savings = months.map(
+    (month) =>
+      sum(splitEntries(history.filter((e) => e.date.startsWith(month))), (e) => income(e) - spend(e)) / 100,
+  )
+  const { legend, axisLabel, yAxis } = chartText()
+  const wealth = wealthAt(data.assets, actual, history, data.invest)
   const rows = [
     ...timeline(data, offsetDays(now, -Math.floor(range * 0.65)), now, '', true),
     ...timeline(data, offsetDays(now, 1), offsetDays(now, Math.ceil(range * 0.35))),
@@ -238,6 +270,50 @@ export function Dashboard({
           </button>
         ))}
       </div>
+      {!!data.invest?.trades.length && (
+        <section className="panel stack">
+          <div className="between" style={{ flexWrap: 'wrap' }}>
+            <div>
+              <h2>Risparmio e titoli</h2>
+              <small>Da inizio mese · Dividendi e costi nel risparmio</small>
+            </div>
+            <span>
+              Risparmio <b className="amount">{money(inc - exp)}</b>
+            </span>
+            <span>
+              Risultato lordo titoli{' '}
+              <b className="amount">{gains[5] === null ? 'Dati insufficienti' : money(gains[5] * 100)}</b>
+            </span>
+            <button onClick={() => go('investments')}>
+              Portafogli <ArrowRight />
+            </button>
+          </div>
+          <Chart
+            height={200}
+            option={{
+              legend,
+              yAxis,
+              grid: { left: 4, right: 10, top: 10, bottom: 40, containLabel: true },
+              tooltip: {
+                trigger: 'axis',
+                valueFormatter: (x: number | null) => (x === null ? '—' : money(x * 100)),
+              },
+              xAxis: {
+                type: 'category',
+                axisLabel,
+                data: months.map((month) => labelDate(month + '-01', { month: 'short' })),
+              },
+              series: [
+                { name: 'Risparmio', type: 'bar', data: savings, barMaxWidth: 28 },
+                { name: 'Titoli', type: 'bar', data: gains, barMaxWidth: 28 },
+              ],
+            }}
+          />
+          {gains.includes(null) && (
+            <small>Alcune quotazioni mancano. Il risultato dei titoli è omesso nei mesi interessati.</small>
+          )}
+        </section>
+      )}
       {data.locks?.length || data.rates?.length || data.duties?.length ? (
         <section className="panel between">
           <div>
