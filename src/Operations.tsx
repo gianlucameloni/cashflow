@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { FileUp, PencilLine, Plus, Trash2 } from 'lucide-react'
-import { AccountNotice, Modal, Chart } from './ui'
+import { AccountNotice, Modal, Chart, PrivateInput } from './ui'
 import { money, occurrences, today, uid } from './ledger'
 import { pretty } from './MoveForm'
 import { cashMoves, emptyInvest, gross, type Invest, type Trade, type Instrument, type Plan } from './invest'
@@ -171,7 +171,7 @@ function EditorForm({
   const num = (label: string, name: string, value?: number, required = true) => (
     <label>
       {label}
-      <input
+      <PrivateInput
         inputMode="decimal"
         name={name}
         required={required}

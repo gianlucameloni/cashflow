@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays } from 'lucide-react'
-import { AccountNotice, Month, labelDate } from './ui'
+import { AccountNotice, Month, labelDate, PrivateInput } from './ui'
 import { MoveForm } from './MoveForm'
 import { timeline, Trend, Warning } from './Dashboard'
 import { offsetDays } from './analytics'
@@ -13,6 +13,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
     [edit, form] = useState<{ move?: Move; date: string }>()
   const [cardId, cardFilter] = useState(''),
     [type, kindFilter] = useState('')
+  const calendar = useRef<HTMLDivElement>(null)
   const now = today()
   const selected = date.startsWith(month) ? date : onDay(month, +date.slice(-2))
   const { rows, income, expense } = forecast(data, month, account)
@@ -63,7 +64,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
   if (page === 'forecast') return <Simulation {...props} account={account} picker={picker} />
   function detail(r: Row) {
     return (
-      <section className="panel stack" key={r.date}>
+      <section className="panel stack" tabIndex={-1} key={r.date}>
         <div className="between">
           <h2 className="cap">{labelDate(r.date, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
           <button
@@ -74,6 +75,18 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
             <Plus />
           </button>
         </div>
+        {mode === 'Mese' && (
+          <button
+            className="mobile return-month"
+            onClick={() => {
+              const selectedDay = calendar.current?.querySelector<HTMLButtonElement>('.selected')
+              selectedDay?.focus({ preventScroll: true })
+              selectedDay?.scrollIntoView({ block: 'center' })
+            }}
+          >
+            Torna al mese
+          </button>
+        )}
         {!r.events.length && !r.purchases.length && <p>Nessun movimento previsto.</p>}
         {r.events.map((e, i) => (
           <div key={i}>
@@ -248,7 +261,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
           )}
         </>
       ) : (
-        <div className="calendar">
+        <div className="calendar" ref={calendar}>
           <div className="panel monthgrid">
             {['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'].map((d) => (
               <b className="muted" key={d}>
@@ -263,7 +276,22 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                   aria-label={r.date}
                   style={i === 0 ? { gridColumnStart: ((local(r.date).getDay() + 6) % 7) + 1 } : undefined}
                   className={r.date === selected ? 'selected' : ''}
-                  onClick={() => select(r.date)}
+                  aria-pressed={r.date === selected}
+                  aria-description={[
+                    net < 0 ? 'Uscite nette' : net > 0 ? 'Entrate nette' : r.events.length ? 'Movimenti' : '',
+                    r.purchases.length ? 'Acquisti con carta' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                  onClick={() => {
+                    select(r.date)
+                    if (matchMedia('(max-width: 960px)').matches)
+                      requestAnimationFrame(() => {
+                        const panel = calendar.current?.querySelector('section')
+                        panel?.focus({ preventScroll: true })
+                        panel?.scrollIntoView({ block: 'start' })
+                      })
+                  }}
                 >
                   <span className={r.date === now ? 'today' : ''}>{i + 1}</span>
                   {r.events.some((e) => e.yieldEvent && !e.sum) && (
@@ -272,7 +300,10 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                     </span>
                   )}
                   {r.events.some((e) => e.sum !== 0) && (
-                    <b className={'amount ' + (net < 0 ? 'negative' : 'positive')}>
+                    <b
+                      data-sign={net < 0 ? '−' : net > 0 ? '+' : '='}
+                      className={'amount ' + (net < 0 ? 'negative' : 'positive')}
+                    >
                       {net > 0 ? '+' : ''}
                       {money(net)}
                     </b>
@@ -356,7 +387,7 @@ function Simulation({ account, picker, data, go }: Props & { account: string; pi
         <fieldset className="grid3" disabled={!instrument}>
           <label>
             Importo (€)
-            <input
+            <PrivateInput
               inputMode="decimal"
               placeholder="0,00"
               value={value}

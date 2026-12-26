@@ -356,14 +356,16 @@ function Ledger(props: Props) {
                     ) : recurring ? (
                       <Repeat2 size={16} />
                     ) : (
-                      <input
-                        type="checkbox"
-                        aria-label={'Seleziona ' + m.name + ' ' + pretty(date)}
-                        checked={checked.includes(key)}
-                        onChange={(e) =>
-                          select(e.target.checked ? [...checked, key] : checked.filter((k) => k !== key))
-                        }
-                      />
+                      <label className="select-move">
+                        <input
+                          type="checkbox"
+                          aria-label={'Seleziona ' + m.name + ' ' + pretty(date)}
+                          checked={checked.includes(key)}
+                          onChange={(e) =>
+                            select(e.target.checked ? [...checked, key] : checked.filter((k) => k !== key))
+                          }
+                        />
+                      </label>
                     )}
                     <button
                       className="fin-action fin-name"

@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, Plus, Pencil, Trash2 } from 'lucide-react'
-import { Chart, Modal, AccountNotice } from './ui'
+import { Chart, Modal, AccountNotice, PrivateInput } from './ui'
 import { chartText } from './ReportChart'
 import { today, money, cents, records, uid, forecast } from './model'
 import { pretty } from './MoveForm'
@@ -15,7 +15,7 @@ const value = (n?: number) => (n === undefined ? '' : String(n / 100).replace('.
 const input = (label: string, name: string, n?: number, required = true) => (
   <label>
     {label} (€)
-    <input
+    <PrivateInput
       className="amount"
       required={required}
       name={name}
@@ -466,7 +466,7 @@ function Capacity({ accounts, data, go }: Props & { accounts: Account[] }) {
           </label>
           <label>
             Riserva aggiuntiva (€)
-            <input
+            <PrivateInput
               className="amount"
               inputMode="decimal"
               value={inputMargin}

@@ -16,7 +16,7 @@ import {
 } from './model'
 import { bankReference } from './reconcile'
 import { updateCardTerms } from './financeOps'
-import { Modal, Month } from './ui'
+import { Modal, Month, PrivateInput } from './ui'
 import { CashInput, MoveForm, euro, pretty } from './MoveForm'
 
 const accountTypes = { current: 'Conto corrente', cash: 'Contanti', deposit: 'Conto deposito' }
@@ -271,7 +271,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
               </label>
               <label>
                 Giorno di chiusura
-                <input
+                <PrivateInput
                   type="number"
                   min={1}
                   max={31}
@@ -282,7 +282,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
               </label>
               <label>
                 Giorno di addebito
-                <input
+                <PrivateInput
                   type="number"
                   min={1}
                   max={31}

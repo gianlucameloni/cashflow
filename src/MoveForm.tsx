@@ -1,9 +1,9 @@
 import { fundAt, validateFunds } from './funds'
-import { useState, type FormEvent } from 'react'
+import { useContext, useState, type FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Props, Move, Frequency } from './types'
 import { billing, cardAt, statementId, cents, money, occurrences, today, uid } from './model'
-import { Modal } from './ui'
+import { Modal, PrivateInput, ScreenContext } from './ui'
 import {
   addCategories,
   asSingle,
@@ -72,7 +72,7 @@ export function CashInput({
   placeholder?: string
 }) {
   return (
-    <input
+    <PrivateInput
       inputMode="decimal"
       className="amount"
       required={!optional}
@@ -173,6 +173,7 @@ export function MoveForm(props: FormProps) {
 }
 
 function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { init: Move; scope: Scope }) {
+  const { privateMode } = useContext(ScreenContext)
   const [draft, setDraft] = useState(init)
   const [value, setValue] = useState(
     init.value ? euro(init.kind === 'adjustment' ? init.value : Math.abs(init.value)) : '',
@@ -265,7 +266,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
         return setError((e as Error).message)
       }
       if (await save(ledger)) onClose()
-      else setError('Salvataggio non riuscito. Verifica le date e i dati inseriti.')
+      else setError('')
     } finally {
       setBusy(false)
     }
@@ -294,6 +295,18 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
     const category = simple
       ? ''
       : (splits?.[0]?.category ?? (draft.category.trim() || rule?.category || 'Altro'))
+    if (privateMode) {
+      if (!confirm('Mostrare gli importi per verificare il movimento?')) return
+      const summary = [
+        pretty(draft.start) + ' · ' + draft.name.trim(),
+        sources.find((a) => a.id === draft.account)?.name +
+          (transfer ? ' → ' + destinations.find((a) => a.id === draft.to)?.name : ''),
+        money(sign * n),
+        ...(splits ?? []).map((s) => s.category + ' · ' + money(s.value)),
+        'Salvare il movimento?',
+      ]
+      if (!confirm(summary.join('\n'))) return
+    }
     void commit({
       ...draft,
       valueDate: card || frequency ? undefined : draft.valueDate,
@@ -621,7 +634,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
               <>
                 <label>
                   Ogni
-                  <input
+                  <PrivateInput
                     type="number"
                     required
                     min={1}
@@ -696,7 +709,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
         {fund && (
           <label>
             Quota coperta (€)
-            <input
+            <PrivateInput
               className="amount"
               inputMode="decimal"
               value={portion}

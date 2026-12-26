@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, CalendarCheck, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Asset, Data, Entry, Props } from './types'
 import { cents, entries, forecast, money, occurrences, today, uid } from './model'
-import { Chart, Modal, Month } from './ui'
+import { Chart, Modal, Month, PrivateInput } from './ui'
 import {
   budgetSummary,
   matches,
@@ -70,7 +70,7 @@ function Amount({
   return (
     <label>
       {label} (€)
-      <input
+      <PrivateInput
         required
         type="number"
         step=".01"
@@ -342,7 +342,7 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
             </label>
             <label>
               Limite (€)
-              <input
+              <PrivateInput
                 required
                 type="number"
                 step=".01"
@@ -363,7 +363,7 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
             )}
             <label>
               Soglia di avviso (%)
-              <input
+              <PrivateInput
                 type="number"
                 min="1"
                 max="100"
@@ -779,7 +779,7 @@ function Wealth({ data, save, page, baselineDate }: Props) {
                 </label>
                 <label>
                   Valore (€)
-                  <input
+                  <PrivateInput
                     type="number"
                     step=".01"
                     min="0"

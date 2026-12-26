@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import { navigateTo, useMobileBack } from './mobile'
 import { createRoot } from 'react-dom/client'
 import {
   TrendingUp,
@@ -55,7 +56,7 @@ import { Finance } from './Finance'
 import { MoveForm } from './MoveForm'
 import { Insights } from './Insights'
 import { Tools } from './Import'
-import { labelDate } from './ui'
+import { labelDate, ScreenContext } from './ui'
 import { Returns } from './Returns'
 import { Simulator } from './Simulator'
 import { Terms } from './Terms'
@@ -116,9 +117,20 @@ function App() {
     [busy, wait] = useState(false)
   const [mobile, drawer] = useState(false),
     [compact, collapse] = useState(false),
-    [privateMode, hide] = useState(false),
+    [privateMode, hide] = useState(() => sessionStorage.getItem('private') === 'true'),
     [dark, theme] = useState(localStorage.theme === 'dark')
+  useMobileBack(mobile, () => drawer(false))
   const dirty = useRef(false)
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const element = bar.current
+    if (!element) return
+    const resize = new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--bar-height', element.offsetHeight + 'px')
+    })
+    resize.observe(element)
+    return () => resize.disconnect()
+  }, [!!snapshot])
   const [blocked, block] = useState<Data>()
   function canLeave(next: string) {
     if (next === 'baseline' || !dirty.current) return true
@@ -163,7 +175,7 @@ function App() {
     if (!canLeave(s)) return
     focus(id)
     drawer(false)
-    location.hash = s
+    navigateTo(s)
     navigate(s)
   }
   const save = async (next: Data, reopenFrom?: string) => {
@@ -194,6 +206,8 @@ function App() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data: next, version: snapshot.version, reopenFrom }),
+      }).catch(() => {
+        throw Error('Archivio non raggiungibile. Controlla la connessione e riprova.')
       })
       const json = await r.json()
       if (!r.ok) throw Error(json.message || 'Salvataggio non riuscito')
@@ -213,8 +227,15 @@ function App() {
     go('home')
   }
   const title = pages.find((p) => p[0] === page)?.[1] ?? 'Dashboard'
-  return (
-    <div className={'shell ' + (compact ? 'compact ' : '') + (mobile ? 'opened' : '')}>
+  const screen = (
+    <div
+      onClickCapture={(e) => {
+        // WebKit does not focus a tapped button before opening its dialog.
+        if (document.activeElement === document.body && e.target instanceof Element)
+          e.target.closest('button')?.focus({ preventScroll: true })
+      }}
+      className={'shell ' + (compact ? 'compact ' : '') + (mobile ? 'opened' : '')}
+    >
       {mobile && <div className="veil" onClick={() => drawer(false)} />}
       <aside>
         <div className="logo">
@@ -250,7 +271,10 @@ function App() {
               className="icon ghost"
               aria-label="Nascondi importi"
               aria-pressed={privateMode}
-              onClick={() => hide(!privateMode)}
+              onClick={() => {
+                sessionStorage.setItem('private', String(!privateMode))
+                hide(!privateMode)
+              }}
             >
               {privateMode ? <EyeOff /> : <Eye />}
             </button>
@@ -265,7 +289,7 @@ function App() {
               {dark ? <Sun /> : <Moon />}
             </button>
             {page !== 'baseline' && (
-              <button className="primary" aria-label="Nuovo movimento" onClick={() => show(true)}>
+              <button className="primary desktop" aria-label="Nuovo movimento" onClick={() => show(true)}>
                 <Plus />
                 <span className="desktop">Nuovo movimento</span>
               </button>
@@ -369,6 +393,33 @@ function App() {
           )}
         </div>
       </main>
+      <div ref={bar} role="group" aria-label="Accesso rapido" className="quick-bar">
+        <button aria-current={page === 'home' ? 'page' : undefined} onClick={() => go('home')}>
+          <LayoutDashboard />
+          <span>Dashboard</span>
+        </button>
+        <button aria-current={page === 'calendar' ? 'page' : undefined} onClick={() => go('calendar')}>
+          <CalendarDays />
+          <span>Calendario</span>
+        </button>
+        <button
+          className="primary"
+          aria-label="Nuovo movimento"
+          disabled={page === 'baseline'}
+          onClick={() => show(true)}
+        >
+          <Plus />
+          <span>Aggiungi</span>
+        </button>
+        <button aria-current={page === 'moves' ? 'page' : undefined} onClick={() => go('moves')}>
+          <ArrowRightLeft />
+          <span>Movimenti</span>
+        </button>
+        <button aria-expanded={mobile} onClick={() => drawer(!mobile)}>
+          <Menu />
+          <span>Altro</span>
+        </button>
+      </div>
       {add && (
         <MoveForm
           {...props}
@@ -385,5 +436,6 @@ function App() {
       )}
     </div>
   )
+  return <ScreenContext.Provider value={{ error, privateMode }}>{screen}</ScreenContext.Provider>
 }
 createRoot(document.getElementById('root')!).render(<App />)
