@@ -5,7 +5,7 @@ import { money, today, onDay, shift, uid } from './model'
 import { offsetDays } from './analytics'
 import { Modal, Chart } from './ui'
 import type { RateBase, Rate, Lock, Duty, Exit } from './yieldTypes'
-import { exitQuote, project } from './yields'
+import { exitQuote, project, monetary, lockAt, openingState } from './yields'
 import { validateYields } from './yieldSchema'
 import './terms.css'
 
@@ -98,16 +98,23 @@ const cycle = (n: number) =>
   ] ?? 'Ogni ' + n + ' mesi'
 const releaseNames = { none: 'Non svincolabile', partial: 'Anche parziale', full: 'Solo totale' }
 const pendingNames = { keep: 'Conservati', lose: 'Persi', reprice: 'Ricalcolati al tasso di svincolo' }
-const remaining = (item: Lock) => item.value - (item.exits ?? []).reduce((s, e) => s + e.value, 0)
-const firstDate = (account: Account) => (account.start > today() ? account.start : today())
+const historical = (item: Lock, e: Exit) =>
+  !!item.opening && offsetDays(e.date, item.notice) < item.opening.date
+const remaining = (item: Lock) =>
+  (item.opening?.remaining ?? item.value) -
+  (item.exits ?? []).reduce(
+    (s, e) => s + (item.opening?.remaining != null && historical(item, e) ? 0 : e.value),
+    0,
+  )
+const firstDate = (account: Account, day = today()) => (account.start > day ? account.start : day)
 const presets = {
   fixed: { kind: 'fixed', base: 'average', value: 3420, threshold: 500000 },
   percent: { kind: 'percent', base: 'closing', value: 0.2, threshold: 0 },
   bank: { kind: 'bank', base: 'closing', value: 0, threshold: 0 },
 } as const
 
-function newItem(kind: 'rates' | 'locks' | 'duties', account: Account): Item {
-  const start = firstDate(account)
+function newItem(kind: 'rates' | 'locks' | 'duties', account: Account, day?: string): Item {
+  const start = firstDate(account, day)
   const base: RateBase = {
     id: uid(),
     account: account.id,
@@ -382,13 +389,13 @@ function LockFields({
       <details className="cf-details" open={item.release !== 'none'}>
         <summary>Svincolo anticipato</summary>
         <div className="stack">
-          {!!item.exits?.length && (
+          {item.exits?.some((e) => !historical(item, e)) && (
             <small>La modalità è bloccata perché hai già registrato uno svincolo.</small>
           )}
           <label>
             Modalità
             <select
-              disabled={!!item.exits?.length}
+              disabled={item.exits?.some((e) => !historical(item, e))}
               value={item.release}
               onChange={(e) => patch({ release: e.target.value as Lock['release'] })}
             >
@@ -552,14 +559,151 @@ function editorError(data: Data, item: Item) {
 function availableAtStart(data: Data, item: Lock) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(item.start) || item.start < '1900' || item.start >= '2200') return
   const pool = update(data, item, true)
-  const point = project(pool, item.start, item.start <= today()).days.find(
-    (d) => d.date === item.start && d.account === item.account,
+  const start = item.opening?.date ?? item.start
+  const point = project(pool, start, start <= today()).days.find(
+    (d) => d.date === start && d.account === item.account,
   )
   return point?.free
 }
 
+function OpeningFields({ item, patch }: { item: Lock; patch: (s: Partial<Lock>) => void }) {
+  const o = item.opening!
+  const set = (change: Partial<typeof o>) => patch({ opening: { ...o, ...change } })
+  const prior = (item.exits ?? []).filter((e) => historical(item, e))
+  const scheduled = (item.exits ?? []).filter((e) => !historical(item, e))
+  const exits = (items: Exit[]) => patch({ exits: [...items, ...scheduled] })
+  const last = offsetDays(o.date, -1)
+  const [when, select] = useState(last)
+  const [value, setValue] = useState(0)
+  const valid =
+    item.start && item.start < o.date && item.end > o.date && item.value > 0 && Number.isFinite(item.notice)
+  const estimate = valid ? openingState(item) : undefined
+  return (
+    <section className="cf-details stack">
+      <h3>Situazione all’apertura del {date(o.date)}</h3>
+      <small>
+        Il saldo iniziale del conto deve comprendere il capitale ancora vincolato e le cedole incassate. Le
+        operazioni precedenti non generano nuovi movimenti.
+      </small>
+      <Fields>
+        <Num
+          unit="€"
+          optional
+          min={0.01}
+          label="Capitale residuo nominale"
+          value={o.remaining}
+          set={(n) => set({ remaining: Number.isNaN(n) ? undefined : n })}
+        />
+        <label>
+          Ultima liquidazione effettuata
+          <input
+            type="date"
+            min={item.start}
+            max={last}
+            value={o.lastPaid ?? ''}
+            onChange={(e) => set({ lastPaid: e.target.value || undefined })}
+          />
+        </label>
+        <Num
+          unit="€"
+          optional
+          label="Cedole nette già incassate"
+          value={o.paid}
+          set={(n) => set({ paid: Number.isNaN(n) ? undefined : n })}
+        />
+        {item.interval !== -1 && (
+          <Num
+            unit="€"
+            optional
+            label="Interessi lordi maturati e non liquidati"
+            value={o.gross}
+            set={(n) => set({ gross: Number.isNaN(n) ? undefined : n })}
+          />
+        )}
+      </Fields>
+      <small>
+        Riporta gli importi riferiti al capitale residuo fino al {date(last)} incluso. Lascia vuoti i dati da
+        stimare secondo il contratto. Zero sostituisce la stima.
+      </small>
+      <details>
+        <summary>Svincoli precedenti ({prior.length})</summary>
+        {prior.map((e) => (
+          <div key={e.date} className="between">
+            <span>
+              {date(offsetDays(e.date, item.notice))} · {amount(e.value)}
+            </span>
+            <button
+              type="button"
+              className="icon danger"
+              aria-label="Rimuovi svincolo precedente"
+              onClick={() => exits(prior.filter((x) => x !== e))}
+            >
+              <Trash2 />
+            </button>
+          </div>
+        ))}
+        <Fields>
+          <label>
+            Data effettiva di svincolo
+            <input type="date" value={when} onChange={(e) => select(e.target.value)} />
+          </label>
+          <Num label="Importo svincolato" optional unit="€" value={value || undefined} set={setValue} />
+        </Fields>
+        <button
+          type="button"
+          disabled={
+            !value ||
+            !when ||
+            when > last ||
+            when <= item.start ||
+            offsetDays(when, -item.notice) < item.start ||
+            prior.some((e) => offsetDays(e.date, item.notice) === when)
+          }
+          onClick={() => {
+            exits([...prior, { date: offsetDays(when, -item.notice), value }])
+            setValue(0)
+          }}
+        >
+          Aggiungi svincolo precedente
+        </button>
+        <small>
+          Inserisci la data in cui la banca ha restituito la somma. Il preavviso deve rientrare nella durata
+          del contratto.
+        </small>
+      </details>
+      {estimate && (
+        <div className="cf-note stack">
+          <div className="between">Capitale vincolato {amount(estimate.base)}</div>
+          <div className="between">
+            Ultima liquidazione {estimate.lastPaid ? date(estimate.lastPaid) : 'Nessuna'}
+          </div>
+          <div className="between">Cedole nette {amount(estimate.paid)}</div>
+          <div className="between">Maturato lordo {amount(Math.round(estimate.pending))}</div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function preview(before: Data, after: Data, from: string, end: string, account: string) {
+  const totals = (data: Data) => {
+    const events = project(data, end).events.filter(
+      (e) => e.source === account && e.date >= from && monetary(e),
+    )
+    return {
+      gross: events.reduce((s, e) => s + (e.kind === 'interest' ? e.sum : 0), 0),
+      costs: events.reduce((s, e) => s + (e.kind === 'interest' ? 0 : e.sum), 0),
+      unconfirmed: events.reduce((s, e) => s + (e.matched ? 0 : e.sum), 0),
+    }
+  }
+  return { before: totals(before), after: totals(after), from, end }
+}
+
 function Editor({ initial, data, save, close }: Props & Close & { initial: Item }) {
-  const [item, setItem] = useState(initial)
+  const [mode, choose] = useState<'now' | 'specific' | 'original'>('now')
+  const [effective, setEffective] = useState(today())
+  const [item, setItem] = useState<Item>(isLock(initial) ? lockAt(initial, today()) : initial)
+  const [impact, show] = useState<{ data: Data; calculation: ReturnType<typeof preview> }>()
   const { commit, warn, submit } = useCommit(save, close)
   const patch = (changes: Partial<Rate & Lock & Duty>) => setItem({ ...item, ...changes } as Item)
   const lock = isLock(item),
@@ -571,21 +715,106 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
   const title = lock ? 'vincolo' : duty ? 'profilo di bollo' : 'tasso'
   const free = useMemo(
     () => (lock ? availableAtStart(data, item) : undefined),
-    [data, lock, item.id, item.start, item.account],
+    [data, lock, item.id, item.start, item.account, lock && item.opening?.date],
   )
+  const dated = editing && mode !== 'original'
+  const from = mode === 'now' ? today() : effective
+  const since = initial.start
   function submitForm(e: FormEvent) {
     e.preventDefault()
-    const problem = editorError(data, item)
+    if (impact) return void commit(impact.data)
+    let next = item
+    if (dated) {
+      if (from < since || (initial.end && (lock ? from >= initial.end : from > initial.end)))
+        return warn('Scegli una data compresa nel periodo originale oppure correggi la condizione originale.')
+      if (isLock(initial) && isLock(item)) {
+        const { rate, tax, basis, fixed, percent, earlyRate, paid, pending } = item
+        const revision = { rate, tax, basis, fixed, percent, earlyRate, paid, pending }
+        next =
+          from === since
+            ? { ...initial, ...revision }
+            : {
+                ...initial,
+                changes: [
+                  ...(initial.changes ?? []).filter((c) => c.date !== from),
+                  { ...revision, date: from },
+                ].sort((a, b) => a.date.localeCompare(b.date)),
+              }
+      } else if (!isLock(item)) {
+        next = {
+          ...item,
+          start: from,
+          ...(from !== since
+            ? { id: uid(), continuation: true, ...(isDuty(item) ? {} : { carry: undefined }) }
+            : {}),
+        }
+      }
+    }
+    if (!isLock(next) && !isDuty(next) && next.start !== account.start) next = { ...next, carry: undefined }
+    const problem = editorError(data, next)
     if (problem) return warn(problem)
-    if (free !== undefined && isLock(item) && item.value > free)
-      return warn('Capitale superiore alla stima disponibile il giorno di decorrenza.')
-    if (
-      editing &&
-      initial.start <= today() &&
-      !confirm('Questa modifica ricalcola anche i periodi passati. Continuare?')
+    try {
+      const updated = update(data, next)
+      validateYields(updated)
+      if (!dated && free !== undefined && isLock(next) && openingState(next).base > free)
+        return warn('Capitale superiore alla stima disponibile il giorno di decorrenza.')
+      if (editing) {
+        const start = dated ? from : since < item.start ? since : item.start
+        const end = isLock(next) ? next.end : plusMonths(start, 12)
+        show({ data: updated, calculation: preview(data, updated, start, end, next.account) })
+        warn('')
+        return
+      }
+      void commit(updated)
+    } catch (error) {
+      warn((error as Error).message)
+    }
+  }
+  if (impact) {
+    const { before, after, from, end } = impact.calculation
+    return (
+      <Modal title="Impatto della modifica" onClose={() => show(undefined)}>
+        <div className="cf-terms stack">
+          <p>
+            Stime per {account.name} dal {date(from)} al {date(end)}, inclusi gli altri prodotti sul conto.
+          </p>
+          <div className="cf-note">
+            {dated
+              ? 'Le condizioni precedenti restano valide fino al giorno prima della modifica.'
+              : 'La correzione ricalcola lo storico originale.'}{' '}
+            Le registrazioni confermate restano in archivio.
+          </div>
+          {(
+            [
+              ['Interessi lordi', 'gross'],
+              ['Ritenute e costi', 'costs'],
+              ['Flussi ancora da confermare', 'unconfirmed'],
+            ] as const
+          ).map(([label, key]) => (
+            <div className="between" key={key}>
+              <strong>{label}</strong>
+              <span>
+                {amount(before[key])} → {amount(after[key])}
+              </span>
+            </div>
+          ))}
+          <div className="between cf-line">
+            Differenza sui flussi previsti <b>{amount(after.unconfirmed - before.unconfirmed)}</b>
+          </div>
+          {submit.error && (
+            <p role="alert" className="negative">
+              {submit.error}
+            </p>
+          )}
+          <div className="between">
+            <button onClick={() => show(undefined)}>Indietro</button>
+            <button className="primary" disabled={submit.busy} onClick={() => void commit(impact.data)}>
+              Conferma modifica
+            </button>
+          </div>
+        </div>
+      </Modal>
     )
-      return
-    void commit(update(data, item))
   }
   return (
     <Modal title={(editing ? 'Modifica ' : 'Nuovo ') + title} onClose={close}>
@@ -598,138 +827,293 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
           if (details) details.open = true
         }}
       >
-        <Accounts
-          label="Conto"
-          accounts={data.accounts}
-          initial={item.account}
-          onChange={(id) => {
-            const a = data.accounts.find((a) => a.id === id)!
-            patch({ account: id, start: a.start > item.start ? a.start : item.start })
-          }}
-        />
-        {lock && (
+        {editing && (
           <>
-            <Fields>
+            <label>
+              Come vuoi applicare la modifica?
+              <select
+                value={mode}
+                onChange={(e) => {
+                  const choice = e.target.value as typeof mode
+                  choose(choice)
+                  warn('')
+                  setItem(
+                    choice !== 'original' && isLock(initial)
+                      ? lockAt(initial, choice === 'specific' ? effective : today())
+                      : initial,
+                  )
+                }}
+              >
+                <option value="now">Applica da oggi</option>
+                <option value="specific">Applica da una data specifica</option>
+                <option value="original">Correggi la condizione originale, ricalcolando lo storico</option>
+              </select>
+            </label>
+            {mode === 'specific' && (
               <label>
-                Nome del vincolo
+                Data di variazione
                 <input
                   required
-                  value={item.name}
-                  maxLength={100}
-                  placeholder="Es. Deposito 12 mesi"
-                  onChange={(e) => patch({ name: e.target.value })}
+                  type="date"
+                  min={initial.start}
+                  max={initial.end && (lock ? offsetDays(initial.end, -1) : initial.end)}
+                  value={effective}
+                  onChange={(e) => {
+                    setEffective(e.target.value)
+                    if (isLock(initial)) setItem(lockAt(initial, e.target.value))
+                  }}
                 />
               </label>
-              <Num
-                label="Capitale"
-                unit="€"
-                value={item.value}
-                min={0.01}
-                set={(value) => patch({ value })}
-              />
-            </Fields>
-            {free !== undefined && (
-              <p className="cf-note">
-                Liquidità libera prevista il {date(item.start)} prima del vincolo{' '}
-                <strong>{amount(free)}</strong>
-              </p>
             )}
-            <label>
-              Data di sottoscrizione (facoltativa)
-              <input
-                type="date"
-                max={item.start}
-                value={item.signed ?? ''}
-                onChange={(e) => patch({ signed: e.target.value || undefined })}
-              />
-            </label>
+            {dated && (
+              <div className="cf-note">
+                {account.name} · Da {date(from)}. Le revisioni successive già registrate rimangono valide.
+              </div>
+            )}
           </>
         )}
-        <Fields>
-          <label>
-            Decorrenza
-            <input
-              type="date"
-              required
-              min={account.start}
-              max="2199-12-30"
-              value={item.start}
-              onChange={(e) => patch({ start: e.target.value })}
-            />
-          </label>
-          <label>
-            {lock ? 'Scadenza' : 'Ultimo giorno (facoltativo)'}
-            <input
-              type="date"
-              required={lock}
-              min={lock && item.start ? offsetDays(item.start, 1) : item.start}
-              max="2199-12-31"
-              value={item.end ?? ''}
-              onChange={(e) => patch({ end: e.target.value || undefined })}
-            />
-          </label>
-        </Fields>
-        {lock ? (
+        {dated && lock ? (
           <>
-            <div className="row">
-              <small>{item.start ? 'Durata' : 'Inserisci la decorrenza per scegliere una durata.'}</small>
-              {[3, 6, 12, 24, 36].map((n) => (
-                <button
-                  type="button"
-                  disabled={!item.start}
-                  key={n}
-                  onClick={() => patch({ end: plusMonths(item.start, n) })}
+            <Fields>
+              <Num label="Tasso annuo lordo" value={item.rate} set={(rate) => patch({ rate })} />
+              <Num label="Ritenuta" value={item.tax} set={(tax) => patch({ tax })} />
+              <label>
+                Base annua
+                <select
+                  value={item.basis}
+                  onChange={(e) =>
+                    patch({
+                      basis: e.target.value === 'actual' ? 'actual' : +e.target.value === 360 ? 360 : 365,
+                    })
+                  }
                 >
-                  {n} mesi
-                </button>
-              ))}
-            </div>
-            <small>Gli interessi maturano dalla decorrenza fino al giorno prima della scadenza.</small>
+                  <option value="365">ACT/365</option>
+                  <option value="actual">ACT/ACT</option>
+                  <option value="360">ACT/360</option>
+                </select>
+              </label>
+            </Fields>
+            {item.release !== 'none' && (
+              <Fields>
+                <Num
+                  unit="€"
+                  optional
+                  label="Penale fissa"
+                  value={item.fixed}
+                  set={(n) => patch({ fixed: Number.isFinite(n) ? n : undefined })}
+                />
+                <Num
+                  optional
+                  label="Penale sul capitale"
+                  value={item.percent}
+                  set={(n) => patch({ percent: Number.isFinite(n) ? n : undefined })}
+                />
+                <label>
+                  Interessi liquidati
+                  <select value={item.paid} onChange={(e) => patch({ paid: e.target.value as Lock['paid'] })}>
+                    <option value="keep">Conservati</option>
+                    <option value="recover">Recuperati</option>
+                  </select>
+                </label>
+                <label>
+                  Interessi in corso
+                  <select
+                    value={item.pending}
+                    onChange={(e) => patch({ pending: e.target.value as Lock['pending'] })}
+                  >
+                    {Object.entries(pendingNames).map(([v, n]) => (
+                      <option key={v} value={v}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {item.pending === 'reprice' && (
+                  <Num
+                    label="Tasso di svincolo"
+                    value={item.earlyRate}
+                    set={(earlyRate) => patch({ earlyRate })}
+                  />
+                )}
+              </Fields>
+            )}
+            <small>
+              Per correggere capitale, date contrattuali o dati iniziali scegli la correzione originale.
+            </small>
           </>
-        ) : (
-          <small>
-            La nuova decorrenza sostituisce le condizioni precedenti anche dopo la sua scadenza. Registra un
-            altro periodo per il tasso o il profilo successivo.
-          </small>
-        )}
-        <label>
-          {duty ? 'Periodicità degli addebiti' : 'Liquidazione interessi'}
-          <select
-            value={item.interval}
-            onChange={(e) => {
-              const interval = +e.target.value
-              patch({ interval, ...(lock && interval <= 0 ? { compound: false } : {}) })
-            }}
-          >
-            {[...(lock ? [0, -1] : []), 1, 3, 6, 12, 2, 4, 5, 7, 8, 9, 10, 11].map((n) => (
-              <option key={n} value={n}>
-                {cycle(n)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {duty ? (
-          <DutyFields item={item} patch={patch} />
         ) : (
           <>
-            <InterestFields item={item} accounts={data.accounts} patch={patch} />
+            {!dated && (
+              <Accounts
+                label="Conto"
+                accounts={data.accounts}
+                initial={item.account}
+                onChange={(id) => {
+                  const a = data.accounts.find((a) => a.id === id)!
+                  patch({
+                    account: id,
+                    ...(lock && item.opening
+                      ? { opening: { ...item.opening, date: a.start } }
+                      : { start: a.start > item.start ? a.start : item.start }),
+                  })
+                }}
+              />
+            )}
+            {lock && (
+              <>
+                <label className="cf-check">
+                  <input
+                    type="checkbox"
+                    checked={!!item.opening}
+                    onChange={(e) => {
+                      patch(
+                        e.target.checked
+                          ? { opening: { date: account.start }, start: offsetDays(account.start, -30) }
+                          : {
+                              opening: undefined,
+                              start: account.start,
+                              exits: item.exits?.filter((x) => !historical(item, x)),
+                            },
+                      )
+                    }}
+                  />
+                  Vincolo già attivo al saldo iniziale
+                </label>
+                <Fields>
+                  <label>
+                    Nome del vincolo
+                    <input
+                      required
+                      value={item.name}
+                      maxLength={100}
+                      placeholder="Es. Deposito 12 mesi"
+                      onChange={(e) => patch({ name: e.target.value })}
+                    />
+                  </label>
+                  <Num
+                    label={item.opening ? 'Capitale originario' : 'Capitale'}
+                    unit="€"
+                    value={item.value}
+                    min={0.01}
+                    set={(value) => patch({ value })}
+                  />
+                </Fields>
+                {free !== undefined && (
+                  <p className="cf-note">
+                    Liquidità libera prevista il {date(item.opening?.date ?? item.start)} prima del vincolo{' '}
+                    <strong>{amount(free)}</strong>
+                  </p>
+                )}
+                <label>
+                  Data di sottoscrizione (facoltativa)
+                  <input
+                    type="date"
+                    max={item.start}
+                    value={item.signed ?? ''}
+                    onChange={(e) => patch({ signed: e.target.value || undefined })}
+                  />
+                </label>
+              </>
+            )}
+            {!dated && (
+              <Fields>
+                <label>
+                  Decorrenza
+                  <input
+                    type="date"
+                    required
+                    min={lock && item.opening ? '1900-01-01' : account.start}
+                    max={lock && item.opening ? offsetDays(account.start, -1) : '2199-12-30'}
+                    value={item.start}
+                    onChange={(e) => patch({ start: e.target.value })}
+                  />
+                </label>
+                <label>
+                  {lock ? 'Scadenza' : 'Ultimo giorno (facoltativo)'}
+                  <input
+                    type="date"
+                    required={lock}
+                    min={lock && item.start ? offsetDays(item.start, 1) : item.start}
+                    max="2199-12-31"
+                    value={item.end ?? ''}
+                    onChange={(e) => patch({ end: e.target.value || undefined })}
+                  />
+                </label>
+              </Fields>
+            )}
+            {lock && item.opening && <OpeningFields item={item} patch={patch} />}
             {lock ? (
-              <LockFields item={item} patch={patch} accounts={data.accounts} />
+              <>
+                <div className="row">
+                  <small>{item.start ? 'Durata' : 'Inserisci la decorrenza per scegliere una durata.'}</small>
+                  {[3, 6, 12, 24, 36].map((n) => (
+                    <button
+                      type="button"
+                      disabled={!item.start}
+                      key={n}
+                      onClick={() => patch({ end: plusMonths(item.start, n) })}
+                    >
+                      {n} mesi
+                    </button>
+                  ))}
+                </div>
+                <small>Gli interessi maturano dalla decorrenza fino al giorno prima della scadenza.</small>
+              </>
             ) : (
-              <RateFields item={item} patch={patch} />
+              <small>
+                La nuova decorrenza sostituisce le condizioni precedenti anche dopo la sua scadenza. Registra
+                un altro periodo per il tasso o il profilo successivo.
+              </small>
             )}
             <label>
-              Note contrattuali
-              <textarea
-                maxLength={1000}
-                rows={2}
-                value={item.notes ?? ''}
-                onChange={(e) => patch({ notes: e.target.value })}
-              />
+              {duty ? 'Periodicità degli addebiti' : 'Liquidazione interessi'}
+              <select
+                value={item.interval}
+                onChange={(e) => {
+                  const interval = +e.target.value
+                  patch({ interval, ...(lock && interval <= 0 ? { compound: false } : {}) })
+                }}
+              >
+                {[...(lock ? [0, -1] : []), 1, 3, 6, 12, 2, 4, 5, 7, 8, 9, 10, 11].map((n) => (
+                  <option key={n} value={n}>
+                    {cycle(n)}
+                  </option>
+                ))}
+              </select>
             </label>
+            {duty ? (
+              <DutyFields item={item} patch={patch} />
+            ) : (
+              <>
+                <InterestFields item={item} accounts={data.accounts} patch={patch} />
+                {!lock && !dated && item.start === account.start && (
+                  <Num
+                    label="Interessi lordi già maturati prima del saldo iniziale"
+                    unit="€"
+                    optional
+                    value={item.carry}
+                    set={(n) => patch({ carry: Number.isFinite(n) ? n : undefined })}
+                  />
+                )}
+                {lock ? (
+                  <LockFields item={item} patch={patch} accounts={data.accounts} />
+                ) : (
+                  <RateFields item={item} patch={patch} />
+                )}
+                <label>
+                  Note contrattuali
+                  <textarea
+                    maxLength={1000}
+                    rows={2}
+                    value={item.notes ?? ''}
+                    onChange={(e) => patch({ notes: e.target.value })}
+                  />
+                </label>
+              </>
+            )}
           </>
         )}
-        <Submit label={'Salva ' + (duty ? 'profilo' : title)} {...submit} />
+        <Submit label={editing ? 'Anteprima modifica' : 'Salva ' + (duty ? 'profilo' : title)} {...submit} />
       </form>
     </Modal>
   )
@@ -739,7 +1123,7 @@ function EarlyExit({ lock, data, save, close }: Props & Close & { lock: Lock }) 
   const { commit, submit } = useCommit(save, close)
   const max = remaining(lock)
   const last = offsetDays(lock.end, -1 - lock.notice)
-  const first = lock.notice ? lock.start : offsetDays(lock.start, 1)
+  const first = lock.opening?.date ?? (lock.notice ? lock.start : offsetDays(lock.start, 1))
   const [exit, setExit] = useState<Exit>({
     date: today() < first ? first : today() > last ? last : today(),
     value: max,
@@ -970,6 +1354,7 @@ function LockCard({
   withdraw,
 }: Props & { item: Lock; edit: (x: Lock) => void; remove: (x: Lock) => void; withdraw: (x: Lock) => void }) {
   const now = today()
+  const active = lockAt(item, now)
   const principal = remaining(item)
   const released = (item.exits ?? [])
     .filter((e) => offsetDays(e.date, item.notice) <= now)
@@ -1006,7 +1391,7 @@ function LockCard({
         <small>{name(item.account)} · Capitale iniziale</small>
         <div className="cf-money amount">{money(item.value)}</div>
         <div className="row">
-          <b className="positive">{pct(item.rate)} lordo annuo</b>{' '}
+          <b className="positive">{pct(active.rate)} lordo annuo</b>{' '}
           <span className="muted">· {cycle(item.interval)}</span>
         </div>
       </div>
@@ -1022,10 +1407,25 @@ function LockCard({
           {releaseNames[item.release]}
           {item.release !== 'none' ? ' · ' + item.notice + ' giorni di preavviso' : ''}
         </small>
+        {item.opening && (
+          <small>
+            Al {date(item.opening.date)} · capitale residuo {amount(openingState(item).original)}
+          </small>
+        )}
+        {item.changes?.length ? (
+          <details>
+            <summary>Storico condizioni</summary>
+            {[{ date: item.start, rate: item.rate, tax: item.tax }, ...item.changes].map((c) => (
+              <p key={c.date}>
+                {date(c.date)} · Tasso {pct(c.rate)} · Ritenuta {pct(c.tax)}
+              </p>
+            ))}
+          </details>
+        ) : null}
         <details>
           <summary>Condizioni e destinazione</summary>
           <p>
-            Ritenuta {pct(item.tax)} · {item.basis === 'actual' ? 'ACT/ACT' : 'ACT/' + item.basis}
+            Ritenuta {pct(active.tax)} · {active.basis === 'actual' ? 'ACT/ACT' : 'ACT/' + active.basis}
           </p>
           <p>
             {item.compound
@@ -1037,16 +1437,16 @@ function LockCard({
           {item.release !== 'none' && (
             <>
               <p>
-                Interessi liquidati {item.paid === 'keep' ? 'conservati' : 'recuperati dalla banca'}.
-                Interessi in corso · {pendingNames[item.pending]}
-                {item.pending === 'reprice' ? ' ' + pct(item.earlyRate ?? 0) : ''}.
+                Interessi liquidati {active.paid === 'keep' ? 'conservati' : 'recuperati dalla banca'}.
+                Interessi in corso · {pendingNames[active.pending]}
+                {active.pending === 'reprice' ? ' ' + pct(active.earlyRate ?? 0) : ''}.
               </p>
               <p>
-                Penali {amount(item.fixed ?? 0)} + {pct(item.percent ?? 0)}
+                Penali {amount(active.fixed ?? 0)} + {pct(active.percent ?? 0)}
               </p>
             </>
           )}
-          {item.notes && <p>{item.notes}</p>}
+          {active.notes && <p>{active.notes}</p>}
         </details>
         {item.exits?.map((e) => (
           <div key={e.date} className="between cf-line">
@@ -1125,7 +1525,10 @@ export function Terms(props: Props) {
         </div>
         <div className="row">
           {first ? (
-            <button className="primary" onClick={() => edit(newItem(locks ? 'locks' : 'rates', first))}>
+            <button
+              className="primary"
+              onClick={() => edit(newItem(locks ? 'locks' : 'rates', first, props.baselineDate))}
+            >
               <Plus />
               {locks ? 'Nuovo vincolo' : 'Nuovo tasso'}
             </button>
@@ -1175,7 +1578,7 @@ export function Terms(props: Props) {
                     <div className="between">
                       <h3>Interessi sulla giacenza</h3>
                       {!a.archived && (
-                        <button onClick={() => edit(newItem('rates', a))}>
+                        <button onClick={() => edit(newItem('rates', a, props.baselineDate))}>
                           <Plus />
                           Tasso
                         </button>
@@ -1191,7 +1594,7 @@ export function Terms(props: Props) {
                     <div className="between">
                       <h3>Bollo e commissioni</h3>
                       {!a.archived && (
-                        <button onClick={() => edit(newItem('duties', a))}>
+                        <button onClick={() => edit(newItem('duties', a, props.baselineDate))}>
                           <Plus />
                           Profilo di bollo
                         </button>

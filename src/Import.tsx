@@ -176,6 +176,16 @@ export function Tools({ data, save, go, showDemo }: Props & { showDemo: () => vo
           {message}
         </div>
       )}
+      <section className="panel between">
+        <div>
+          <h2>Situazione iniziale e periodi</h2>
+          <p>Imposta saldi, vincoli e debiti iniziali o consolida i mesi verificati.</p>
+        </div>
+        <div className="row">
+          <button onClick={() => go('baseline')}>Situazione iniziale</button>
+          <button onClick={() => go('periods')}>Periodi</button>
+        </div>
+      </section>
       <section className="stack panel">
         <h2>Importa estratto conto</h2>
         {!source && (

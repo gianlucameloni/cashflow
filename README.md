@@ -24,6 +24,8 @@ Dopo la prima release puoi sostituire `edge` con `stable` oppure fissare la vers
 
 ## Prima configurazione
 
+Puoi partire da **Situazione iniziale** per impostare insieme saldi, carte, vincoli preesistenti, interessi, patrimonio e ricorrenze. In **Periodi** puoi consolidare i mesi verificati. La [guida alla situazione iniziale](docs/guide/situazione-iniziale.md) spiega come evitare duplicati, applicare variazioni con decorrenza e riaprire lo storico.
+
 1. In **Conti** crea un conto con il saldo all’inizio della giornata indicata. Scegli una data precedente al primo acquisto da importare. Se usi il saldo di oggi, evita di inserire di nuovo le operazioni già incluse.
 2. In **Carte di credito** scegli conto, data iniziale, chiusura e pagamento. Gli acquisti del giorno di chiusura fanno parte dell’estratto. Se il giorno di pagamento è uguale o precedente alla chiusura, l’addebito avviene nel mese successivo. Un giorno mancante diventa l’ultimo del mese.
 3. In **Categorie e regole** associa una parte della descrizione a esercente e categoria. In **Dati e backup** puoi importare CSV anche con intestazioni personalizzate. Associa le colonne e controlla i possibili duplicati prima di confermare. Seleziona un altro conto per i giroconti rilevati. Evita di importare come spesa l’addebito dell’estratto conto già generato da Cashflow.

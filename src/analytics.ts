@@ -1,4 +1,4 @@
-import type { Data, Entry, Asset, Row } from './types'
+import type { Data, Entry, Asset, Row } from './types.js'
 export type Range = { from: string; to: string }
 
 export function offsetDays(key: string, n: number) {

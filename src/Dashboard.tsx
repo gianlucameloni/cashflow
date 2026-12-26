@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import type { Data, Props, Row } from './types'
 import { project } from './yields'
-import { onDay, today, money, shift, forecast, entries } from './model'
+import { cardAt, onDay, today, money, shift, forecast, entries } from './model'
 import { wealthAt, offsetDays, spend, income, sum, splitEntries } from './analytics'
 import { Chart, labelDate } from './ui'
 export function timeline(data: Data, from: string, to: string, account = '', actual = false) {
@@ -154,7 +154,10 @@ export function Dashboard({
               separati dai tuoi.
             </p>
             <div className="row">
-              <button onClick={() => go('accounts')}>
+              <button onClick={() => go('baseline')}>
+                Configura situazione iniziale <ArrowRight />
+              </button>
+              <button className="light" onClick={() => go('accounts')}>
                 <Plus />
                 Aggiungi conto
               </button>
@@ -314,7 +317,7 @@ export function Dashboard({
                 </i>
                 <span>
                   {c.name}
-                  <small>{c.last4 ? '•••• ' + c.last4 : 'Chiusura il ' + c.close}</small>
+                  <small>{c.last4 ? '•••• ' + c.last4 : 'Chiusura il ' + cardAt(c, now).close}</small>
                 </span>
                 <ChevronRight />
               </button>

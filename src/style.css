@@ -1026,3 +1026,18 @@ input:disabled::file-selector-button {
   background: var(--line);
   cursor: inherit;
 }
+.closing-totals {
+  background: var(--bg);
+  padding: 6px 16px;
+  border-radius: 12px;
+}
+.closing-totals > div {
+  padding: 9px 0;
+}
+.closing-totals > div + div {
+  border-top: 1px solid var(--line);
+}
+.closing-totals > div:last-child {
+  color: var(--accent);
+  font-weight: 650;
+}

@@ -15,6 +15,21 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/i),
 const base = { id, name, start: date, color: color.optional(), archived: flag }
 export const schema = z.object({
   ...yieldFields,
+  baselineDate: date.optional(),
+  closings: z
+    .array(
+      z.object({
+        month: z.string().regex(/^(19|20|21)\d{2}-(0[1-9]|1[012])$/),
+        balances: z.array(z.object({ id, name, value: z.int() })),
+        cardDebt: z.int(),
+        locked: z.int(),
+        accrued: z.int(),
+        income: z.int(),
+        spending: z.int(),
+        net: z.int(),
+      }),
+    )
+    .optional(),
   accounts: z.array(
     z.object({
       ...base,
@@ -26,7 +41,20 @@ export const schema = z.object({
     }),
   ),
   cards: z.array(
-    z.object({ ...base, account: id, close: day, pay: day, limit: positive, last4: opt, circuit: opt }),
+    z.object({
+      ...base,
+      account: id,
+      close: day,
+      pay: day,
+      limit: positive,
+      last4: opt,
+      circuit: opt,
+      openingDebt: positive.optional(),
+      openingDue: date.optional(),
+      changes: z
+        .array(z.object({ start: date, account: id, close: day, pay: day, limit: positive }))
+        .optional(),
+    }),
   ),
   moves: z.array(
     z.object({
@@ -101,9 +129,22 @@ export function validate(data: Data) {
   validateYields(data)
   const banks = new Map(data.accounts.map((a) => [a.id, a]))
   const cards = new Map(data.cards.map((a) => [a.id, a]))
-  for (const c of data.cards)
+  for (const c of data.cards) {
     if (!banks.has(c.account) || banks.get(c.account)!.start > c.start)
       throw Error('Verifica il conto di addebito e la sua data iniziale')
+    if (c.openingDebt ? !c.openingDue || c.openingDue < c.start : !!c.openingDue)
+      throw Error('Verifica il debito iniziale e la data di addebito della carta')
+    let previous = c.start
+    for (const change of c.changes ?? []) {
+      if (
+        change.start <= previous ||
+        !banks.has(change.account) ||
+        banks.get(change.account)!.start > change.start
+      )
+        throw Error('Verifica le date delle condizioni e il conto di addebito della carta')
+      previous = change.start
+    }
+  }
   for (const [key, payment] of Object.entries(data.payments)) {
     const [card, close] = key.split(':')
     if (!cards.has(card) || !date.safeParse(close).success || payment.date < close)

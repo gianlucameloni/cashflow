@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   TrendingUp,
@@ -31,6 +31,8 @@ import {
   Layers,
   ChartColumn,
   ShieldCheck,
+  Flag,
+  CalendarCheck,
   X,
 } from 'lucide-react'
 import type { Data, Props } from './types'
@@ -47,6 +49,9 @@ import { labelDate } from './ui'
 import { Returns } from './Returns'
 import { Simulator } from './Simulator'
 import { Terms } from './Terms'
+import { Baseline } from './Baseline'
+import { Periods, BlockedChange } from './Periods'
+import { checkClosingUpdate, ClosedHistoryError, lastClosed } from './closing'
 import './style.css'
 
 const pages = [
@@ -71,6 +76,8 @@ const pages = [
   ['wealth', 'Patrimonio netto', ChartColumn, 'Patrimonio'],
   ['assets', 'Attività e passività', Layers],
   ['categories', 'Categorie e regole', Tags, 'Preferenze'],
+  ['baseline', 'Situazione iniziale', Flag],
+  ['periods', 'Periodi', CalendarCheck],
   ['settings', 'Dati e backup', Settings],
 ] as const
 function App() {
@@ -86,6 +93,15 @@ function App() {
     [compact, collapse] = useState(false),
     [privateMode, hide] = useState(false),
     [dark, theme] = useState(localStorage.theme === 'dark')
+  const dirty = useRef(false)
+  const [blocked, block] = useState<Data>()
+  function canLeave(next: string) {
+    if (next === 'baseline' || !dirty.current) return true
+    if (!confirm('Uscire senza salvare la situazione iniziale? Le modifiche in bozza andranno perse.'))
+      return false
+    dirty.current = false
+    return true
+  }
   useEffect(() => {
     fetch('/api')
       .then(async (r) => {
@@ -93,7 +109,23 @@ function App() {
         sync(await r.json())
       })
       .catch(() => warn('Archivio non raggiungibile. Ricarica la pagina.'))
-    window.onhashchange = () => navigate(location.hash.slice(1) || 'home')
+    const route = () => {
+      const next = location.hash.slice(1) || 'home'
+      if (canLeave(next)) navigate(next)
+      else history.replaceState(null, '', '#baseline')
+    }
+    const unload = (e: BeforeUnloadEvent) => {
+      if (dirty.current) {
+        e.preventDefault()
+        e.returnValue = true
+      }
+    }
+    window.addEventListener('hashchange', route)
+    window.addEventListener('beforeunload', unload)
+    return () => {
+      window.removeEventListener('hashchange', route)
+      window.removeEventListener('beforeunload', unload)
+    }
   }, [])
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -103,31 +135,44 @@ function App() {
   document.documentElement.classList.toggle('private', privateMode)
   const [focusAccount, focus] = useState<string>()
   const go = (s: string, id?: string) => {
+    if (!canLeave(s)) return
     focus(id)
     drawer(false)
     location.hash = s
     navigate(s)
   }
-  const save = async (next: Data) => {
+  const save = async (next: Data, reopenFrom?: string) => {
     if (!snapshot || busy) return false
     wait(true)
     warn('')
     try {
-      if (example) {
+      const current = example ?? snapshot.data
+      if (example || lastClosed(current) || lastClosed(next)) {
         const checked = schema.safeParse(next)
         if (!checked.success) throw Error('Campo non valido: ' + checked.error.issues[0].path.join('.'))
         validate(checked.data)
-        tryDemo(checked.data)
-      } else {
-        const r = await fetch('/api', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: next, version: snapshot.version }),
-        })
-        const json = await r.json()
-        if (!r.ok) throw Error(json.message || 'Salvataggio non riuscito')
-        sync(json)
+        try {
+          checkClosingUpdate(schema.parse(current), checked.data, reopenFrom)
+        } catch (e) {
+          if (e instanceof ClosedHistoryError) {
+            block(checked.data)
+            return false
+          }
+          throw e
+        }
+        if (example) {
+          tryDemo(checked.data)
+          return true
+        }
       }
+      const r = await fetch('/api', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: next, version: snapshot.version, reopenFrom }),
+      })
+      const json = await r.json()
+      if (!r.ok) throw Error(json.message || 'Salvataggio non riuscito')
+      sync(json)
       return true
     } catch (e) {
       warn((e as Error).message)
@@ -209,10 +254,12 @@ function App() {
             >
               {dark ? <Sun /> : <Moon />}
             </button>
-            <button className="primary" aria-label="Nuovo movimento" onClick={() => show(true)}>
-              <Plus />
-              <span className="desktop">Nuovo movimento</span>
-            </button>
+            {page !== 'baseline' && (
+              <button className="primary" aria-label="Nuovo movimento" onClick={() => show(true)}>
+                <Plus />
+                <span className="desktop">Nuovo movimento</span>
+              </button>
+            )}
           </div>
         </header>
         <div className="content" key={page + !!example}>
@@ -221,6 +268,7 @@ function App() {
               Demo · le modifiche sono temporanee
               <button
                 onClick={() => {
+                  if (!canLeave('home')) return
                   tryDemo(undefined)
                   go('home')
                   setMonth(today().slice(0, 7))
@@ -230,7 +278,38 @@ function App() {
               </button>
             </div>
           )}
-          {['returns', 'interest', 'maturities'].includes(page) ? (
+          {lastClosed(props.data) &&
+            [
+              'calendar',
+              'moves',
+              'recurring',
+              'budget',
+              'settings',
+              'baseline',
+              'rates',
+              'locks',
+              'interest',
+            ].includes(page) && (
+              <div className="demo between">
+                <span>
+                  Storico consolidato fino a{' '}
+                  {labelDate(lastClosed(props.data) + '-01', { month: 'long', year: 'numeric' })}
+                </span>
+                <button onClick={() => go('periods')}>
+                  Gestisci periodi <CalendarCheck />
+                </button>
+              </div>
+            )}
+          {page === 'baseline' ? (
+            <Baseline
+              {...props}
+              onDirtyChange={(value) => {
+                dirty.current = value
+              }}
+            />
+          ) : page === 'periods' ? (
+            <Periods {...props} />
+          ) : ['returns', 'interest', 'maturities'].includes(page) ? (
             <Returns {...props} />
           ) : ['rates', 'locks'].includes(page) ? (
             <Terms {...props} />
@@ -266,6 +345,7 @@ function App() {
           onClose={() => show(false)}
         />
       )}
+      {blocked && <BlockedChange before={props.data} after={blocked} close={() => block(undefined)} />}
       {error && (
         <button role="alert" className="error" onClick={() => warn('')}>
           {error}

@@ -68,3 +68,20 @@ Rates, locks, duty profiles and value dates are optional JSON fields.
 Existing ledgers need no SQL rewrite. Back up before rolling back to a
 version that would discard these fields on save. See the [calculation
 guide](guide/rendimenti.md) for dates, rounding and reconciliation.
+
+## Opening balances and closed periods
+
+The baseline wizard stages a complete ledger in memory. Confirmation uses the
+same versioned write as ordinary edits. The reference date sets defaults, while
+each account and card has its own start. Opening card debt creates a separate
+bill with no purchase lines. Existing deposits replay pre-opening accruals and
+exits without inserting historical transactions. Dated card and deposit terms
+are effective on their first day. A new recurring segment starts at the next
+eligible occurrence.
+
+Each closing records a month-end summary in the ledger. The API compares dated
+inputs through the latest closing and recomputes new summaries, including
+those supplied by a restore. The version check and conditional write still
+reject conflicting changes. An explicit reopenFrom request may only remove
+the selected closing and later closings in a separate write. See the
+[opening and closing guide](guide/situazione-iniziale.md).

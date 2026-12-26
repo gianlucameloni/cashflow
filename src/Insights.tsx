@@ -480,11 +480,11 @@ function Goals({ data, save }: Props) {
 const assets = ['Investimenti', 'Immobile', 'Veicolo', 'Credito', 'Bene materiale', 'Altra attività']
 const debts = ['Mutuo', 'Prestito', 'Finanziamento', 'Altro debito']
 
-function Wealth({ data, save, page }: Props) {
+function Wealth({ data, save, page, baselineDate }: Props) {
   const [draft, set] = useState<Asset>()
   const [duration, span] = useState(12)
   const { legend, yAxis, axisLabel } = chartText()
-  const [at, select] = useState(today())
+  const [at, select] = useState(baselineDate ?? today())
   const [error, warn] = useState('')
   const dateKey = at && at <= today() && at >= '1901-01-01' ? at : today()
   const capital = useMemo(

@@ -1,9 +1,17 @@
 import { useState, type FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Props, Move, Frequency } from './types'
-import { billing, cents, money, today, uid } from './model'
+import { billing, cardAt, statementId, cents, money, occurrences, today, uid } from './model'
 import { Modal } from './ui'
-import { addCategories, asSingle, categoryNames, replaceOccurrence, suggest, type Scope } from './financeOps'
+import {
+  addCategories,
+  asSingle,
+  categoryNames,
+  effectiveOccurrence,
+  replaceOccurrence,
+  suggest,
+  type Scope,
+} from './financeOps'
 import './finance.css'
 
 type FormProps = Props & {
@@ -79,7 +87,12 @@ export function CashInput({
 export function MoveForm(props: FormProps) {
   const { move, duplicate, date, series, onClose, go, data } = props
   const editing = duplicate ? undefined : move
-  const [scope, setScope] = useState<Scope>(editing?.frequency && !series ? 'one' : 'series')
+  const [scope, setScope] = useState<Scope>(editing?.frequency ? (series ? 'future' : 'one') : 'series')
+  const [cutover, chooseDate] = useState(today())
+  const pivot =
+    editing?.frequency && series && scope === 'future'
+      ? cutover && effectiveOccurrence(editing, cutover)
+      : date
   if (!editing && ![...data.accounts, ...data.cards].some((a) => !a.archived)) {
     return (
       <Modal title={props.recurring ? 'Nuova ricorrenza' : 'Nuovo movimento'} onClose={onClose}>
@@ -120,21 +133,39 @@ export function MoveForm(props: FormProps) {
   }
   if (duplicate)
     init = { ...asSingle(init, today()), batch: undefined, yieldKey: undefined, valueDate: undefined }
-  if (scope !== 'series') init = { ...init, start: date }
+  if (scope !== 'series' && pivot) init = { ...init, start: pivot }
   return (
     <Modal title={title} onClose={onClose}>
       <div className="fin-stack">
-        {editing?.frequency && !series && (
+        {editing?.frequency && (
           <label>
             Applica le modifiche a
             <select value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
-              <option value="one">Solo il {pretty(date)}</option>
-              <option value="future">Dal {pretty(date)} in poi</option>
-              <option value="series">Tutta la serie</option>
+              {!series && <option value="one">Solo il {pretty(date)}</option>}
+              <option value="future">
+                {series ? 'Da oggi o da una data futura' : 'Dal ' + pretty(date) + ' in poi'}
+              </option>
+              <option value="series">Correzione storica · tutta la serie</option>
             </select>
           </label>
         )}
-        <Editor key={scope} {...props} move={editing} scope={scope} init={init} />
+        {series && scope === 'future' && (
+          <label>
+            Modifica dal
+            <input type="date" min={today()} value={cutover} onChange={(e) => chooseDate(e.target.value)} />
+            <small>
+              Scegli la decorrenza prima di modificare i campi. Viene proposta la prima occorrenza utile.
+            </small>
+          </label>
+        )}
+        {pivot && (!series || scope !== 'future' || cutover >= today()) ? (
+          <Editor key={scope + pivot} {...props} date={pivot} move={editing} scope={scope} init={init} />
+        ) : (
+          <div role="status">
+            Nessuna occorrenza disponibile da questa data. Per modificare una serie terminata scegli la
+            correzione storica.
+          </div>
+        )}
       </div>
     </Modal>
   )
@@ -165,7 +196,8 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
   )
   const needsSecondAccount = transfer && !destinations.some((to) => sources.some((from) => from.id !== to.id))
   const blocked = !sources.length || needsSecondAccount
-  const card = data.cards.find((c) => c.id === draft.account)
+  const original = data.cards.find((c) => c.id === draft.account)
+  const card = original && cardAt(original, draft.start)
   const rule = suggest(data, draft.name)
   const categories = categoryNames(data)
   const frequency = draft.frequency
@@ -173,9 +205,19 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
   const delta = cents(value) - parts.reduce((sum, p) => sum + cents(p.value), 0)
   const patch = (p: Partial<Move>) => setDraft({ ...draft, ...p })
   const cycle = card && draft.start ? billing(card, draft.start) : undefined
-  const payment = card && cycle ? (data.payments[card.id + ':' + cycle.close]?.date ?? cycle.pay) : undefined
+  const payment =
+    card && cycle
+      ? (data.payments[statementId(original!, draft.start, cycle.close)]?.date ?? cycle.pay)
+      : undefined
   const status = draft.status ?? (draft.start > today() && !frequency ? 'planned' : 'confirmed')
   async function commit(next: Move | undefined) {
+    if (
+      next &&
+      move?.frequency &&
+      (scope === 'series' || (scope === 'future' && date < today())) &&
+      !confirm('Questa correzione ricalcola anche i movimenti passati e i relativi addebiti. Continuare?')
+    )
+      return
     const moves = move
       ? replaceOccurrence(data.moves, move, date, scope, next)
       : next
@@ -255,6 +297,27 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
             : 'Eliminare questo movimento?'
     if (confirm(question)) void commit(undefined)
   }
+  const impacts =
+    move?.frequency &&
+    scope !== 'one' &&
+    draft.start &&
+    (!custom || draft.interval) &&
+    (!draft.end || draft.end >= draft.start)
+      ? occurrences(
+          {
+            ...draft,
+            paused: false,
+            status: 'confirmed',
+            anchorDay:
+              frequency === init.frequency && draft.start === init.start
+                ? (move.anchorDay ?? +move.start.slice(-2))
+                : undefined,
+          },
+          draft.start,
+          draft.end || '2199-12-31',
+          3,
+        )
+      : []
   return (
     <form className="fin-stack" onSubmit={submit}>
       <div className="fin-fields">
@@ -545,6 +608,24 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
               </>
             )}
           </>
+        )}
+        {move?.frequency && scope !== 'one' && (
+          <div className="fin-wide fin-preview">
+            <strong>Anteprima ricorrenza</strong>
+            <div className="amount">
+              {money(Math.abs(move.value))} →{' '}
+              {Number.isFinite(cents(value)) ? money(Math.abs(cents(value))) : '—'} · {rhythm(draft)}
+            </div>
+            <div>
+              Prime date{draft.paused ? ' alla ripresa' : ''} ·{' '}
+              {impacts.length ? impacts.map(pretty).join(' · ') : 'nessuna'}
+            </div>
+            <small>
+              {scope === 'series'
+                ? 'La correzione interessa tutto il periodo della serie.'
+                : 'Le occorrenze precedenti al ' + pretty(date) + ' restano invariate.'}
+            </small>
+          </div>
         )}
         <label className="fin-check">
           <input

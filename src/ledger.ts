@@ -20,7 +20,7 @@ export function cents(str: string) {
   const s = raw.includes(',') ? raw.replaceAll('.', '').replace(',', '.') : raw
   return /^[+-]?(?:\d+|\d*\.\d{1,2})$/.test(s) ? Math.round(+s * 100) : NaN
 }
-export function occurrences(item: Move, from: string, to: string) {
+export function occurrences(item: Move, from: string, to: string, limit = Infinity) {
   const { start, frequency, interval = 1, end, skip = [] } = item
   const result: string[] = []
   if (start > to || item.status === 'cancelled' || (end && end < from) || interval < 1) return result
@@ -47,19 +47,41 @@ export function occurrences(item: Move, from: string, to: string) {
     }
     if (d.length !== 10 || d > to || (end && d > end) || (item.paused && d >= (item.pausedFrom || now))) break
     if (d >= from && !exceptions.has(d)) result.push(d)
-    if (!frequency) break
+    if (!frequency || result.length >= limit) break
   }
   return result
 }
+// Conditions follow the purchase, even when the debit falls after a subsequent change.
+export function cardAt(card: Card, date: string): Card {
+  const term = card.changes?.findLast((c) => c.start <= date)
+  if (!term) return card
+  return { ...card, account: term.account, close: term.close, pay: term.pay, limit: term.limit }
+}
+
 export function billing(card: Card, date: string) {
+  card = cardAt(card, date)
   let month = date.slice(0, 7)
   if (date > onDay(month, card.close)) month = shift(month, 1)
   const close = onDay(month, card.close)
   return { close, pay: onDay(card.pay > card.close ? month : shift(month, 1), card.pay) }
 }
+// Preserve existing statement keys and payment overrides. A limit change alone
+// never creates a second bill. Different payment terms can share a closing date.
+export function statementId(card: Card, date: string, close: string) {
+  let previous: Pick<Card, 'account' | 'close' | 'pay'> = card
+  let suffix = ''
+  for (const term of card.changes ?? []) {
+    if (term.start > date) break
+    if (term.account !== previous.account || term.pay !== previous.pay || term.close !== previous.close)
+      suffix = ':' + term.start
+    previous = term
+  }
+  return card.id + ':' + close + suffix
+}
 function expand(data: Data, item: Move, from: string, to: string): Entry[] {
-  const card = data.cards.find((c) => c.id === item.account)
+  const original = data.cards.find((c) => c.id === item.account)
   return occurrences(item, from, to).map((date) => {
+    const card = original && cardAt(original, date)
     const cycle = card && billing(card, date)
     return {
       item,
@@ -67,7 +89,7 @@ function expand(data: Data, item: Move, from: string, to: string): Entry[] {
       account: card?.account ?? item.account,
       sum: item.value,
       card,
-      pay: cycle && (data.payments[card!.id + ':' + cycle.close]?.date ?? cycle.pay),
+      pay: cycle && (data.payments[statementId(original!, date, cycle.close)]?.date ?? cycle.pay),
     }
   })
 }
@@ -111,6 +133,7 @@ export function rawForecast(
     accounts.map((a) => [a.id, a.start < from && (!actualOnly || a.start <= now) ? a.value : 0]),
   )
   const statements = new Map<string, Bill>()
+  const cardsById = new Map(data.cards.map((c) => [c.id, c]))
   let income = 0,
     expense = 0,
     debt = 0
@@ -127,6 +150,32 @@ export function rawForecast(
     if (sum > 0) income += sum
     else expense -= sum
   }
+  // Opening debt is carried in from outside the ledger. Only the settlement
+  // moves cash. No purchase, budget or new spending is inferred.
+  const openings = new Map<string, number>()
+  for (const card of data.cards) {
+    if (
+      !card.openingDebt ||
+      !card.openingDue ||
+      !balances.has(card.account) ||
+      card.start > to ||
+      (actualOnly && card.start > now)
+    )
+      continue
+    const id = card.id + ':' + card.start + ':opening'
+    const due = data.payments[id]?.date ?? card.openingDue
+    statements.set(id, {
+      id,
+      card,
+      close: card.start,
+      date: due,
+      sum: -card.openingDebt,
+      lines: [],
+      paid: data.payments[id]?.paid ?? due <= now,
+    })
+    if (card.start < from) debt += card.openingDebt
+    else openings.set(card.start, (openings.get(card.start) ?? 0) + card.openingDebt)
+  }
   for (const item of data.moves) {
     if (actualOnly && item.status === 'planned') continue
     for (const entry of expand(data, item, item.start, actualOnly && to > now ? now : to)) {
@@ -138,7 +187,7 @@ export function rawForecast(
       }
       if (!balances.has(account)) continue
       const { close } = billing(card, date),
-        id = card.id + ':' + close
+        id = statementId(cardsById.get(card.id)!, date, close)
       const bill: Bill = statements.get(id) ?? {
         id,
         card,
@@ -160,7 +209,7 @@ export function rawForecast(
     bill.lines.sort((a, b) => a.date.localeCompare(b.date))
     if (!actualOnly || bill.paid)
       book({
-        name: 'Addebito ' + bill.card.name,
+        name: (bill.lines.length ? 'Addebito ' : 'Debito iniziale · ') + bill.card.name,
         date: bill.date,
         account: bill.card.account,
         sum: bill.sum,
@@ -168,6 +217,7 @@ export function rawForecast(
       })
   }
   for (const row of rows) {
+    debt += openings.get(row.date) ?? 0
     for (const a of accounts)
       if (a.start === row.date && (!actualOnly || a.start <= now)) balances.set(a.id, a.value)
     for (const { account, sum, bill } of row.events) {
