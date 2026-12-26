@@ -1,3 +1,4 @@
+import { fundAt, validateFunds } from './funds'
 import { useState, type FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Props, Move, Frequency } from './types'
@@ -210,6 +211,29 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
       ? (data.payments[statementId(original!, draft.start, cycle.close)]?.date ?? cycle.pay)
       : undefined
   const status = draft.status ?? (draft.start > today() && !frequency ? 'planned' : 'confirmed')
+  const [fundId, chooseFund] = useState('')
+  const [portion, setPortion] = useState('')
+  const funds =
+    !move &&
+    kind === 'expense' &&
+    !frequency &&
+    draft.start &&
+    draft.start.length === 10 &&
+    draft.start < '2200' &&
+    status !== 'cancelled'
+      ? (data.funds ?? []).filter(
+          (f) =>
+            f.account === (card?.account ?? draft.account) &&
+            f.start <= draft.start &&
+            fundAt(f, draft.start) > 0,
+        )
+      : []
+  const fund = funds.find((f) => f.id === fundId)
+  const linked =
+    move &&
+    data.funds?.filter((f) =>
+      f.changes.some((c) => c.move === move.id && (scope !== 'one' || c.date === date)),
+    )
   async function commit(next: Move | undefined) {
     if (
       next &&
@@ -226,7 +250,21 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
     const names = next?.splits?.map((s) => s.category) ?? (next ? [next.category] : [])
     setBusy(true)
     try {
-      if (await save(addCategories({ ...data, moves }, names))) onClose()
+      const ledger = addCategories({ ...data, moves }, names)
+      if (next && fund) {
+        const used = portion.trim() ? cents(portion) : Math.min(-next.value, fundAt(fund, next.start))
+        if (!(used > 0)) return setError('Verifica la quota coperta dal fondo.')
+        const change = { date: next.start, value: -used, move: next.id }
+        ledger.funds = data.funds?.map((f) =>
+          f.id === fund.id ? { ...f, changes: [...f.changes, change] } : f,
+        )
+      }
+      try {
+        validateFunds(ledger)
+      } catch (e) {
+        return setError((e as Error).message)
+      }
+      if (await save(ledger)) onClose()
       else setError('Salvataggio non riuscito. Verifica le date e i dati inseriti.')
     } finally {
       setBusy(false)
@@ -635,6 +673,46 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
           />
           Importo stimato
         </label>
+        {funds.length > 0 && (
+          <label>
+            Usa un fondo virtuale
+            <select
+              className="amount"
+              value={fund?.id ?? ''}
+              onChange={(e) => {
+                chooseFund(e.target.value)
+                setPortion('')
+              }}
+            >
+              <option value="">Nessun fondo</option>
+              {funds.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} · {money(fundAt(f, draft.start))}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {fund && (
+          <label>
+            Quota coperta (€)
+            <input
+              className="amount"
+              inputMode="decimal"
+              value={portion}
+              onChange={(e) => setPortion(e.target.value)}
+              placeholder={
+                cents(value) > 0 ? euro(Math.min(cents(value), fundAt(fund, draft.start))) : 'Automatica'
+              }
+            />
+            <small>Se vuoto uso il minore tra spesa e fondo disponibile.</small>
+          </label>
+        )}
+        {!!linked?.length && (
+          <p className="fin-wide">
+            Fondi collegati · {linked.map((f) => f.name).join(', ')}. Modifica le quote da Fondi virtuali.
+          </p>
+        )}
         {!card && !frequency && (
           <label>
             Data valuta (facoltativa)

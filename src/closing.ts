@@ -37,16 +37,25 @@ function history(data: Data, month: string) {
   const through = (d?: string) => (d && d <= end ? d : undefined)
   const trades = data.invest?.trades.filter((t) => t.date <= end || through(t.due)) ?? []
   const plans =
-    data.invest?.plans
-      .filter(started)
-      .map(({ end: until, skip, ...p }) => ({
-        ...p,
-        end: through(until),
-        skip: (skip ?? []).filter(through).sort(),
-      })) ?? []
+    data.invest?.plans.filter(started).map(({ end: until, skip, ...p }) => ({
+      ...p,
+      end: through(until),
+      skip: (skip ?? []).filter(through).sort(),
+    })) ?? []
   const used = [...trades, ...plans]
   const quotes = data.invest?.quotes.filter((q) => q.date <= end) ?? []
   return {
+    funds: (data.funds ?? [])
+      .filter(started)
+      .map(({ monthly, changes, ...f }) => ({
+        ...f,
+        monthly:
+          monthly && started(monthly)
+            ? { ...monthly, end: monthly.end === end ? undefined : through(monthly.end) }
+            : undefined,
+        changes: changes.filter((c) => c.date <= end),
+      }))
+      .sort(byId),
     trades,
     plans,
     quotes,

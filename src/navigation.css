@@ -1,0 +1,98 @@
+nav .cf-group {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-block: 6px;
+}
+nav .cf-group svg {
+  width: 14px;
+  height: 14px;
+}
+nav .cf-group[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+nav .cf-search {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  min-height: 38px;
+}
+nav .cf-search kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: 11px;
+}
+nav .cf-star {
+  font-size: 12px;
+  min-height: 36px;
+}
+nav .cf-star[aria-pressed='true'] {
+  color: var(--accent);
+}
+.cf-folded {
+  display: none;
+}
+.cf-hits button {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+}
+.cf-hits button:hover {
+  background: var(--soft);
+}
+.cf-hits small,
+.archive-view small {
+  display: block;
+  color: var(--muted);
+}
+.cf-widget-controls {
+  display: flex;
+  justify-content: flex-end;
+}
+label.cf-widget-toggle {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 36px;
+  flex-direction: row;
+}
+.archive-view :is(.between, .row) {
+  flex-wrap: wrap;
+}
+.archive-view .lineitem {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 961px) {
+  .compact nav .cf-group,
+  .compact nav kbd,
+  .compact .cf-pinned {
+    display: none;
+  }
+  .compact .cf-folded {
+    display: block;
+  }
+}
+@media (max-width: 730px) {
+  header h1 {
+    overflow-wrap: anywhere;
+  }
+  nav .cf-group {
+    min-height: 38px;
+  }
+}
+.archive-view h2.amount {
+  overflow-wrap: anywhere;
+}
+nav .cf-search kbd {
+  white-space: nowrap;
+}
+@media (min-width: 1051px) {
+  .dashboard > section:only-child {
+    grid-column: 1/-1;
+  }
+}

@@ -75,6 +75,8 @@ export type Closing = {
   net: number
 }
 export type Data = {
+  funds?: import('./funds.js').Fund[]
+  reconciliations?: { account: string; date: string; value: number }[]
   invest?: import('./invest.js').Invest
   baselineDate?: string
   closings?: Closing[]

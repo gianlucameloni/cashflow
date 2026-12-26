@@ -95,3 +95,16 @@ before rounding to euro cents. performanceMath.ts tracks external flows across
 brokers. quotes.ts validates daily responses. The server refreshes missing
 open-period prices at startup and at 22:00 Europe/Rome using a conditional
 versioned write. Set credentials only on the server.
+
+## Archive and controls
+
+SQLite user_version 2 adds an atomic trigger retaining the previous 30 ledger
+snapshots, including automated price updates. The trigger calls describe_change
+on the application connection. Use the API for writes. Daily JSON files and
+pre-migration copies are separate from SQLite history. A restore is a normal
+conditional ledger write subject to closing checks. See the [recovery guide](guide/manutenzione.md).
+
+Virtual funds reserve cash in simulations without booking expenses. Bank
+references compare against actual end-of-day balances. CSV matches are applied
+only after review. Optional notifications use server-configured destinations.
+See [alerts](guide/notifiche.md) for disclosure settings and delivery limits.

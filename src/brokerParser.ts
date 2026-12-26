@@ -1,4 +1,6 @@
-import { dateKey, local, today, uid } from './ledger'
+import { dateKey, local, today, uid, occurrences } from './ledger'
+import { offsetDays } from './analytics'
+import { cashMoves } from './invest'
 import type { Invest, Trade } from './invest'
 
 export const fields = {
@@ -39,6 +41,11 @@ export function previewTrades(
 ) {
   const through = today()
   const seen = new Set(invest.trades.map(signature))
+  const schedules = cashMoves(invest).filter((m) => m.frequency)
+  const planned = invest.plans
+    .filter((p) => p.portfolio === portfolio)
+    .map((p) => ({ p, m: schedules.find((m) => m.investId === p.id)! }))
+  const existing = invest.trades.filter((t) => t.portfolio === portfolio)
   return rows.map((row, index) => {
     const get = (k: keyof Mapping) => (mapping[k] ? row[mapping[k]]?.trim() || '' : '')
     const parts = get('date')
@@ -81,6 +88,32 @@ export function previewTrades(
     const key = signature(trade)
     const duplicate = seen.has(key)
     if (!reason) seen.add(key)
-    return { index, trade, reason, duplicate, symbol }
+    const plans =
+      reason || sell
+        ? []
+        : planned
+            .filter(({ p }) => p.instrument === trade.instrument)
+            .flatMap(({ p, m }) =>
+              occurrences(m, offsetDays(date, -4), offsetDays(date, 4)).map((due) => ({
+                plan: p.id,
+                due,
+                amount: p.amount,
+                key: p.id + ':' + due,
+              })),
+            )
+    const warning = existing.some(
+      (t) => t.kind === 'opening' && t.instrument === trade.instrument && t.date >= date,
+    )
+      ? 'Controlla la posizione iniziale'
+      : existing.some(
+            (t) =>
+              t.kind === trade.kind &&
+              t.instrument === trade.instrument &&
+              t.date === date &&
+              t.quantity === trade.quantity,
+          )
+        ? 'Verifica eseguito simile'
+        : ''
+    return { index, trade, reason, duplicate, symbol, plans, warning }
   })
 }

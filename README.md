@@ -32,10 +32,20 @@ Puoi partire da **Situazione iniziale** per impostare insieme saldi, carte, vinc
 4. Registra le spese, gli accrediti e le ricorrenze. Un movimento confermato ricorrente entra nel consuntivo alla sua data. Un movimento previsto rimane fuori dal consuntivo finché non viene confermato. Puoi cambiare solo un’occorrenza o l’intera serie.
 5. In **Calendario** seleziona un giorno per leggere il saldo di ciascun conto dopo gli addebiti. In **Previsioni** simula una spesa anche a credito. Le proiezioni includono le operazioni previste ancora aperte e non interrogano le banche.
 
+## Controlli e pianificazione
+
+- **[Fondi virtuali e liquidità investibile](docs/guide/fondi.md)** per separare i risparmi destinati a uno scopo e verificare quanto rimane dopo gli impegni.
+- **[Riconciliazione](docs/guide/riconciliazione.md)** per controllare i saldi e abbinare i CSV a operazioni, giroconti, carte e PAC.
+- **[Centro notifiche](docs/guide/notifiche.md)** per avvisi e riepiloghi locali. Gli invii a ntfy, Telegram e webhook sono facoltativi e disattivati inizialmente.
+- **[Manutenzione](docs/guide/manutenzione.md)** per recuperare elementi cancellati, ripristinare copie, controllare l’archivio e leggere la versione Docker. Prima del passaggio a SQLite schema 2 conserva il backup e una copia del volume.
+
+Nel menu puoi richiudere i gruppi, salvare pagine preferite e cercare pagine, strumenti o operazioni con Ctrl+K o ⌘K. In Dashboard scegli **Personalizza** per selezionare le sezioni. Queste preferenze restano nel browser.
+
 ## Leggere i risultati
 
 In **Rendimenti** puoi configurare tassi e costi, gestire vincoli, riconciliare gli interessi e simulare la liquidità vincolabile. Vedi la [guida ai rendimenti](docs/guide/rendimenti.md) per esempi, convenzioni di calcolo e limiti delle stime.
 
+- **Indicatori** mostra dodici mesi di consuntivi, il risparmio, il costo giornaliero, la concentrazione delle entrate, il grafico dei flussi con gli ETF e il patrimonio a prezzi costanti con inflazione ipotetica. La variazione dei costi fissi confronta gli importi medi di voci ricorrenti comuni ai due periodi mantenendo le frequenze precedenti. Il risultato può includere cambiamenti dei consumi.
 - **Report** ed **Esercenti** mostrano i movimenti confermati fino a oggi. Confronta periodi, apri i dettagli dei grafici e salva i filtri. I periodi salvati hanno date fisse.
 - **Budget** considera l’acquisto alla data di spesa. Il pagamento della carta riduce la liquidità bancaria e il debito. Non genera una seconda spesa. Gli estratti sono considerati saldati alla scadenza salvo correzione manuale. Un saldo a credito è trattato come accredito alla scadenza.
 - **Patrimonio** somma i saldi e i valori manuali e sottrae i debiti. Le valutazioni sono di fine giornata. Per una rata puoi collegare la quota capitale a una passività esistente e classificare gli interessi come spesa. Inserisci il valore iniziale del debito prima della prima rata. Le quote successive aggiornano il capitale fino alla prossima valutazione. Le attività manuali si possono sostituire con posizioni in titoli.

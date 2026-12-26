@@ -37,7 +37,7 @@ type Edit = Pick<ComponentProps<typeof MoveForm>, 'date' | 'move' | 'duplicate' 
 function Ledger(props: Props) {
   const { data, save, month, setMonth } = props
   const recurring = props.page === 'recurring'
-  const [filter, setFilter] = useState(blank)
+  const [filter, setFilter] = useState({ ...blank, q: props.focusAccount ?? '' })
   const [edit, setEdit] = useState<Edit>()
   const [checked, select] = useState<string[]>([])
   const [more, setMore] = useState(false)

@@ -239,8 +239,8 @@ function Planner({ data, accounts }: Props & { accounts: Account[] }) {
           <p>
             Il massimo è il minore tra la disponibilità reale di oggi e il saldo libero minimo previsto fino
             alla vigilia della scadenza, meno soglia e margine. Non anticipo svincoli né conteggio futuri
-            interessi della giacenza libera sul conto selezionato. Considero gli altri vincoli e le rate delle
-            carte alla data di addebito.
+            interessi della giacenza libera sul conto selezionato. Considero gli altri vincoli, i fondi
+            virtuali e le rate delle carte alla data di addebito.
           </p>
           <p>
             La maggiorazione riguarda addebiti futuri e uscite incerte di oggi, esclusi giroconti, rettifiche
@@ -354,6 +354,9 @@ function Planner({ data, accounts }: Props & { accounts: Account[] }) {
                   </div>
                   <div className="between">
                     Budget residui accantonati <b className="amount">{money(-plan.minimum.budget)}</b>
+                  </div>
+                  <div className="between">
+                    Fondi virtuali <b className="amount">{money(-plan.minimum.funds)}</b>
                   </div>
                   <div className="between">
                     Variazione dello scenario <b className="amount">{money(-plan.minimum.stress)}</b>

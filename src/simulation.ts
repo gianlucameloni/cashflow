@@ -1,3 +1,4 @@
+import { reservedByDay } from './funds'
 import { budgetSummary, dayCount, matches, offsetDays, periodRange, splitEntries, sum } from './analytics'
 import { entries, forecast, onDay, shift } from './model'
 import type { Account, Data, Row } from './types'
@@ -76,6 +77,16 @@ export function simulationBase(data: Data, account: string, start: string) {
     rows.push(...forecast(conservative, m).rows.filter((r) => r.date >= start && r.date <= to))
   }
   const reserves = budgetReserves(conservative, start, to)
+  const budget = spreadBudget(reserves, start, to)
+  const funds = reservedByDay(
+    data,
+    account,
+    rows.map((r) => r.date),
+  )
+  return { start, rows, budget, reserves, funds, opening: actual.free?.[account] ?? actual.balances[account] }
+}
+
+function spreadBudget(reserves: ReturnType<typeof budgetReserves>, start: string, to: string) {
   const budget = new Map<string, number>()
   for (const reserve of reserves) {
     const period = periodRange(reserve.month)
@@ -90,7 +101,7 @@ export function simulationBase(data: Data, account: string, start: string) {
       budget.set(d, (budget.get(d) ?? 0) + allocated)
     }
   }
-  return { start, rows, budget, reserves, opening: actual.free?.[account] ?? actual.balances[account] }
+  return budget
 }
 
 export function capacities(base: ReturnType<typeof simulationBase>, account: Account, scenario: Assumptions) {
@@ -114,9 +125,10 @@ export function capacities(base: ReturnType<typeof simulationBase>, account: Acc
     const stress =
       Math.round((extra * scenario.uplift) / 100) +
       Math.round((excluded * (100 - scenario.uncertainShare)) / 100)
-    const free = balance - budget - stress
-    const floor = r.date === base.start ? Math.min(base.opening, free) : free
-    return { date: r.date, balance, free, floor, budget, stress }
+    const funds = base.funds.get(r.date) ?? 0
+    const free = balance - budget - stress - funds
+    const floor = r.date === base.start ? Math.min(base.opening - funds, free) : free
+    return { date: r.date, balance, free, floor, budget, stress, funds }
   })
   return horizons.map((months) => {
     const end = maturity(base.start, months)
@@ -187,4 +199,81 @@ export function ladder(start: string, months: number, principal: number, offer: 
     const end = maturity(start, Math.ceil((months * (i + 1)) / count))
     return { value, end, ...quote(start, end, value, { ...offer, rate }) }
   })
+}
+
+// A withdrawal today must be supportable every day on each source account.
+// Household budgets have no intrinsic account, so assign their uncommitted
+// balance to exactly one chosen account. Exclude interest on withdrawable cash.
+export function investible(data: Data, start: string, horizon: number, budgetAccount: string, margin = 0) {
+  const to = offsetDays(start, horizon - 1)
+  const active = data.accounts.filter((a) => a.start <= start && !a.archived)
+  const actual = forecast(data, start.slice(0, 7), '', true).rows[+start.slice(-2) - 1]
+  const conservative = {
+    ...data,
+    rates: [],
+    moves: data.moves.flatMap((m) => {
+      if (m.value <= 0 || m.to || data.cards.some((c) => c.id === m.account)) return [m]
+      if (m.status === 'planned') return []
+      // A confirmed estimate from a previous period is already in cash.
+      if (!m.estimated || (m.end && m.end < start)) return [m]
+      if (m.start >= start) return []
+      return [{ ...m, end: offsetDays(start, -1) }]
+    }),
+  }
+  const envelopes = budgetReserves(conservative, start, to)
+  const daily = spreadBudget(envelopes, start, to)
+  const rows: Row[] = []
+  const pending = new Map<string, number>()
+  for (let m = start.slice(0, 7); m <= to.slice(0, 7); m = shift(m, 1)) {
+    const plan = forecast(conservative, m)
+    rows.push(...plan.rows.filter((r) => r.date >= start && r.date <= to))
+    if (m === to.slice(0, 7)) {
+      // Reserve purchases due after the horizon, not future purchases in
+      // the remainder of this month. In-horizon bills are already in cash.
+      for (const b of plan.bills.filter((b) => b.date > to)) {
+        const value = b.lines.length
+          ? sum(
+              b.lines.filter((e) => e.date <= to),
+              (e) => e.sum,
+            )
+          : b.close <= to
+            ? b.sum
+            : 0
+        if (value < 0) pending.set(b.card.account, (pending.get(b.card.account) ?? 0) - value)
+      }
+    }
+  }
+  const accounts = active.map((account) => {
+    const funds = reservedByDay(
+      data,
+      account.id,
+      rows.map((r) => r.date),
+    )
+    const opening = actual.free?.[account.id] ?? actual.balances[account.id]
+    const threshold = Math.max(0, account.min ?? 0)
+    let budget = 0
+    const points = rows.map((r) => {
+      if (account.id === budgetAccount) budget += daily.get(r.date) ?? 0
+      const balance = r.free?.[account.id] ?? r.balances[account.id]
+      const protectedAmount = funds.get(r.date) ?? 0
+      const deferred = r.date === to ? (pending.get(account.id) ?? 0) : 0
+      const room = balance - budget - protectedAmount - deferred - threshold
+      const available = r.date === start ? Math.min(room, opening - protectedAmount - threshold) : room
+      return { date: r.date, balance, funds: protectedAmount, threshold, budget, deferred, available }
+    })
+    const minimum = points.reduce((a, b) => (a.available <= b.available ? a : b))
+    return { account, opening, points, minimum }
+  })
+  const total = sum(accounts, (a) => a.minimum.available)
+  const deficit = sum(accounts, (a) => Math.max(0, -a.minimum.available))
+  return {
+    accounts,
+    start,
+    to,
+    deficit,
+    total,
+    margin,
+    amount: Math.max(0, total - margin),
+    budget: sum([...daily.values()], (n) => n),
+  }
 }

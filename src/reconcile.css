@@ -1,0 +1,61 @@
+.verify-preview {
+  overflow: auto;
+  max-height: min(480px, 60dvh);
+}
+.verify-item {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: 22px minmax(0, 1.3fr) auto minmax(0, 1fr);
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.verify-item small {
+  display: block;
+  color: var(--muted);
+}
+.verify-item select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.verify-item input[type='checkbox'],
+.verify-filter input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+label.verify-filter {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 10px;
+}
+button.verify-balance {
+  display: grid;
+  justify-items: start;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  padding: 15px;
+  justify-content: stretch;
+  gap: 4px;
+}
+button.verify-balance[aria-pressed='true'] {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+@media (max-width: 850px) {
+  .verify-item {
+    grid-template-columns: 20px minmax(0, 1fr) minmax(0, auto);
+  }
+  .verify-item select,
+  .verify-item > small {
+    grid-column: 2/-1;
+  }
+}
+.private .verify-sensitive {
+  filter: blur(5px);
+}
