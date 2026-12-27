@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { StampDetails } from './StampDetails'
 import { cashStart } from './monitoring'
 import { useMemo, useState, type FormEvent } from 'react'
@@ -34,7 +35,7 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
   )
 }
 
-function Settlement({
+export function Settlement({
   data,
   save,
   event,
@@ -816,6 +817,7 @@ function Overview({
 }
 
 export function Returns(props: Props) {
+  const order = useListOrder()
   const { data, go, page, save } = props
   const now = today()
   const [account, setAccount] = useState('')
@@ -877,7 +879,7 @@ export function Returns(props: Props) {
               onChange={(e) => setAccount(e.target.value)}
             >
               <option value="">{data.accounts.length ? 'Tutti i conti' : 'Nessun conto'}</option>
-              {data.accounts.map((a) => (
+              {order('accounts', data.accounts).map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>

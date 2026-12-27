@@ -18,11 +18,15 @@ I grafici della liquidità partono dalla più recente tra la data del primo sald
 
 ## Ordine e salvataggio
 
-Conti e carte conservano la posizione che hanno in archivio, anche quando cambi nome o colore. I nuovi elementi vanno in fondo. Le viste ordinate per data o categoria continuano a seguire quel criterio.
+In **Conti**, **Carte di credito**, **Portafogli**, **Strumenti** e **Vincoli**, quando ci sono almeno due elementi puoi scegliere **Ordina per**. L’ordine iniziale segue l’archivio. I vincoli partono dalle scadenze più vicine, con precedenza al conto selezionato.
+
+Scegli **Manuale**, usa le frecce e premi **Salva ordine**. Con **Riordina** puoi cambiare la sequenza. I nuovi elementi vanno in fondo nell’ordine manuale e in quello di archivio. Il browser ricorda la scelta per ciascun elenco, separatamente dalla demo. La Dashboard e i selettori seguono le preferenze. Il conto proposto per i nuovi movimenti rimane invariato.
+
+I criteri con la freccia verso il basso mostrano prima i valori più alti. Gli importi seguono i dati di oggi. La liquidità libera esclude vincoli e uscite in attesa. Il valore dei titoli esclude il denaro del broker. Per le carte puoi scegliere il prossimo addebito previsto, con le carte senza addebiti in fondo.
 
 La barra in fondo al modulo segnala **Modifiche non salvate**. Usa **Salva** per applicarle. Se il modulo propone **Anteprima modifica**, controlla gli effetti e scegli **Conferma modifica**. Nella situazione iniziale questi passaggi aggiornano la bozza. Per registrarla in archivio scegli **Conferma e salva** nel riepilogo.
 
-In **Conti** e nella **Dashboard** il sottotitolo mostra la banca o il broker se hai compilato il campo e il nome è diverso dal titolo del conto. Trovi la tipologia aprendo la modifica del conto.
+In **Conti** e nella **Dashboard** il sottotitolo mostra la banca o il broker anche se coincide con il titolo, insieme alla tipologia. Se manca l’istituto, vedi la sola tipologia. Per un **Conto broker** l’importo indica il denaro presso il broker. I titoli sono nella **Panoramica ETF**.
 
 ## Colori di conti e carte
 

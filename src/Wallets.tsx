@@ -1,6 +1,8 @@
 import { BrandColor, brandStyle, defaultColor } from './BrandColor'
 import { liquidityWarnings, freeAt } from './liquidity'
-import { accountOptions, accountProvider } from './accountOptions'
+import { OrderControl, useListOrder } from './ListOrderControl'
+import { cardUsage } from './listOrder'
+import { accountOptions, accountTypes, accountSubtitle } from './accountOptions'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Nfc, CreditCard, Landmark, Pencil, Plus, Scale, Wallet } from 'lucide-react'
 import type { Account, Bill, Card, Data, Move, Props } from './types'
@@ -25,12 +27,6 @@ import { firstDebit, updateById, updateCardTerms } from './financeOps'
 import { DraftActions, HelpTip, Modal, Month, PrivateInput } from './ui'
 import { CashInput, MoveForm, euro, pretty } from './MoveForm'
 
-const accountTypes = {
-  current: 'Conto corrente',
-  cash: 'Contanti',
-  deposit: 'Conto deposito',
-  broker: 'Liquidità broker',
-}
 type WalletProps = Props & { item: Account | Card; close: () => void }
 
 function ChangePreview({
@@ -84,6 +80,7 @@ function ChangePreview({
 }
 
 function WalletEditor({ item, data, save, close }: WalletProps) {
+  const order = useListOrder()
   const original = 'limit' in item ? item : undefined
   const now = today()
   const defaultDate = item.start > now ? item.start : now
@@ -301,7 +298,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
               <label>
                 Conto di addebito
                 <select required value={form.account} onChange={(e) => patch({ account: e.target.value })}>
-                  {data.accounts
+                  {order('accounts', data.accounts)
                     .filter((a) => !a.archived || a.id === form.account)
                     .map((a) => (
                       <option key={a.id} value={a.id}>
@@ -792,7 +789,8 @@ export function Wallets(props: Props) {
   const firstBank =
     data.accounts.find((a) => !a.archived && (!props.baselineDate || a.start <= props.baselineDate)) ??
     data.accounts.find((a) => !a.archived)
-  const all = cards ? data.cards : data.accounts
+  const order = useListOrder()
+  const all = cards ? order('cards', data.cards) : order('accounts', data.accounts)
   const visible = all.filter((a) => showArchived || !a.archived)
   function create() {
     if (cards && !firstBank) return go('accounts')
@@ -816,6 +814,7 @@ export function Wallets(props: Props) {
       <div className="fin-between">
         <Month month={month} setMonth={setMonth} />
         <div className="fin-row">
+          <OrderControl group={cards ? 'cards' : 'accounts'} items={all} />
           {all.some((a) => a.archived) && (
             <label className="fin-check">
               <input type="checkbox" checked={showArchived} onChange={(e) => setArchived(e.target.checked)} />
@@ -844,7 +843,7 @@ export function Wallets(props: Props) {
       <div className="fin-bank-grid">
         {visible.map((a) => {
           const subtitle =
-            'limit' in a ? '' : [accountProvider(a), a.archived && 'Archiviato'].filter(Boolean).join(' · ')
+            'limit' in a ? '' : [accountSubtitle(a), a.archived && 'Archiviato'].filter(Boolean).join(' · ')
           const linked = data.cards.filter((c) => cardAt(c, now).account === a.id)
           const events = plan.rows.flatMap((r) => r.events.filter((e) => e.account === a.id))
           const editButton = (
@@ -876,12 +875,7 @@ export function Wallets(props: Props) {
           )
           if ('limit' in a) {
             const active = cardAt(a, now)
-            const reserved = pending
-              .filter((x) => x.item.account === a.id)
-              .reduce((n, x) => n + Math.max(0, -x.item.value), 0)
-            const outstanding =
-              reserved +
-              current.bills.filter((b) => b.card.id === a.id && !b.paid).reduce((s, b) => s - b.sum, 0)
+            const { reserved, outstanding } = cardUsage(a.id, pending, current.bills)
             const statements = next
               .filter(
                 (b) =>
@@ -1036,7 +1030,23 @@ export function Wallets(props: Props) {
                 </div>
               </div>
               <div>
-                <div className="fin-sub">{holds ? 'Disponibile stimato' : 'Saldo attuale'}</div>
+                <div className="fin-sub fin-balance-label">
+                  {a.kind === 'broker' ? (
+                    <>
+                      {holds
+                        ? 'Liquidità disponibile stimata presso il broker'
+                        : 'Liquidità presso il broker'}
+                      <HelpTip label="Liquidità presso il broker">
+                        Qui vedi il denaro sul conto del broker. In Portafogli trovi anche il valore dei
+                        titoli. Nel patrimonio la liquidità è conteggiata una sola volta.
+                      </HelpTip>
+                    </>
+                  ) : holds ? (
+                    'Disponibile stimato'
+                  ) : (
+                    'Saldo attuale'
+                  )}
+                </div>
                 <strong className="amount fin-money" style={{ fontSize: '1.85em' }}>
                   {money(holds ? actual.free![a.id] : balance)}
                 </strong>

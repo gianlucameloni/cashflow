@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { useMemo, useState } from 'react'
 import { Chart, PrivateInput } from './ui'
 import { chartText } from './ReportChart'
@@ -18,6 +19,7 @@ const dateLabel = (d: string) => d.split('-').reverse().join('/')
 const monthNames = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic']
 
 export function Performance({ data, go }: Props) {
+  const order = useListOrder()
   const [period, setPeriod] = useState<keyof typeof periods>('MAX')
   const [benchmark, compare] = useState('')
   const invest = data.invest ?? emptyInvest()
@@ -129,7 +131,7 @@ export function Performance({ data, go }: Props) {
                 Riferimento
                 <select value={benchmark} onChange={(e) => compare(e.target.value)}>
                   <option value="">Scegli uno strumento</option>
-                  {invest.instruments.map((i) => (
+                  {order('instruments', invest.instruments).map((i) => (
                     <option key={i.id} value={i.id}>
                       {i.ticker} · {i.market} · {i.name}
                     </option>

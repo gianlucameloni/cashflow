@@ -84,7 +84,10 @@ test('salvare il colore conserva ordine, conto proposto e importi', async ({ arc
   expect(totals(saved)).toEqual(totals(data))
 })
 
-test('istituto distinto dal titolo in Conti e Dashboard, broker modificabile', async ({ page, archive }) => {
+test('istituto anche uguale al titolo e tipologia in Conti e Dashboard, broker modificabile', async ({
+  page,
+  archive,
+}) => {
   const data = sample()
   data.accounts[0].kind = 'broker'
   data.accounts[1].bank = 'Istituto prova'
@@ -92,16 +95,98 @@ test('istituto distinto dal titolo in Conti e Dashboard, broker modificabile', a
   await archive.write(data)
   await visit(page, archive, 'accounts')
   const subtitles = page.locator('.fin-account-title + .fin-sub')
-  await expect(subtitles).toHaveText(['Istituto prova'])
+  await expect(subtitles).toHaveText([
+    'Conto broker',
+    'Istituto prova · Conto corrente',
+    'CONTO BETA · Conto corrente',
+  ])
   await page.getByRole('button', { name: 'Modifica Conto Zeta' }).tap()
   const form = page.getByRole('dialog')
   await form.getByLabel('Broker', { exact: true }).fill('Broker prova')
   await form.getByRole('button', { name: 'Salva conto' }).tap()
-  await expect(subtitles).toHaveText(['Broker prova', 'Istituto prova'])
+  await expect(subtitles).toHaveText([
+    'Broker prova · Conto broker',
+    'Istituto prova · Conto corrente',
+    'CONTO BETA · Conto corrente',
+  ])
   await page.getByRole('button', { name: 'Dashboard', exact: true }).tap()
   await expect(page.locator('.lineitem:has(.brand-tile) span small')).toHaveText([
-    'Broker prova',
-    'Istituto prova',
+    'Broker prova · Conto broker',
+    'Istituto prova · Conto corrente',
+    'CONTO BETA · Conto corrente',
   ])
   await expect(page.locator('.chart canvas').first()).toBeVisible()
+})
+
+test('ordine manuale e alfabetico persistono per elenco senza cambiare il conto proposto', async ({
+  archive,
+  page,
+}) => {
+  await archive.write(sample())
+  const initial = await archive.read()
+  await visit(page, archive, 'accounts')
+  const order = page.getByRole('combobox', { name: 'Ordina per' })
+  const dialog = page.getByRole('dialog')
+  const titles = page.locator('.fin-account-title h3')
+  await order.selectOption('az')
+  await expect(titles).toHaveText(['Conto Alfa', 'Conto Beta', 'Conto Zeta'])
+  await order.selectOption('manual')
+  await dialog.getByLabel('Sposta su Conto Zeta').tap()
+  await dialog.getByText('Annulla').tap()
+  await expect(order).toHaveValue('az')
+  await order.selectOption('manual')
+  await dialog.getByLabel('Sposta su Conto Zeta').tap()
+  await dialog.getByText('Salva ordine').tap()
+  await page.reload()
+  await expect(titles).toHaveText(['Conto Alfa', 'Conto Zeta', 'Conto Beta'])
+  await page.goto(archive.url + '/#cards')
+  await expect(order).toHaveValue('archive')
+  await order.selectOption('za')
+  await page.getByText('Nuova carta', { exact: true }).tap()
+  const picker = dialog.getByLabel('Conto di addebito')
+  await expect(picker.locator('option')).toHaveText(['Conto Alfa', 'Conto Zeta', 'Conto Beta'])
+  await expect(picker).toHaveValue('a0')
+  await dialog.getByText('Annulla').tap()
+  await page.goto(archive.url + '/#moves')
+  await expect(page.getByLabel('Conto o carta').locator('option')).toHaveText([
+    'Tutti gli strumenti',
+    'Conto Alfa',
+    'Conto Zeta',
+    'Conto Beta',
+    'Carta Zeta',
+    'Carta Beta',
+    'Carta Alfa',
+  ])
+  expect(await archive.read()).toEqual(initial)
+})
+
+test('modifica il portafoglio scelto dopo il riordino senza spostare i collegamenti', async ({
+  archive,
+  page,
+}) => {
+  const data = sample()
+  data.invest = {
+    portfolios: [
+      { id: 'p1', name: 'Zeta', account: 'a0' },
+      { id: 'p2', name: 'Alfa', account: 'a1' },
+    ],
+    instruments: [],
+    trades: [],
+    plans: [],
+    quotes: [],
+  }
+  await archive.write(data)
+  await visit(page, archive, 'portfolios')
+  await page.getByRole('combobox', { name: 'Ordina per' }).selectOption('az')
+  await expect(page.locator('.broker-desc strong')).toHaveText(['Alfa', 'Zeta'])
+  await page.getByRole('button', { name: 'Modifica Alfa' }).tap()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('Conto di regolamento')).toHaveValue('a1')
+  await dialog.getByLabel('Nome', { exact: true }).fill('Beta')
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).tap()
+  await expect(dialog).toBeHidden()
+  expect((await archive.read()).data.invest?.portfolios).toEqual([
+    data.invest.portfolios[0],
+    { ...data.invest.portfolios[1], name: 'Beta' },
+  ])
 })

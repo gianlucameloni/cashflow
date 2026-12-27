@@ -217,3 +217,78 @@ test('la spunta visibile senza debito non abilita il bollo né crea un addebito'
   for (const key of ['openingDebt', 'openingDue', 'openingInCycle', 'stamp'])
     expect(saved).not.toHaveProperty(key)
 })
+
+test('Movimenti distingue bollo stimato e bollo carta, filtra e riconcilia una sola volta', async ({
+  page,
+  archive,
+}) => {
+  await archive.write({
+    ...blank(),
+    accounts: [
+      { id: 'a', name: 'Corrente prova', start, value: 100000 },
+      { id: 'b', name: 'Deposito prova', start, value: 500000 },
+    ],
+    duties: [
+      {
+        id: 'd',
+        account: 'b',
+        start,
+        interval: 12,
+        kind: 'percent',
+        base: 'closing',
+        value: 0.2,
+        firstPeriodStart: '2026-01-01',
+      },
+    ],
+    cards: [
+      {
+        id: 'c',
+        name: 'Carta prova',
+        account: 'a',
+        start,
+        close: 31,
+        pay: 15,
+        limit: 150000,
+        openingDebt: 10000,
+        openingDue: '2027-01-15',
+        openingInCycle: true,
+        stamp: { amount: 200, threshold: 7747 },
+      },
+    ],
+  })
+  await visit(page, archive, 'moves', start)
+  const rows = page.locator('.fin-ledger')
+  const deposit = rows.filter({ hasText: 'Bollo · Deposito prova' })
+  const card = rows.filter({ hasText: 'Imposta di bollo estratto conto' })
+  const dialog = page.getByRole('dialog')
+  await expect(rows).toHaveCount(2)
+  await expect(card).toContainText('Addebito 15/01/2027')
+  await expect(card).toContainText('Previsto')
+  await expect(deposit).toContainText('Stimato')
+  await expect(deposit.getByRole('checkbox')).toHaveCount(0)
+  await deposit.getByRole('button', { name: /Dettagli stima/ }).tap()
+  await expect(dialog).toContainText('365/365 giorni')
+  await expect(dialog.getByText('Registra liquidazione')).toHaveCount(0)
+  await dialog.getByLabel('Chiudi').tap()
+  await page.getByText('Filtri', { exact: true }).tap()
+  await page.getByLabel('Nascondi stime').check()
+  await expect(rows).toHaveCount(1)
+  await expect(card).toBeVisible()
+  await page.getByRole('combobox', { name: 'Stato', exact: true }).selectOption('estimate')
+  await expect(rows).toHaveCount(1)
+  await expect(deposit).toBeVisible()
+  await page.getByLabel('Intervallo basato su').selectOption('booking')
+  await expect(rows).toHaveCount(0)
+  expect((await archive.read()).data.moves).toHaveLength(0)
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'))
+  await page.reload()
+  await deposit.getByRole('button', { name: /Dettagli stima/ }).tap()
+  await dialog.getByRole('button', { name: 'Registra liquidazione' }).tap()
+  await expect(dialog).toBeHidden()
+  await expect(deposit).toHaveCount(1)
+  await expect(deposit).toContainText('Contabilizzato')
+  const data = (await archive.read()).data
+  expect(data.moves).toHaveLength(1)
+  expect(data.moves[0]).toMatchObject({ value: -1000, account: 'b', category: 'Imposte' })
+  expect(data.moves[0].yieldKey).toBeTruthy()
+})

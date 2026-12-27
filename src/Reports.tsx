@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { replaceOrAppend } from './financeOps'
 import { cashStart, observedFrom } from './monitoring'
 import { useState, useMemo } from 'react'
@@ -86,7 +87,8 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
   const comparable = !!since && prev.from >= since
   const merchantsFilter = tags(data.moves.map((m) => m.merchant ?? ''))
   const tagFilter = tags(data.moves.flatMap((m) => m.tags ?? []))
-  const instruments = [...data.accounts, ...data.cards]
+  const order = useListOrder()
+  const instruments = [...order('accounts', data.accounts), ...order('cards', data.cards)]
   const instrument = (id: string) => instruments.find((a) => a.id === id)?.name ?? 'Altro'
   const base = useMemo(
     () =>

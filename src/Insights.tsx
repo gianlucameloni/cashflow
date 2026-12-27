@@ -1,3 +1,5 @@
+import { useListOrder } from './ListOrderControl'
+import { accountSubtitle } from './accountOptions'
 import { updateById } from './financeOps'
 import { cashStart, wealthStart } from './monitoring'
 import { book } from './invest'
@@ -534,6 +536,7 @@ const assets = ['Investimenti', 'Immobile', 'Veicolo', 'Credito', 'Bene material
 const debts = ['Mutuo', 'Prestito', 'Finanziamento', 'Altro debito']
 
 function Wealth({ data, save, page, baselineDate }: Props) {
+  const order = useListOrder()
   const [draft, set] = useState<Asset>()
   const [duration, span] = useState(12)
   const { legend, yAxis, axisLabel } = chartText()
@@ -729,14 +732,17 @@ function Wealth({ data, save, page, baselineDate }: Props) {
                 )}
               </strong>
             </div>
-            {data.accounts
+            {order('accounts', data.accounts)
               .filter((a) => a.start <= dateKey)
               .map((a) => {
                 const locked = latest.row.locked?.[a.id] ?? 0
                 return (
                   <div key={a.id}>
                     <div className="between">
-                      <span>{a.name}</span>
+                      <div>
+                        {a.name}
+                        <small className="account-subtitle">{accountSubtitle(a)}</small>
+                      </div>
                       <b className="amount">{money(latest.row.balances[a.id])}</b>
                     </div>
                     {locked > 0 && (
@@ -800,7 +806,7 @@ function Wealth({ data, save, page, baselineDate }: Props) {
                 <h2>Titoli inclusi nelle attività</h2>
                 <strong className="amount">{money(sum(positions, (p) => p.value))}</strong>
               </div>
-              {data.invest.portfolios.map((portfolio) => {
+              {order('portfolios', data.invest.portfolios).map((portfolio) => {
                 const holdings = positions.filter((p) => p.portfolio === portfolio.id)
                 if (!holdings.length) return null
                 const missing = holdings.filter((p) => !p.quoteDate)

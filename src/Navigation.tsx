@@ -1,3 +1,5 @@
+import { useListOrder } from './ListOrderControl'
+import { accountSubtitle } from './accountOptions'
 import { useEffect, useState } from 'react'
 import { ChevronDown, LockKeyhole, Search, Star, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import type { Data, Props } from './types'
@@ -22,18 +24,19 @@ function useList(key: string) {
 }
 type Page = readonly [string, string, LucideIcon, string?]
 type Result = { name: string; page: string; detail: string; month?: string; focus?: string }
-function matches(data: Data, q: string): Result[] {
+function matches(data: Data, q: string, order: ReturnType<typeof useListOrder>): Result[] {
   const results: Result[] = []
   const add = (name: string, page: string, detail: string, focus?: string, month?: string) => {
     if (results.length < 40 && (name + ' ' + detail).toLowerCase().includes(q))
       results.push({ name, page, detail, focus, month })
   }
-  for (const a of data.accounts) add(a.name, 'accounts', a.bank || 'Conto', a.id)
-  for (const c of data.cards) add(c.name, 'cards', 'Carta', c.id)
-  for (const i of data.invest?.instruments ?? []) add(i.name, 'instruments', i.ticker + ' · ' + i.isin)
+  for (const a of order('accounts', data.accounts)) add(a.name, 'accounts', accountSubtitle(a), a.id)
+  for (const c of order('cards', data.cards)) add(c.name, 'cards', 'Carta', c.id)
+  for (const i of order('instruments', data.invest?.instruments ?? []))
+    add(i.name, 'instruments', i.ticker + ' · ' + i.isin)
   for (const f of data.funds ?? []) add(f.name, 'funds', 'Fondo virtuale')
   for (const g of data.goals) add(g.name, 'goals', 'Obiettivo')
-  for (const l of data.locks ?? []) add(l.name, 'locks', 'Vincolo', l.account)
+  for (const l of order('locks', data.locks ?? [])) add(l.name, 'locks', 'Vincolo', l.account)
   for (const a of data.assets) add(a.name, 'assets', a.kind)
   for (const m of [...allMoves(data)].sort((a, b) => b.start.localeCompare(a.start))) {
     const detail = [m.start.split('-').reverse().join('/'), m.category, m.merchant, m.tags?.join(' ')]
@@ -72,7 +75,8 @@ export function Navigation({ pages, page, data, go, setMonth }: Props & { pages:
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
   const q = query?.toLowerCase().trim() ?? ''
-  const results = q ? matches(data, q) : []
+  const order = useListOrder()
+  const results = q ? matches(data, q, order) : []
   const filtered = pages.filter((p) => p[1].toLowerCase().includes(q))
   const destination = ([id, text, Icon]: Page, fav = false) => (
     <button

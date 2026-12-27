@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { freeAt } from './liquidity'
 import { StampDetails } from './StampDetails'
 import { cashStart, observedFrom } from './monitoring'
@@ -11,6 +12,7 @@ import { offsetDays } from './analytics'
 import { today, money, forecast, local, cents, uid, onDay } from './model'
 import type { Props, Move, Row } from './types'
 export function Calendar(props: Props & { date: string; setDate: (d: string) => void }) {
+  const order = useListOrder()
   const { data, month, setMonth, date, setDate, page } = props
   const [mode, view] = useState('Mese'),
     [account, filter] = useState(''),
@@ -46,7 +48,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
     setMonth(d.slice(0, 7))
     setDate(d)
   }
-  const cards = data.cards.filter(
+  const cards = order('cards', data.cards).filter(
     (c) => !account || c.account === account || c.changes?.some((t) => t.account === account),
   )
   const picker = (
@@ -60,7 +62,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
       aria-label="Conto corrente"
     >
       <option value="">{data.accounts.length ? 'Tutti i conti' : 'Nessun conto'}</option>
-      {data.accounts.map((a) => (
+      {order('accounts', data.accounts).map((a) => (
         <option key={a.id} value={a.id}>
           {a.name}
         </option>
@@ -222,12 +224,12 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
               </div>
             )}
             <strong>Saldi previsti a fine giornata</strong>
-            {Object.entries(r.balances)
-              .filter(([id]) => data.accounts.some((a) => a.id === id && a.start <= r.date))
-              .map(([id, n]) => (
+            {order('accounts', data.accounts)
+              .filter((a) => a.start <= r.date && r.balances[a.id] !== undefined)
+              .map(({ id, name }) => (
                 <div key={id} className="between muted daily-balance">
-                  {data.accounts.find((a) => a.id === id)?.name}
-                  <b className="amount">{money(n)}</b>
+                  {name}
+                  <b className="amount">{money(r.balances[id])}</b>
                   {(r.pending?.[id] || !!r.locked?.[id]) && (
                     <small>
                       Liberi <b className="amount">{money(freeAt(r, id))}</b>
@@ -428,6 +430,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
   )
 }
 function Simulation({ account, picker, data, go }: Props & { account: string; picker: React.ReactNode }) {
+  const order = useListOrder()
   const [range, horizon] = useState(90),
     [source, choose] = useState(data.accounts[0]?.id ?? ''),
     [value, change] = useState(''),
@@ -502,7 +505,7 @@ function Simulation({ account, picker, data, go }: Props & { account: string; pi
             Strumento
             <select value={source} onChange={(e) => choose(e.target.value)}>
               {!instrument && <option value="">Nessun conto disponibile</option>}
-              {[...data.accounts, ...data.cards].map((a) => (
+              {[...order('accounts', data.accounts), ...order('cards', data.cards)].map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>

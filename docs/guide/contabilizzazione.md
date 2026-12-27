@@ -36,6 +36,14 @@ Senza modifiche, i nuovi movimenti di oggi sono già contabilizzati. Puoi attiva
 - **Conto deposito**. Se lo svincolo viene accreditato su un altro conto puoi aggiungere i giorni di trasferimento dopo la liberazione del capitale.
 - **Investimenti**. Per un eseguito puoi indicare una data di regolamento successiva. Le quote cambiano alla data dell’operazione e il saldo del conto associato cambia al regolamento.
 
+## Stime bancarie in Movimenti
+
+In **Movimenti**, **Stimato** identifica gli importi calcolati dai contratti di conti e vincoli, inclusi interessi, ritenute, bollo e commissioni. Le stime sono già nelle previsioni. Apri la voce per controllare data, conto e importo. In **Filtri** scegli **Stato → Stimato** per isolarle o **Nascondi stime bancarie** per escluderle. Con il filtro per data contabile le stime sono escluse.
+
+Dalla data prevista, apri la voce e scegli **Collega movimento** se hai già importato l’operazione, oppure **Registra liquidazione** per inserire l’importo effettivo. Il movimento contabilizzato sostituisce la stima collegata. Finché non li colleghi, un movimento importato e la stima restano distinti. Puoi controllare gli abbinamenti anche in **Interessi**.
+
+Per la carta, **Previsto** indica il bollo sulla chiusura del ciclo. La data di addebito accanto alla voce indica quando il conto pagherà l’estratto comprensivo del bollo.
+
 ## Bollo sull’estratto della carta
 
 Apri **Carte di credito**, modifica la carta e scegli la decorrenza. Attiva **Imposta di bollo sull’estratto conto** solo se il tuo emittente te la addebita. L’opzione è disattivata per impostazione iniziale. Verifica le condizioni contrattuali. Per una carta emessa dalla stessa banca del conto di addebito il bollo può essere già assorbito da quello del conto.

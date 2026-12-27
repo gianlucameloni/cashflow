@@ -38,6 +38,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Data, Props } from './types'
+import { ListOrderProvider } from './ListOrderControl'
 import { demo } from './demo'
 import { today } from './model'
 import { schema, validate } from './schema'
@@ -470,6 +471,12 @@ function App() {
       )}
     </div>
   )
-  return <ScreenContext.Provider value={{ error, privateMode }}>{screen}</ScreenContext.Provider>
+  return (
+    <ScreenContext.Provider value={{ error, privateMode }}>
+      <ListOrderProvider data={props.data} demo={!!example}>
+        {screen}
+      </ListOrderProvider>
+    </ScreenContext.Provider>
+  )
 }
 createRoot(document.getElementById('root')!).render(<App />)

@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { useEffect, useState } from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
 import type { quoteService } from './quotes'
@@ -19,6 +20,7 @@ export function SyncQuotes({
   version: number
   sync: (s: Snapshot) => void
 }) {
+  const order = useListOrder()
   type Service = ReturnType<typeof quoteService>
   const [options, replace] = useState<ReturnType<Service['options']>>([])
   const [id, choose] = useState('')
@@ -114,7 +116,7 @@ export function SyncQuotes({
                   show(undefined)
                 }}
               >
-                {options.map((o) => (
+                {order('instruments', options).map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.holding ? o.holding + ' → ' + o.symbol : o.symbol + ' · ' + o.market} ·{' '}
                     {o.provider === 'eodhd' ? 'EODHD' : 'Twelve Data'}
@@ -189,6 +191,7 @@ const pct = (n: number) => n.toLocaleString('it-IT', { style: 'percent', maximum
 const signed = (n: number) => (n > 0 ? '+' : '') + money(n)
 
 export function Investments({ data, go }: Props) {
+  const order = useListOrder()
   const [id, select] = useState('')
   const inv = data.invest ?? emptyInvest()
   const now = today()
@@ -199,7 +202,7 @@ export function Investments({ data, go }: Props) {
   const realized = sum(positions, (p) => p.realized)
   const liquid = forecast(data, now.slice(0, 7), '', true).rows[+now.slice(-2) - 1].balances
   const linked = new Set(inv.portfolios.filter((p) => !id || p.id === id).map((p) => p.account))
-  const accounts = data.accounts.filter((a) => linked.has(a.id))
+  const accounts = order('accounts', data.accounts).filter((a) => linked.has(a.id))
   const brokers = accounts.filter((a) => a.kind === 'broker')
   const banks = accounts.filter((a) => a.kind !== 'broker')
   const unsettled = pendingEntries(data, now).filter(
@@ -211,7 +214,7 @@ export function Investments({ data, go }: Props) {
     <>
       {brokers.map((a) => (
         <div className="fin-between" key={a.id}>
-          <span>Liquidità broker · {a.name}</span>
+          <span>Liquidità presso il broker · {a.name}</span>
           <b className="amount">{money(liquid[a.id] ?? 0)}</b>
         </div>
       ))}
@@ -309,7 +312,7 @@ export function Investments({ data, go }: Props) {
       <div className="between">
         <select aria-label="Portafoglio" value={id} onChange={(e) => select(e.target.value)}>
           <option value="">Tutti i portafogli</option>
-          {inv.portfolios.map((p) => (
+          {order('portfolios', inv.portfolios).map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
