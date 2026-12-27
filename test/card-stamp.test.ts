@@ -94,3 +94,62 @@ it('segue la contabilizzazione nel ciclo successivo e lascia invariata la second
   expect(forecast(d, '2024-02').bills.map((b) => b.sum)).toEqual([-8000, -8200])
   expect(entries(d, '2024-02-29', '2024-02-29').map((e) => e.sum)).toEqual([-200])
 })
+
+function openCycle(...moves: Move[]) {
+  const data = ledger(...moves)
+  Object.assign(data.cards[0], { openingDebt: 60000, openingDue: '2024-02-15', openingInCycle: true })
+  validate(data)
+  return data
+}
+
+it('primo ciclo aperto, bollo alla chiusura e un solo pagamento senza duplicare la spesa iniziale', () => {
+  const d = openCycle()
+  const jan = forecast(d, '2024-01')
+  expect(jan.rows[29].cardDebt).toBe(60000)
+  expect(jan.rows[30].cardDebt).toBe(60200)
+  expect(closing(d, '2024-01')).toMatchObject({ spending: 200, net: 39800, cardDebt: 60200 })
+  const items = entries(d, '2024-01-31', '2024-02-29')
+  expect(items.map((e) => e.sum)).toEqual([-200])
+  const b = { id: 'tax', category: 'Imposte', month: '2024-01', value: 1000 }
+  expect(budgetSummary(b, [b], items, '2024-01-30')).toMatchObject({ spent: 0, reserved: 200 })
+  const feb = forecast(d, '2024-02', 'bank')
+  expect(feb.rows[14].events.map((e) => e.sum)).toEqual([-60200])
+  expect(feb.rows[14].cardDebt).toBe(0)
+  expect(wealthAt([], feb.rows[13]).net).toBe(wealthAt([], feb.rows[14]).net)
+  expect(closing(d, '2024-02').spending).toBe(0)
+  expect(() => validate({ ...d, cards: [{ ...d.cards[0], openingDue: '2024-01-25' }] })).toThrow()
+})
+
+it('aggrega debito iniziale, acquisti e rimborsi del medesimo ciclo, rispetta la soglia e il bollo importato', () => {
+  const d = openCycle({ ...purchase, value: -1000 })
+  d.cards[0].openingDebt = 6747
+  const totals = () => forecast(d, '2024-02').bills.map((b) => b.sum)
+  expect(totals()).toEqual([-7747])
+  d.cards[0].openingDebt++
+  expect(totals()).toEqual([-7948])
+  d.moves.push({ ...purchase, id: 'refund', kind: 'refund', value: 1 })
+  expect(totals()).toEqual([-7747])
+  d.moves[0].value = -2000
+  d.moves.push({ ...purchase, id: 'manual', name: 'Bollo', value: -200 })
+  expect(totals()).toEqual([-8947])
+  expect(entries(d, start, '2024-01-31').some((e) => e.item.automaticStamp)).toBe(false)
+  d.cards[0].openingInCycle = false
+  expect(totals()).toEqual([-6748, -2199])
+})
+
+it('mantiene la data scelta e separa le spese del ciclo successivo anche a cavallo di mese', () => {
+  const d = openCycle({ ...purchase, start: '2024-02-05' }, { ...purchase, id: 'next', start: '2024-02-06' })
+  Object.assign(d.cards[0], { start: '2024-01-27', close: 5, openingDue: '2024-02-20' })
+  expect(forecast(d, '2024-01').rows.at(-1)?.cardDebt).toBe(60000)
+  const feb = forecast(d, '2024-02')
+  expect(feb.bills.map((b) => [b.date, b.sum])).toEqual([
+    ['2024-02-20', -68200],
+    ['2024-03-15', -8200],
+  ])
+  expect(entries(d, '2024-02-05', '2024-02-05').map((e) => [e.pay, e.sum])).toEqual([
+    ['2024-02-20', -8000],
+    ['2024-02-20', -200],
+  ])
+  d.payments['card:2024-02-05'] = { date: '2024-02-22', paid: true }
+  expect(forecast(d, '2024-02').rows[21].events.map((e) => e.sum)).toEqual([-68200])
+})

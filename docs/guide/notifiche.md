@@ -2,7 +2,8 @@
 
 Il centro funziona anche senza collegamenti esterni. Gli avvisi si ricavano dai dati presenti quando apri la pagina e si aggiornano quando l’archivio cambia. Seleziona un avviso per raggiungere la sezione collegata.
 
-- **Liquidità** mostra per ogni conto attivo il primo giorno sotto la soglia configurata nei prossimi 30 giorni, incluso oggi. Il saldo segue la previsione di fine giornata, escluso il capitale vincolato. Senza una soglia impostata il confronto è con zero.
+- **Liquidità insufficiente** indica la prima giornata dei prossimi 30 giorni, incluso oggi, in cui il conto scende sotto zero. L’importo indica quanto manca a fine giornata, dopo aver sottratto capitale vincolato e uscite in attesa. Conta la liquidità del singolo conto. Un saldo positivo su altri conti non copre il pagamento. Apri **Conti** o il giorno indicato in **Calendario** per controllare gli addebiti, inclusi bolli, commissioni, rate, carte e giroconti.
+- **Liquidità sotto soglia** segnala anche il primo saldo libero positivo o nullo inferiore alla soglia impostata prima di una possibile carenza.
 - **Carte** elenca gli addebiti di oggi e dei tre giorni successivi. La conferma esplicita del pagamento rimuove l’avviso.
 - **Budget** considera spese e impegni mensili e annuali, compreso il riporto. Ogni limite ha la propria soglia di avviso, inizialmente l’80%.
 - **Rendimenti** segnala svincoli e rinnovi entro sette giorni e l’ultimo giorno delle condizioni di remunerazione in vigore entro quindici. Se hai registrato una modifica futura conta anche il passaggio alle nuove condizioni.

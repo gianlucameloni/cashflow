@@ -1,3 +1,4 @@
+import { liquidityWarnings } from './liquidity.js'
 import {
   budgetSummary,
   income,
@@ -17,6 +18,7 @@ import type { Data, Row } from './types.js'
 export const alertTitles = {
   pending: 'Operazione ancora in attesa',
   cash: 'Liquidità sotto soglia',
+  shortfall: 'Liquidità insufficiente',
   card: 'Addebito carta',
   budget: 'Soglia di budget raggiunta',
   release: 'Svincolo di capitale',
@@ -34,6 +36,7 @@ export type Alert = {
   page: string
   detail?: string
   amount?: number
+  account?: string
   threshold?: number
   noPrice?: boolean
 }
@@ -67,19 +70,30 @@ export function notificationCenter(data: Data, day = today()): Center {
   }
   const bank = (id: string) => data.accounts.find((a) => a.id === id)?.name ?? ''
   for (const a of data.accounts) {
-    if (a.archived) continue
-    const free = (r: Row) => r.free?.[a.id] ?? r.balances[a.id]
-    const first = rows.find((r) => r.date >= a.start && free(r) < (a.min ?? 0))
-    if (first)
-      alerts.push({
-        kind: 'cash',
-        date: first.date,
-        label: a.name,
-        action: 'Previsioni',
-        page: 'forecast',
-        amount: free(first),
-        threshold: a.min ?? 0,
-      })
+    for (const warning of liquidityWarnings(a, rows)) {
+      alerts.push(
+        warning.shortfall
+          ? {
+              kind: 'shortfall',
+              date: warning.date,
+              label: a.name,
+              amount: -warning.free,
+              detail: warning.detail,
+              action: 'Vedi conto',
+              page: 'accounts',
+              account: a.id,
+            }
+          : {
+              kind: 'cash',
+              date: warning.date,
+              label: a.name,
+              action: 'Previsioni',
+              page: 'forecast',
+              amount: warning.free,
+              threshold: a.min ?? 0,
+            },
+      )
+    }
   }
   for (const r of rows) {
     if (r.date > offsetDays(day, 7)) break

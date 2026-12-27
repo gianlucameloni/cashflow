@@ -92,6 +92,35 @@ export function cardCycle(card: Card, item: Move, date: string) {
   const terms = cardAt(card, date)
   return billing({ ...terms, changes: undefined }, when)
 }
+export function paymentDate(data: Data, card: Card, date: string, cycle: ReturnType<typeof billing>) {
+  const id = statementId(card, date, cycle.close)
+  const initial =
+    card.openingInCycle &&
+    cycle.close === billing(card, card.start).close &&
+    id === card.id + ':' + cycle.close
+  return data.payments[id]?.date ?? (initial && card.openingDue ? card.openingDue : cycle.pay)
+}
+
+// An already closed opening statement has a separate id and includes any duty.
+// An open one shares the first purchase cycle, without inventing a purchase.
+function openingStatement(data: Data, card: Card, now: string): Bill {
+  const close = card.openingInCycle ? billing(card, card.start).close : card.start
+  const id = card.openingInCycle
+    ? statementId(card, card.start, close)
+    : card.id + ':' + card.start + ':opening'
+  const date = data.payments[id]?.date ?? card.openingDue!
+  return {
+    id,
+    card,
+    close,
+    date,
+    sum: -card.openingDebt!,
+    lines: [],
+    ...(card.openingInCycle ? { opening: card.openingDebt } : {}),
+    paid: data.payments[id]?.paid ?? date <= now,
+  }
+}
+
 function expand(data: Data, item: Move, from: string, to: string): Entry[] {
   const original = data.cards.find((c) => c.id === item.account)
   return occurrences(item, from, to).map((date) => {
@@ -103,7 +132,7 @@ function expand(data: Data, item: Move, from: string, to: string): Entry[] {
       account: card?.account ?? item.account,
       sum: item.value,
       card,
-      pay: cycle && (data.payments[statementId(original!, date, cycle.close)]?.date ?? cycle.pay),
+      pay: cycle && paymentDate(data, original!, date, cycle),
     }
   })
 }
@@ -150,14 +179,14 @@ export function isStatementDuty(item: Move) {
 // The stamp belongs to the statement at close, irrespective of the purchase or debit date.
 function statementDuty(original: Card, bill: Bill, now: string): Entry | undefined {
   const stamp = cardAt(original, bill.close).stamp
-  if (!stamp || !bill.lines.length) return
+  if (!stamp || (!bill.lines.length && !bill.opening)) return
   const alreadyCharged = (entry: Entry) => entry.sum < 0 && isStatementDuty(entry.item)
   const confirmed = bill.lines.filter((line) => stateAt(line.item, line.date, now) === 'confirmed')
   // An unconfirmed refund must not remove a duty already incurred on a closed statement.
   const incurred =
     bill.close <= now &&
     !confirmed.some(alreadyCharged) &&
-    confirmed.reduce((sum, line) => sum - line.sum, 0) > stamp.threshold
+    confirmed.reduce((sum, line) => sum - line.sum, bill.opening ?? 0) > stamp.threshold
   if (!incurred && (-bill.sum <= stamp.threshold || bill.lines.some(alreadyCharged))) return
   const item: Move = {
     id: 'stamp:' + bill.id,
@@ -188,6 +217,11 @@ export function cardDuties(data: Data, from: string, to: string): Entry[] {
   if (!cards.size || from > to) return []
   const statements = new Map<string, Bill>()
   const now = today()
+  for (const card of cards.values()) {
+    if (!card.openingInCycle || !card.openingDebt || card.start > to) continue
+    const bill = openingStatement(data, card, now)
+    if (bill.close >= from && bill.close <= to) statements.set(bill.id, bill)
+  }
   const previous = shift(from.slice(0, 7), -1) + '-01'
   for (const item of data.moves) {
     const card = cards.get(item.account)
@@ -300,17 +334,8 @@ export function rawForecast(
       (actualOnly && card.start > now)
     )
       continue
-    const id = card.id + ':' + card.start + ':opening'
-    const due = data.payments[id]?.date ?? card.openingDue
-    statements.set(id, {
-      id,
-      card,
-      close: card.start,
-      date: due,
-      sum: -card.openingDebt,
-      lines: [],
-      paid: data.payments[id]?.paid ?? due <= now,
-    })
+    const opening = openingStatement(data, card, now)
+    statements.set(opening.id, opening)
     if (card.start < from) debt += card.openingDebt
     else openings.set(card.start, (openings.get(card.start) ?? 0) + card.openingDebt)
   }
@@ -367,7 +392,7 @@ export function rawForecast(
     bill.lines.sort((a, b) => a.date.localeCompare(b.date))
     if (!actualOnly || bill.paid)
       book({
-        name: (bill.lines.length ? 'Addebito ' : 'Debito iniziale · ') + bill.card.name,
+        name: (bill.lines.length || bill.opening ? 'Addebito ' : 'Debito iniziale · ') + bill.card.name,
         date: bill.date,
         account: bill.card.account,
         sum: bill.sum,

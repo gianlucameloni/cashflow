@@ -1,8 +1,19 @@
+import { periodStart } from './duty.js'
 import { bookingDate } from './posting.js'
 import { offsetDays } from './analytics.js'
 import { onDay, shift, today, rawForecast } from './ledger.js'
 import type { Data, Move } from './types.js'
-import type { Duty, Exit, Lock, Projection, Rate, RateBase, YieldDay, YieldEvent } from './yieldTypes.js'
+import type {
+  Duty,
+  Exit,
+  Lock,
+  Projection,
+  StampPart,
+  Rate,
+  RateBase,
+  YieldDay,
+  YieldEvent,
+} from './yieldTypes.js'
 
 const span = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000)
 const yearDays = (day: string) =>
@@ -185,6 +196,7 @@ type Emit = (
   amount: number,
   account?: string,
   ref?: string,
+  stampParts?: StampPart[],
 ) => number
 function credit(emit: Emit, term: RateBase, gross: number, ref = '') {
   const amount = round(gross)
@@ -277,10 +289,10 @@ function accountPlan(data: Data, id: string) {
   const rates = periods(data.rates?.filter((r) => r.account === id) ?? [])
   const duties = periods(data.duties?.filter((r) => r.account === id) ?? [])
   const locks = (data.locks ?? []).filter((l) => l.account === id).map((l) => ({ l, run: contract(l) }))
+  let parts: StampPart[] = []
   let unpaid = 0,
     total = 0,
     n = 0,
-    fraction = 0,
     stamp = 0,
     excluded = 0
   return (date: string, emit: Emit) => {
@@ -322,7 +334,6 @@ function accountPlan(data: Data, id: string) {
         const { t, end, settlementEnd } = duty
         total += Math.max(0, balance)
         n++
-        fraction += 1 / yearDays(date)
         // Accrue each product's tax pro rata and charge the periodic fee once.
         const settleNow = closes(t, date, settlementEnd)
         if (settleNow || end === date) {
@@ -330,14 +341,35 @@ function accountPlan(data: Data, id: string) {
           const basis = t.base === 'average' ? average : Math.max(0, balance)
           if (average > (t.threshold ?? 0) && t.kind !== 'bank') {
             const cost = t.kind === 'fixed' ? t.value : (basis * t.value) / 100
-            stamp += cost * fraction
+            // Earlier days extend only the first stamp. No synthetic balances or backdated fees.
+            const observed = offsetDays(date, 1 - n)
+            let from = observed === t.start ? (t.firstPeriodStart ?? observed) : observed
+            const first = duty === duties[0] && observed === t.start && periodStart(t)
+            while (from <= date) {
+              const yearEnd = from.slice(0, 4) + '-12-31'
+              const to = yearEnd < date ? yearEnd : date
+              const days = span(from, to) + 1
+              stamp += (cost * days) / yearDays(from)
+              parts.push({
+                from,
+                to,
+                days,
+                yearDays: yearDays(from),
+                basis: t.kind === 'fixed' ? cost : basis,
+                rate: t.kind === 'percent' ? t.value : undefined,
+                average: t.base === 'average',
+                unconfirmed: !!first && first < observed && !t.firstPeriodStart,
+              })
+              from = offsetDays(to, 1)
+            }
           }
           if (settleNow) {
-            emit(t, 'stamp', -round(stamp))
+            emit(t, 'stamp', -round(stamp), undefined, '', parts)
+            parts = []
             emit(t, 'fee', -(t.fee ?? 0))
             stamp = 0
           }
-          n = total = fraction = 0
+          n = total = 0
         }
       }
       return {
@@ -414,7 +446,7 @@ function calculate(data: Data, to: string, actualOnly: boolean): Projection {
     for (const c of later.get(date) ?? []) outstanding.set(c.id, (outstanding.get(c.id) ?? 0) - c.sum)
     for (const c of credits.get(date) ?? []) add(c.account, c.sum)
     const before = new Map(adjustments)
-    const emit: Emit = (t, kind, sum, account = t.account, ref = '') => {
+    const emit: Emit = (t, kind, sum, account = t.account, ref = '', stampParts) => {
       const key = [t.id, date, kind, ref].join(':')
       const candidate = linked.get(key)
       const match =
@@ -433,6 +465,7 @@ function calculate(data: Data, to: string, actualOnly: boolean): Projection {
         sum,
         name,
         matched: match?.id,
+        ...(stampParts?.length ? { stampParts } : {}),
       }
       events.push(event)
       if (!monetary(event)) {

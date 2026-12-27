@@ -26,6 +26,7 @@ export type Card = {
   stamp?: CardStamp
   openingDebt?: number
   openingDue?: string
+  openingInCycle?: boolean
   changes?: CardTerms[]
   id: string
   name: string
@@ -119,6 +120,7 @@ export type Data = {
 }
 export type Entry = { item: Move; date: string; account: string; sum: number; card?: Card; pay?: string }
 export type Bill = {
+  opening?: number // initial debt included in an open cycle, in cents
   id: string
   card: Card
   close: string

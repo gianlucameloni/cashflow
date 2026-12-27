@@ -21,6 +21,7 @@ export type Rate = RateBase & {
   tiers?: { from: number; rate: number }[] // from >0, ascending
 }
 export type Duty = {
+  firstPeriodStart?: string // only affects the initial stamp, never the ledger start
   continuation?: boolean
   id: string
   account: string
@@ -64,7 +65,18 @@ export type Lock = RateBase & {
   pending: 'keep' | 'lose' | 'reprice'
   exits?: Exit[]
 }
+export type StampPart = {
+  from: string
+  to: string
+  days: number
+  yearDays: number
+  basis: number
+  rate?: number
+  average: boolean
+  unconfirmed?: boolean
+}
 export type YieldEvent = {
+  stampParts?: StampPart[]
   arrival?: string
   key: string
   date: string

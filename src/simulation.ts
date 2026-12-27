@@ -231,14 +231,16 @@ export function investible(data: Data, start: string, horizon: number, budgetAcc
       // Reserve purchases due after the horizon, not future purchases in
       // the remainder of this month. In-horizon bills are already in cash.
       for (const b of plan.bills.filter((b) => b.date > to)) {
-        const value = b.lines.length
-          ? sum(
-              b.lines.filter((e) => e.date <= to),
-              (e) => e.sum,
-            )
-          : b.close <= to
-            ? b.sum
-            : 0
+        const value =
+          b.lines.length || b.opening
+            ? (b.opening && b.card.start <= to ? -b.opening : 0) +
+              sum(
+                b.lines.filter((e) => e.date <= to),
+                (e) => e.sum,
+              )
+            : b.close <= to
+              ? b.sum
+              : 0
         if (value < 0) pending.set(b.card.account, (pending.get(b.card.account) ?? 0) - value)
       }
     }

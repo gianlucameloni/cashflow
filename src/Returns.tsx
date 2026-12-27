@@ -1,3 +1,4 @@
+import { StampDetails } from './StampDetails'
 import { cashStart } from './monitoring'
 import { useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, CalendarCheck, CircleCheck, Link2, Percent, TriangleAlert } from 'lucide-react'
@@ -125,6 +126,7 @@ function Settlement({
           <div className="between">
             Importo previsto <b>{amount(event.sum)}</b>
           </div>
+          <StampDetails event={event} />
           {Number.isFinite(actual) && (
             <div className="between">
               Scostamento{' '}
