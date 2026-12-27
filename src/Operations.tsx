@@ -1,3 +1,4 @@
+import { earliest } from './monitoring'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { FileUp, PencilLine, Plus, Trash2 } from 'lucide-react'
 import { Modal, Chart, PrivateInput } from './ui'
@@ -502,6 +503,8 @@ function DividendChart({ trades }: { trades: Trade[] }) {
   const [selected, select] = useState('')
   const year = years.includes(selected) ? selected : years[0]
   if (!year) return null
+  const start = earliest(trades.map((t) => t.date))!
+  const skip = start.startsWith(year) ? Number(start.slice(5, 7)) - 1 : 0
   const monthly = Array<number>(12).fill(0)
   for (const t of payouts)
     if (t.date.startsWith(year)) monthly[Number(t.date.slice(5, 7)) - 1] += gross(t) - t.tax - t.fees
@@ -524,7 +527,9 @@ function DividendChart({ trades }: { trades: Trade[] }) {
           tooltip: { trigger: 'axis', valueFormatter: money },
           xAxis: {
             type: 'category',
-            data: ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'],
+            data: ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'].slice(
+              skip,
+            ),
           },
           yAxis: { type: 'value', axisLabel: { formatter: (n: number) => number(n / 100) + ' €' } },
           series: [
@@ -532,7 +537,7 @@ function DividendChart({ trades }: { trades: Trade[] }) {
               name: 'Dividendi netti',
               type: 'bar',
               barMaxWidth: 36,
-              data: monthly,
+              data: monthly.slice(skip),
               itemStyle: { borderRadius: [5, 5, 0, 0] },
             },
           ],

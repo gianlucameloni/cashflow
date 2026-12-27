@@ -50,13 +50,14 @@ const dataBy = (items: Entry[], key: (e: Entry) => string, measure: (e: Entry) =
 type Props = {
   items: Entry[]
   range: Range
+  since?: string
   chart: string
   previous: Entry[]
   by: (e: Entry) => string
   open: (label: string, items: Entry[]) => void
 }
 
-export function ReportChart({ items, range, chart, previous, by, open }: Props) {
+export function ReportChart({ items, range, since, chart, previous, by, open }: Props) {
   const { legend, yAxis, axisLabel } = chartText()
   const n = dayCount(range)
   const daily = n <= 62
@@ -311,9 +312,12 @@ export function ReportChart({ items, range, chart, previous, by, open }: Props) 
   }
   const prevByDate = group(previous, key)
   const reference = dates.map((key) => {
-    if (!daily) return offsetMonth(key, -12)
+    if (!daily) {
+      const prior = offsetMonth(key, -12)
+      return since && prior + '-01' < since ? null : prior
+    }
     const previous = offsetMonth(key, -12) + key.slice(7)
-    return previous.endsWith('-02-29') ? null : previous
+    return previous.endsWith('-02-29') || (since && previous < since) ? null : previous
   })
   const prev = reference.map((k) => (k ? round(sum(prevByDate.get(k) ?? [], spend)) : null))
   const average = rows.map((_, i) => {
@@ -336,7 +340,7 @@ export function ReportChart({ items, range, chart, previous, by, open }: Props) 
                 type: 'line',
                 name: daily ? 'Media su 3 giorni' : 'Media su 3 mesi',
                 data: average,
-                showSymbol: false,
+                showSymbol: average.length === 1,
               },
             ],
       }}

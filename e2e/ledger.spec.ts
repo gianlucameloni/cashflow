@@ -497,3 +497,47 @@ test('bollo per carta, guida da tastiera e voce unica nell’estratto', async ({
   ).toHaveCount(1)
   expect((await archive.read()).data.moves).toHaveLength(1)
 })
+
+test('primo giorno monitorato senza incremento patrimoniale fittizio', async ({ archive, page }) => {
+  const day = '2026-12-27'
+  await archive.write({ ...blank(), accounts: [{ ...account, start: day }] })
+  await visit(page, archive, 'home', day)
+  await expect(page.getByText('Monitoraggio dal 27 dicembre 2026')).toBeVisible()
+  await page.goto(archive.url + '/#wealth')
+  await expect(page.getByText('Confronto mensile non disponibile')).toBeVisible()
+  await expect(page.getByText(/Prima rilevazione del patrimonio/)).toBeVisible()
+  await page.getByLabel('Situazione al').fill('2026-12-26')
+  await expect(page.getByText(/Nessuna rilevazione alla data selezionata/)).toBeVisible()
+  await page.goto(archive.url + '/#trends')
+  await expect(page.getByLabel('Fino al mese')).toHaveValue('2026-12')
+  await expect(page.getByText(/27\/12\/2026 – 27\/12\/2026/)).toBeVisible()
+})
+
+test('calendario e report distinguono il saldo zero dai giorni prima dell’apertura', async ({
+  archive,
+  page,
+}) => {
+  await archive.write({ ...blank(), accounts: [{ ...account, start: '2026-01-10', value: 0 }] })
+  await visit(page, archive, 'calendar')
+  await expect(page.getByRole('button', { name: '2026-01-09' })).toContainText('—')
+  await expect(page.getByRole('button', { name: '2026-01-10' })).toContainText('0,00 €')
+  await page.goto(archive.url + '/#reports')
+  await expect(page.getByText(/Dati disponibili dal 10\/01\/2026/)).toBeVisible()
+})
+
+test('il report rispetta la data del conto filtrato e conserva il periodo richiesto', async ({
+  archive,
+  page,
+}) => {
+  await archive.write({
+    ...blank(),
+    accounts: [account, { ...account, id: 'later', name: 'Riserva', start: '2026-01-11' }],
+  })
+  await visit(page, archive, 'reports')
+  await page.locator('summary').filter({ hasText: 'Filtri' }).click()
+  const instrument = page.getByLabel('Conto o carta')
+  await instrument.selectOption('later')
+  await expect(page.getByText(/Dati disponibili dal 11\/01\/2026/)).toBeVisible()
+  await instrument.selectOption('bank')
+  await expect(page.getByText(/Dati disponibili dal/)).toHaveCount(0)
+})

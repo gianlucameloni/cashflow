@@ -1,3 +1,4 @@
+import { cashStart, observedFrom } from './monitoring'
 import { useState, useMemo } from 'react'
 import { Bookmark, Trash2 } from 'lucide-react'
 import type { Entry, Props } from './types'
@@ -77,7 +78,11 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
     f.from <= f.to &&
     [f.from, f.to].every((s) => /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)))
   const range = valid ? { from: f.from, to: f.to } : preset('Mese', month)
+  const since = cashStart(data, f.instrument)
+  const observed = { ...range, from: observedFrom(range.from, since) }
+  const beforeStart = since && range.to < since
   const prev = comparePeriod(range, f.chart === 'Confronto annuale' || f.prev === 'Anno precedente')
+  const comparable = !!since && prev.from >= since
   const merchantsFilter = tags(data.moves.map((m) => m.merchant ?? ''))
   const tagFilter = tags(data.moves.flatMap((m) => m.tags ?? []))
   const instruments = [...data.accounts, ...data.cards]
@@ -100,8 +105,8 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
       (!f.cost || (m.cost && f.cost === cost[m.cost])) &&
       (!f.frequency || !!m.frequency === (f.frequency === 'Ricorrente')),
   )
-  const all = within(filtered, range)
-  const old = within(filtered, prev)
+  const all = within(filtered, observed)
+  const old = comparable ? within(filtered, prev) : []
   const by = ({ item: m, date }: Entry) =>
     ({
       Categoria: m.category.split(' / ')[0],
@@ -123,7 +128,10 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
   }).sort((a, b) => (f.order === 'Aumento' ? b.delta - a.delta : b.amount - a.amount))
   const earned = sum(all, income),
     spent = sum(all, spend)
-  const days = range.from > today() ? 0 : dayCount({ ...range, to: range.to > today() ? today() : range.to })
+  const days =
+    beforeStart || observed.from > today()
+      ? 0
+      : dayCount({ ...observed, to: range.to > today() ? today() : range.to })
   const field = (title: string, key: string, options: string[], any = true) => (
     <label>
       {title}
@@ -273,7 +281,12 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
           </button>
         </div>
       </section>
-      {valid && (
+      {valid && since && observed.from !== range.from && (
+        <p className="muted">
+          {beforeStart ? 'Periodo precedente al monitoraggio. ' : ''}Dati disponibili dal {display(since)}.
+        </p>
+      )}
+      {valid && !beforeStart && (
         <>
           <div className="grid4">
             {[
@@ -305,7 +318,15 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
             </div>
             {all.length ? (
               <div className="amount cf-chart">
-                <ReportChart items={all} previous={old} range={range} chart={f.chart} by={by} open={open} />
+                <ReportChart
+                  items={all}
+                  previous={within(filtered, prev)}
+                  range={observed}
+                  since={since}
+                  chart={f.chart}
+                  by={by}
+                  open={open}
+                />
               </div>
             ) : (
               <p className="muted">Nessun movimento confermato nel periodo con questi filtri.</p>
@@ -362,7 +383,11 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
               <small className="muted">
                 Confronto dal {display(prev.from)} al {display(prev.to)}
               </small>
-              <span className="amount">Δ spese {money(spent - compared)}</span>
+              {comparable ? (
+                <span className="amount">Δ spese {money(spent - compared)}</span>
+              ) : (
+                <span>Storico insufficiente per il confronto.</span>
+              )}
             </div>
             <div className="cf-list" tabIndex={0} role="region" aria-label="Confronto per gruppo">
               <table>
@@ -388,15 +413,19 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
                       <td className="amount">{money(sum(lines, income))}</td>
                       <td>{new Set(lines.map((e) => e.item.id + ':' + e.date)).size}</td>
                       <td>
-                        <button
-                          className="amount cf-link"
-                          onClick={() => open(name, oldGroups.get(name) ?? [])}
-                        >
-                          {money(previous)}
-                        </button>
+                        {comparable ? (
+                          <button
+                            className="amount cf-link"
+                            onClick={() => open(name, oldGroups.get(name) ?? [])}
+                          >
+                            {money(previous)}
+                          </button>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className={'amount ' + (delta > 0 ? 'negative' : delta < 0 ? 'positive' : '')}>
-                        {money(delta)}
+                        {comparable ? money(delta) : '—'}
                       </td>
                     </tr>
                   ))}

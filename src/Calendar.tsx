@@ -1,3 +1,4 @@
+import { cashStart, observedFrom } from './monitoring'
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays } from 'lucide-react'
 import { AccountNotice, Month, labelDate, PrivateInput } from './ui'
@@ -33,6 +34,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
       purchases: r.purchases.filter((p) => (!cardId || p.card?.id === cardId) && match(p.sum)),
     }
   }
+  const since = cashStart(data, account)
   const day = visible(rows[+selected.slice(-2) - 1])
   const monday = offsetDays(selected, -((local(selected).getDay() + 6) % 7))
   const list = (mode === 'Settimana' ? timeline(data, monday, offsetDays(monday, 6), account) : rows).map(
@@ -190,35 +192,41 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
             <b className="amount">{money(p.sum)}</b>
           </button>
         ))}
-        <div className="stack separated">
-          {!!r.transit && (
-            <div className="fin-between">
-              In transito <b className="amount">{money(r.transit)}</b>
-            </div>
-          )}
-          <strong>Saldi previsti a fine giornata</strong>
-          {Object.entries(r.balances).map(([id, n]) => (
-            <div key={id} className="between muted">
-              {data.accounts.find((a) => a.id === id)?.name}
-              <b className="amount">{money(n)}</b>
-              {r.pending?.[id] && (
-                <small>
-                  Disponibile <b className="amount">{money(r.free![id])}</b>
-                </small>
-              )}
-            </div>
-          ))}
-          {r.available !== undefined && r.available !== r.total && (
+        {since && r.date < since ? (
+          <p>Monitoraggio dal {labelDate(since, { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
+        ) : (
+          <div className="stack separated">
+            {!!r.transit && (
+              <div className="fin-between">
+                In transito <b className="amount">{money(r.transit)}</b>
+              </div>
+            )}
+            <strong>Saldi previsti a fine giornata</strong>
+            {Object.entries(r.balances)
+              .filter(([id]) => data.accounts.some((a) => a.id === id && a.start <= r.date))
+              .map(([id, n]) => (
+                <div key={id} className="between muted">
+                  {data.accounts.find((a) => a.id === id)?.name}
+                  <b className="amount">{money(n)}</b>
+                  {r.pending?.[id] && (
+                    <small>
+                      Disponibile <b className="amount">{money(r.free![id])}</b>
+                    </small>
+                  )}
+                </div>
+              ))}
+            {r.available !== undefined && r.available !== r.total && (
+              <div className="between">
+                <b>Disponibile</b>
+                <strong className="amount">{money(r.available)}</strong>
+              </div>
+            )}
             <div className="between">
-              <b>Disponibile</b>
-              <strong className="amount">{money(r.available)}</strong>
+              <b>Totale</b>
+              <strong className="amount">{money(r.total)}</strong>
             </div>
-          )}
-          <div className="between">
-            <b>Totale</b>
-            <strong className="amount">{money(r.total)}</strong>
           </div>
-        </div>
+        )}
       </section>
     )
   }
@@ -282,7 +290,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
         ].map(([label, n]) => (
           <div key={label} className="panel between">
             {label}
-            <b className="amount">{money(+n)}</b>
+            <b className="amount">{since && rows.at(-1)!.date < since ? '—' : money(+n)}</b>
           </div>
         ))}
       </div>
@@ -368,7 +376,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                     </span>
                   )}
                   {!!r.purchases.length && <CreditCard size={14} />}
-                  <small className="amount">{money(r.total)}</small>
+                  <small className="amount">{since && r.date < since ? '—' : money(r.total)}</small>
                 </button>
               )
             })}
@@ -393,7 +401,8 @@ function Simulation({ account, picker, data, go }: Props & { account: string; pi
     [value, change] = useState(''),
     [date, set] = useState(today())
   const end = offsetDays(today(), range)
-  const rows = timeline(data, today(), end, account)
+  const from = observedFrom(today(), cashStart(data, account))
+  const rows = timeline(data, from, end, account)
   const instrument = [...data.accounts, ...data.cards].find((a) => a.id === source)
   const valid = !!instrument && date >= instrument.start && date >= today() && date <= end && cents(value) > 0
   const sim: Move = {
@@ -404,7 +413,7 @@ function Simulation({ account, picker, data, go }: Props & { account: string; pi
     start: date,
     category: 'Altro',
   }
-  const alt = valid ? timeline({ ...data, moves: [...data.moves, sim] }, today(), end, account) : undefined
+  const alt = valid ? timeline({ ...data, moves: [...data.moves, sim] }, from, end, account) : undefined
   const first = alt?.find((r, i) => r.total !== rows[i].total)
   return (
     <div className="stack">
@@ -423,23 +432,27 @@ function Simulation({ account, picker, data, go }: Props & { account: string; pi
           ))}
         </div>
       </div>
-      <section className="panel stack">
-        <div className="between">
-          <h2>Liquidità prevista</h2>
-          <b className="amount">{money(rows.at(-1)!.total)}</b>
-        </div>
-        {rows.some((r) => r.available !== undefined && r.available !== r.total) && (
+      {rows.length ? (
+        <section className="panel stack">
           <div className="between">
-            <span>Liquidità libera a fine periodo</span>
-            <strong className="amount">{money(rows.at(-1)!.available ?? rows.at(-1)!.total)}</strong>
+            <h2>Liquidità prevista</h2>
+            <b className="amount">{money(rows.at(-1)!.total)}</b>
           </div>
-        )}
-        <Trend rows={rows} alternative={alt} />
-        <div className="row">
-          <CalendarDays />
-          Al {labelDate(end)} · tratteggio viola per la previsione{alt && ', arancione per la simulazione'}
-        </div>
-      </section>
+          {rows.some((r) => r.available !== undefined && r.available !== r.total) && (
+            <div className="between">
+              <span>Liquidità libera a fine periodo</span>
+              <strong className="amount">{money(rows.at(-1)!.available ?? rows.at(-1)!.total)}</strong>
+            </div>
+          )}
+          <Trend rows={rows} alternative={alt} />
+          <div className="row">
+            <CalendarDays />
+            Al {labelDate(end)} · tratteggio viola per la previsione{alt && ', arancione per la simulazione'}
+          </div>
+        </section>
+      ) : (
+        <p>Il monitoraggio inizia dopo il periodo selezionato.</p>
+      )}
       <section className="panel stack">
         <h2>Simula una spesa</h2>
         <p>La simulazione è temporanea. Nessun movimento verrà registrato.</p>
