@@ -783,7 +783,8 @@ function preview(before: Data, after: Data, from: string, end: string, account: 
   return { before: totals(before), after: totals(after), from, end }
 }
 
-function Editor({ initial, data, save, close }: Props & Close & { initial: Item }) {
+function Editor({ initial: seed, data, save, close }: Props & Close & { initial: Item }) {
+  const [initial, setInitial] = useState(seed)
   const [mode, choose] = useState<'now' | 'specific' | 'original'>('now')
   const [effective, setEffective] = useState(today())
   const [item, setItem] = useState<Item>(isLock(initial) ? lockAt(initial, today()) : initial)
@@ -820,8 +821,11 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
   const from = mode === 'now' ? today() : effective
   const since = initial.start
   const earliest = duty && firstPeriod(item, data.duties ?? [])
+  const duplicate =
+    duty && !editing && data.duties?.find((d) => d.account === item.account && d.start === item.start)
   function submitForm(e: FormEvent) {
     e.preventDefault()
+    if (duplicate) return
     if (impact) return void commit(impact.data)
     let next = item
     if (dated) {
@@ -924,6 +928,7 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
   return (
     <Modal title={(editing ? 'Modifica ' : 'Nuovo ') + title} onClose={close}>
       <form
+        key={initial.id}
         className="cf-terms stack"
         onSubmit={submitForm}
         onInvalid={(e) => {
@@ -937,6 +942,7 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
             <label>
               Come vuoi applicare la modifica?
               <select
+                autoFocus={initial.id !== seed.id}
                 value={mode}
                 onChange={(e) => {
                   const choice = e.target.value as typeof mode
@@ -1187,23 +1193,30 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
                     </select>
                   </label>
                 )}
-                <label>
-                  {lock ? 'Scadenza' : 'Ultimo giorno (facoltativo)'}
-                  <input
-                    type="date"
-                    required={lock}
-                    min={lock && item.start ? offsetDays(item.start, 1) : item.start}
-                    max="2199-12-31"
-                    value={item.end ?? ''}
-                    onChange={(e) => {
-                      if (lock) setDuration('')
-                      patch({ end: e.target.value || undefined })
-                    }}
-                  />
-                </label>
+                {!duplicate && (
+                  <label>
+                    {lock ? 'Scadenza' : 'Ultimo giorno (facoltativo)'}
+                    <input
+                      type="date"
+                      required={lock}
+                      min={lock && item.start ? offsetDays(item.start, 1) : item.start}
+                      max="2199-12-31"
+                      value={item.end ?? ''}
+                      onChange={(e) => {
+                        if (lock) setDuration('')
+                        patch({ end: e.target.value || undefined })
+                      }}
+                    />
+                  </label>
+                )}
               </div>
             )}
-            {lock ? (
+            {duplicate ? (
+              <div role="status" className="cf-note">
+                {account.name} ha già un profilo di bollo dal {date(duplicate.start)}. Modifica il profilo
+                salvato o scegli una decorrenza diversa per crearne uno nuovo.
+              </div>
+            ) : lock ? (
               <>
                 {!dated && (
                   <small>
@@ -1219,23 +1232,25 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
                 un altro periodo per il tasso o il profilo successivo.
               </small>
             )}
-            <label>
-              {duty ? 'Periodicità degli addebiti' : 'Liquidazione interessi'}
-              <select
-                value={item.interval}
-                onChange={(e) => {
-                  const interval = +e.target.value
-                  patch({ interval, ...(lock && interval <= 0 ? { compound: false } : {}) })
-                }}
-              >
-                {[...(lock ? [0, -1] : []), 1, 3, 6, 12, 2, 4, 5, 7, 8, 9, 10, 11].map((n) => (
-                  <option key={n} value={n}>
-                    {cycle(n)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {duty ? (
+            {!duplicate && (
+              <label>
+                {duty ? 'Periodicità degli addebiti' : 'Liquidazione interessi'}
+                <select
+                  value={item.interval}
+                  onChange={(e) => {
+                    const interval = +e.target.value
+                    patch({ interval, ...(lock && interval <= 0 ? { compound: false } : {}) })
+                  }}
+                >
+                  {[...(lock ? [0, -1] : []), 1, 3, 6, 12, 2, 4, 5, 7, 8, 9, 10, 11].map((n) => (
+                    <option key={n} value={n}>
+                      {cycle(n)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {duplicate ? null : duty ? (
               <>
                 <DutyFields item={item} patch={patch} />
                 {!dated && earliest && (
@@ -1273,7 +1288,30 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
             )}
           </>
         )}
-        <Submit label={editing ? 'Anteprima modifica' : 'Salva ' + (duty ? 'profilo' : title)} {...submit} />
+        {duplicate ? (
+          <div className="cf-actions between">
+            <button type="button" onClick={close}>
+              Annulla
+            </button>
+            <button
+              className="primary"
+              type="button"
+              onClick={() => {
+                setInitial(duplicate)
+                setItem(duplicate)
+                choose('original')
+                warn('')
+              }}
+            >
+              Modifica profilo esistente
+            </button>
+          </div>
+        ) : (
+          <Submit
+            label={editing ? 'Anteprima modifica' : 'Salva ' + (duty ? 'profilo' : title)}
+            {...submit}
+          />
+        )}
       </form>
     </Modal>
   )
@@ -1812,7 +1850,7 @@ export function Terms(props: Props) {
                       {!a.archived && (
                         <button onClick={() => edit(newItem('duties', a, props.baselineDate))}>
                           <Plus />
-                          Profilo di bollo
+                          Nuovo profilo di bollo
                         </button>
                       )}
                     </div>

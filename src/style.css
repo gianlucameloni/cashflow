@@ -95,7 +95,8 @@ textarea {
   font-size: 14px;
   font-weight: 450;
 }
-select {
+select,
+input.suggest-field {
   appearance: none;
   padding-inline-end: 38px;
   min-height: 41px;
@@ -105,13 +106,15 @@ select {
   background-size: 18px;
   background-repeat: no-repeat;
 }
-.dark select {
+.dark select,
+.dark input.suggest-field {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m5 8 5 5 5-5' stroke='%23a2b3bd' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 ::placeholder {
   color: var(--muted);
   opacity: 1;
 }
+input.suggest-field:hover,
 select:enabled:hover,
 select:open {
   border-color: var(--accent);
@@ -140,6 +143,70 @@ select:open {
     background-image: none;
   }
 }
+/* Shared surface and rows for editable suggestions and fixed choices. */
+@utility picker-surface {
+  padding: 5px;
+  max-height: min(45dvh, 22rem);
+  max-width: calc(100vw - 24px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  color: var(--ink);
+  box-shadow:
+    0 8px 26px #00172121,
+    0 2px 6px #0017210d;
+}
+@utility picker-row {
+  padding: 9px 11px;
+  gap: 12px;
+  border-radius: 8px;
+  font:
+    450 14px/1.45 Inter,
+    system-ui,
+    sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+@utility picker-selected {
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 640;
+}
+.suggest-menu {
+  @apply picker-surface;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.suggest-menu [role='option'] {
+  @apply picker-row;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.suggest-menu svg {
+  flex: none;
+}
+.suggest-menu [role='option']:hover,
+.suggest-menu .active {
+  background: var(--bg);
+}
+.suggest-menu [aria-selected='true'] {
+  @apply picker-selected;
+}
+.suggest-menu .active:not([aria-selected='true']) {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+@media (pointer: coarse), (max-width: 730px) {
+  .suggest-menu [role='option'] {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
 /* Retain the platform picker for touch and high contrast users. */
 @media (pointer: fine) and (forced-colors: none) {
   @supports (appearance: base-select) and selector(::picker(select)) {
@@ -151,29 +218,11 @@ select:open {
       display: none;
     }
     select::picker(select) {
+      @apply picker-surface;
       margin-block: 5px;
-      padding: 5px;
-      max-height: min(45dvh, 22rem);
-      max-width: calc(100vw - 24px);
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 13px;
-      color: var(--ink);
-      box-shadow:
-        0 8px 26px #00172121,
-        0 2px 6px #0017210d;
     }
     select option {
-      padding: 9px 11px;
-      gap: 12px;
-      border-radius: 8px;
-      font:
-        450 14px/1.45 Inter,
-        system-ui,
-        sans-serif;
-      white-space: normal;
-      overflow-wrap: anywhere;
-      cursor: pointer;
+      @apply picker-row;
     }
     select option::checkmark {
       order: 1;
@@ -184,9 +233,7 @@ select:open {
       background: var(--bg);
     }
     select option:checked {
-      background: var(--soft);
-      color: var(--accent);
-      font-weight: 640;
+      @apply picker-selected;
     }
     select option:focus-visible {
       outline-offset: -2px;

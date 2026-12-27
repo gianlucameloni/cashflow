@@ -180,6 +180,13 @@ export function Modal({
         <Dialog.Content
           className={sheet ? 'modal panel sheet' : 'modal panel'}
           aria-describedby={undefined}
+          onEscapeKeyDown={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.matches('input[role="combobox"][aria-expanded="true"]')
+            )
+              event.preventDefault()
+          }}
           onChangeCapture={(e) => {
             if ((e.target as HTMLElement).closest('form')) changed.current = true
           }}

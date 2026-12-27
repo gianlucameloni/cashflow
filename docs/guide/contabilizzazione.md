@@ -4,6 +4,10 @@ Il 31 gennaio paghi 120 € con il conto. La banca registra l’addebito il 2 fe
 
 Un’entrata in attesa diventa disponibile all’accredito. La data valuta, quando indicata, serve al calcolo degli interessi.
 
+## Categorie ed esercenti
+
+In **Nuovo movimento** apri **Categoria** o **Esercente o beneficiario** per scegliere un suggerimento. Scrivi per filtrare l’elenco o inserire un valore nuovo. Da tastiera usa le frecce e **Invio** per scegliere, **Esc** per chiudere l’elenco. Lo stesso vale per le singole quote di **Dividi tra categorie**.
+
 ## Stipendio e budget del mese successivo
 
 In **Nuovo movimento** scegli **Entrata** e la categoria **Stipendio**. Se lo stipendio del 27 dicembre serve per gennaio, mantieni la data del 27 dicembre e seleziona **Usa per il budget del mese successivo**. Con **Ogni mese** la scelta si applica a ogni scadenza. Puoi usarla anche per altre entrate. È disattivata in origine.
@@ -45,6 +49,6 @@ Con un debito iniziale puoi distinguere due casi.
 - **Estratto ancora aperto**. Inserisci il saldo delle spese precedenti al monitoraggio, al netto dei rimborsi e prima del bollo. Cashflow lo somma a nuovi acquisti e rimborsi dello stesso ciclo. Su 100 € iniziali, un rimborso di 30 € porta il saldo a 70 € e azzera il bollo standard. Con altri 10 € di acquisti, l’addebito previsto diventa 82 €. Solo le operazioni registrate e il nuovo bollo incidono sulla spesa del periodo.
 - **Casella deselezionata**. Inserisci il totale da pagare dell’estratto già chiuso, con il bollo già incluso se dovuto. I nuovi acquisti restano separati.
 
-La casella è proposta se oggi precede la chiusura del primo ciclo dalla data di attivazione. Controlla la data dell’addebito. Puoi cambiare la scelta e salvarla. Per un debito già registrato, modifica la carta, scegli **Correzione storica** dalla data di attivazione e verifica l’anteprima. Il calendario mantiene un solo addebito per estratto. I vecchi debiti restano separati finché li modifichi.
+**Estratto ancora aperto** è visibile anche se il debito iniziale è vuoto. La casella è preselezionata se oggi precede la chiusura del primo ciclo dalla data di attivazione. Senza debito iniziale la scelta non crea addebiti. Il bollo si attiva separatamente. Controlla la data dell’addebito. Puoi cambiare la scelta e salvarla. Per un debito già registrato, modifica la carta, scegli **Correzione storica** dalla data di attivazione e verifica l’anteprima. Il calendario mantiene un solo addebito per estratto. I vecchi debiti restano separati finché li modifichi.
 
 Se importi anche il bollo, controlla il movimento sulla carta. Cashflow riconosce diciture come **Imposta di bollo** e **Bollo estratto conto**. Per descrizioni diverse seleziona **Bollo già addebitato per questo estratto conto** nel movimento. Puoi anche deselezionare la casella per correggere un riconoscimento errato. Il movimento deve appartenere allo stesso estratto.
