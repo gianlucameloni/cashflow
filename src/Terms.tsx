@@ -1583,7 +1583,13 @@ export function Terms(props: Props) {
                 <div className="between">
                   <h2>{a.name}</h2>
                   <small>
-                    {a.archived ? 'Archiviato' : a.kind === 'deposit' ? 'Conto deposito' : 'Conto corrente'}
+                    {a.archived
+                      ? 'Archiviato'
+                      : a.kind === 'broker'
+                        ? 'Liquidità broker'
+                        : a.kind === 'deposit'
+                          ? 'Conto deposito'
+                          : 'Conto corrente'}
                   </small>
                 </div>
                 <div className="grid2">

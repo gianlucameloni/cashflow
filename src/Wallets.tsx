@@ -15,11 +15,16 @@ import {
   uid,
 } from './model'
 import { bankReference } from './reconcile'
-import { updateCardTerms } from './financeOps'
+import { firstDebit, updateCardTerms } from './financeOps'
 import { Modal, Month, PrivateInput } from './ui'
 import { CashInput, MoveForm, euro, pretty } from './MoveForm'
 
-const accountTypes = { current: 'Conto corrente', cash: 'Contanti', deposit: 'Conto deposito' }
+const accountTypes = {
+  current: 'Conto corrente',
+  cash: 'Contanti',
+  deposit: 'Conto deposito',
+  broker: 'Liquidità broker',
+}
 type WalletProps = Props & { item: Account | Card; close: () => void }
 const style = (color?: string) => ({ '--card-color': color ?? '#137f7b' }) as CSSProperties
 
@@ -76,7 +81,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
   const [scope, setScope] = useState<'today' | 'future' | 'correction'>('today')
   const [effective, setEffective] = useState(defaultDate)
   const [opening, setOpening] = useState(original?.openingDebt ? euro(original.openingDebt) : '')
-  const [due, setDue] = useState(original?.openingDue ?? '')
+  const [customDue, setDue] = useState(original?.openingDue)
   const initial = original ? cardAt(original, defaultDate) : item
   const [form, setForm] = useState(initial)
   const [value, setValue] = useState(euro('limit' in initial ? initial.limit : initial.value))
@@ -85,6 +90,8 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
   const [error, setError] = useState('')
   const patch = (p: Partial<Account & Card>) => setForm({ ...form, ...p })
   const card = 'limit' in form
+  const proposed = card ? firstDebit(form.start, form.pay) : ''
+  const due = customDue ?? proposed
   const editing = [...data.accounts, ...data.cards].some((a) => a.id === item.id)
   const linked =
     data.reconciliations?.some((r) => r.account === item.id) ||
@@ -307,16 +314,25 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                     <CashInput value={opening} set={setOpening} optional />
                   </label>
                   {cents(opening) > 0 && (
-                    <label>
-                      Addebito debito iniziale
-                      <input
-                        required
-                        type="date"
-                        value={due}
-                        min={form.start}
-                        onChange={(e) => setDue(e.target.value)}
-                      />
-                    </label>
+                    <div className="fin-stack">
+                      <label>
+                        Primo addebito previsto
+                        <input
+                          required
+                          type="date"
+                          value={due}
+                          min={form.start}
+                          onChange={(e) => setDue(e.target.value)}
+                        />
+                      </label>
+                      {customDue !== undefined && proposed ? (
+                        <button type="button" onClick={() => setDue(undefined)}>
+                          Usa la data proposta · {pretty(proposed)}
+                        </button>
+                      ) : (
+                        <small>Data proposta in base al giorno di addebito. Puoi modificarla.</small>
+                      )}
+                    </div>
                   )}
                   <small className="fin-wide">
                     Indica solo gli acquisti anteriori all’attivazione ancora da pagare. Il debito riduce il

@@ -9,7 +9,7 @@ export type Account = {
   min?: number
   iban?: string
   archived?: boolean
-  kind?: 'current' | 'cash' | 'deposit'
+  kind?: 'current' | 'cash' | 'deposit' | 'broker'
 }
 export type CardTerms = { start: string; account: string; close: number; pay: number; limit: number }
 export type Card = {

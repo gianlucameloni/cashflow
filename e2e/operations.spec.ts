@@ -30,6 +30,7 @@ test('Directa da smartphone, SWDA iniziale, anteprima CSV e conferma della rata'
   }
   await page.goto('/#trades')
   await click('Nuovo portafoglio')
+  await expect(dialog.getByLabel('Conto di regolamento')).toHaveValue('cash')
   await save()
   await click('Nuovo strumento')
   await dialog.getByLabel('Fonte quotazioni').selectOption('twelve')
@@ -43,16 +44,14 @@ test('Directa da smartphone, SWDA iniziale, anteprima CSV e conferma della rata'
   await dialog.getByLabel('Prezzo medio di carico').fill('81,42')
   await save()
   await click('Importa CSV')
-  await dialog
-    .getByLabel('File CSV')
-    .setInputFiles({
-      name: 'broker.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(
-        'Data;ISIN;Operazione;Quantità;Prezzo;Commissioni\n' +
-          '27/02/2024;IE00B4L5Y983;Acquisto;2;90,47;1,5\n'.repeat(2),
-      ),
-    })
+  await dialog.getByLabel('File CSV').setInputFiles({
+    name: 'broker.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'Data;ISIN;Operazione;Quantità;Prezzo;Commissioni\n' +
+        '27/02/2024;IE00B4L5Y983;Acquisto;2;90,47;1,5\n'.repeat(2),
+    ),
+  })
   await expect(dialog.getByText('Possibile duplicato')).toBeVisible()
   await click('Importa 1 operazione')
   await expect(dialog).toBeHidden()

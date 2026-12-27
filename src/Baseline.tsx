@@ -24,13 +24,13 @@ const steps = [
     page: 'accounts',
     short: 'Conti',
     title: 'Conti e liquidità',
-    help: 'Crea i conti correnti, i contanti e i conti deposito. Indica il saldo di inizio giornata, compreso il capitale vincolato. Evita di registrare come entrata lo stesso importo.',
+    help: 'Inserisci conti correnti, contanti e depositi. Puoi creare la liquidità del broker anche nel passaggio Patrimonio. Indica il saldo di inizio giornata, compreso il capitale vincolato. Evita di registrare come entrata lo stesso importo.',
   },
   {
     page: 'cards',
     short: 'Carte',
     title: 'Carte e debiti residui',
-    help: 'Collega ogni carta al conto di addebito. Riporta il debito maturato prima della data iniziale e il giorno di pagamento. Non reinserire gli acquisti già compresi in quel debito.',
+    help: 'Collega ogni carta al conto di addebito. Riporta il debito maturato prima della data iniziale e verifica la data proposta per il primo pagamento. Non reinserire gli acquisti già compresi in quel debito.',
   },
   {
     page: 'locks',
@@ -48,7 +48,7 @@ const steps = [
     page: 'assets',
     short: 'Patrimonio',
     title: 'Attività e passività',
-    help: 'Registra il valore di beni e investimenti manuali e il capitale residuo dei finanziamenti. Conti, vincoli e debiti delle carte sono già inclusi nel patrimonio.',
+    help: 'Per i titoli scegli un conto esistente o crea la liquidità del broker. Registra beni, investimenti manuali e debiti residui. Conti, vincoli e debiti delle carte sono già inclusi nel patrimonio.',
   },
   {
     page: 'recurring',
