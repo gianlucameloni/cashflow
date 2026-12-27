@@ -145,3 +145,17 @@
     padding-inline: 6px;
   }
 }
+
+.cf-income {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.cf-income-date {
+  display: block;
+}

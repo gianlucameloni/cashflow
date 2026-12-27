@@ -6,6 +6,7 @@ import type { Asset, Data, Entry, Props } from './types'
 import { cents, entries, forecast, money, occurrences, today, uid } from './model'
 import { HelpTip, Chart, Modal, Month, PrivateInput } from './ui'
 import {
+  budgetIncome,
   budgetSummary,
   matches,
   monthCount,
@@ -132,6 +133,7 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
       ].filter(Boolean),
     ),
   ].sort()
+  const funding = useMemo(() => budgetIncome(all, period, now), [all, period, now])
   const summaries = items.map((b) => ({ ...b, ...budgetSummary(b, data.budgets, all, now) }))
   // Parent category envelopes include their children.
   const top = summaries.filter((b) => !items.some((p) => p.id !== b.id && matches(b.category, p.category)))
@@ -215,6 +217,51 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
           </button>
         </div>
       </div>
+      {!!funding.lines.length && (
+        <section className="panel stack">
+          <div className="between">
+            <h2>Entrate per il budget</h2>
+            <strong className="amount">{money(funding.total)}</strong>
+          </div>
+          <div className="between">
+            <span>
+              Confermate <b className="amount">{money(funding.confirmed)}</b>
+            </span>
+            <span>
+              Attese <b className="amount">{money(funding.expected)}</b>
+            </span>
+          </div>
+          {!!top.length && (
+            <div className="between">
+              <span>
+                Entrate meno limiti di spesa
+                <HelpTip label="Entrate e limiti">
+                  Entrate confermate e attese meno i limiti impostati per il periodo, esclusi i residui
+                  riportati. Un valore negativo indica che i limiti superano le entrate del periodo. I limiti
+                  restano quelli che hai scelto.
+                </HelpTip>
+              </span>
+              <b className="amount">{money(funding.total - sum(top, (b) => b.value))}</b>
+            </div>
+          )}
+          <details>
+            <summary>Dettaglio delle entrate e mese di budget</summary>
+            {funding.lines.map(({ entry: e, month, included, confirmed }, i) => (
+              <div className={included ? 'cf-income' : 'cf-income muted'} key={i}>
+                <div>
+                  <strong>{e.item.name}</strong>
+                  <small className="muted cf-income-date">
+                    {date(e.date)} · {confirmed ? 'Confermata' : 'Attesa'} · Budget {month.slice(5)}/
+                    {month.slice(0, 4)}
+                    {!included && ' · Esclusa dal totale'}
+                  </small>
+                </div>
+                <span className="amount">{money(e.sum)}</span>
+              </div>
+            ))}
+          </details>
+        </section>
+      )}
       {!!items.length ? (
         <>
           <div className="grid4">

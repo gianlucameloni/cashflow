@@ -262,6 +262,7 @@ export function commitReview(data: Data, selections: Selection[]): Data {
               to: item.value < 0 ? original.account : item.account,
               value: -Math.abs(item.value),
               kind: 'transfer',
+              nextBudgetMonth: undefined,
               category: '',
               status: 'confirmed',
               merchant: undefined,

@@ -1,3 +1,4 @@
+import { stateAt } from './posting.js'
 import { book } from './invest.js'
 import type { Data, Entry, Asset, Row } from './types.js'
 export type Range = { from: string; to: string }
@@ -78,6 +79,22 @@ export const sum = <T>(items: T[], value: (item: T) => number) => items.reduce((
 
 export function within(items: Entry[], range: Range) {
   return items.filter((e) => e.date >= range.from && e.date <= range.to)
+}
+
+// Assign each occurrence independently. Keep the ledger date for reporting and booking.
+export function budgetIncome(entries: Entry[], period: string, now: string) {
+  const lines = entries.flatMap((e) => {
+    if (income(e) <= 0) return []
+    const month = e.item.nextBudgetMonth ? offsetMonth(e.date, 1) : e.date.slice(0, 7)
+    const included = month.startsWith(period)
+    if (!included && !e.date.startsWith(period)) return []
+    return [{ entry: e, month, included, confirmed: stateAt(e.item, e.date, now) === 'confirmed' }]
+  })
+  lines.sort((a, b) => a.entry.date.localeCompare(b.entry.date))
+  const assigned = lines.filter((l) => l.included)
+  const total = sum(assigned, (l) => l.entry.sum)
+  const confirmed = sum(assigned.filter((l) => l.confirmed), (l) => l.entry.sum)
+  return { lines, total, confirmed, expected: total - confirmed }
 }
 
 export function budgetSummary(
