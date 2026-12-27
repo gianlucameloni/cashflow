@@ -4,6 +4,14 @@ Il 31 gennaio paghi 120 € con il conto. La banca registra l’addebito il 2 fe
 
 Un’entrata in attesa diventa disponibile all’accredito. La data valuta, quando indicata, serve al calcolo degli interessi.
 
+## Stipendio e budget del mese successivo
+
+In **Nuovo movimento** scegli **Entrata** e la categoria **Stipendio**. Se lo stipendio del 27 dicembre serve per gennaio, mantieni la data del 27 dicembre e seleziona **Usa per il budget del mese successivo**. Con **Ogni mese** la scelta si applica a ogni scadenza. Puoi usarla anche per altre entrate. È disattivata in origine.
+
+In **Budget → Entrate per il budget** trovi le entrate confermate e quelle attese. Apri il dettaglio per vedere la data originale e il mese a cui hai destinato ciascuna entrata. Lo stipendio dell’esempio rientra solo nel totale di gennaio e nel nuovo anno. Il confronto con i limiti di spesa include le entrate attese ed esclude i residui riportati. Mantieni i limiti che hai impostato per categoria.
+
+Il saldo segue la contabilizzazione. L’entrata rimane nei report di dicembre e il patrimonio segue le date originali. La scelta non accantona denaro e non crea un secondo movimento.
+
 ## Imposta una regola
 
 In **Preferenze → Contabilizzazione** scegli lo stato iniziale per uscite e giroconti e per entrate e rimborsi. Per applicare tempi diversi a una carta o a un conto, selezionalo in **Regole per** e attiva **Personalizza per questo strumento**. Salva le preferenze. Puoi anche scegliere lo strumento preferito e attivare i suggerimenti dagli acquisti precedenti.

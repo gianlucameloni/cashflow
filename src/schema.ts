@@ -98,6 +98,7 @@ export const schema = z.object({
       to: id.optional(),
       kind: z.enum(['income', 'expense', 'refund', 'transfer', 'adjustment']).optional(),
       statementDuty: flag,
+      nextBudgetMonth: flag,
       cost: z.enum(['fixed', 'variable', 'optional']).optional(),
       status: z.enum(['planned', 'confirmed', 'cancelled', 'pending']).optional(),
       posting: z
@@ -222,6 +223,8 @@ export function validate(data: Data) {
       (['income', 'refund'].includes(m.kind ?? '') && m.value < 0)
     )
       throw Error('Importo non valido per «' + m.name + '»')
+    if (m.nextBudgetMonth && (m.kind !== 'income' || m.to || m.value <= 0))
+      throw Error('Solo le entrate possono essere destinate al budget del mese successivo.')
     if (m.to || m.kind === 'transfer') {
       const target = banks.get(m.to ?? '')
       if (

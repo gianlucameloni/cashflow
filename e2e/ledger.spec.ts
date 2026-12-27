@@ -563,3 +563,36 @@ test('il tooltip della liquidità futura mostra la previsione a zero e omette il
   await expect(chart).toHaveAttribute('data-drawn', /Previsione\s*0,00\s*€/)
   expect(await chart.getAttribute('data-drawn')).not.toMatch(/Saldo|NaN/)
 })
+
+test('stipendio ricorrente di dicembre assegnato al budget di gennaio dopo la ricarica', async ({
+  archive,
+  page,
+}) => {
+  await archive.write({ ...blank(), accounts: [account] })
+  await visit(page, archive, 'accounts', '2026-12-27')
+  await page.getByRole('button', { name: 'Movimento', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const next = dialog.getByLabel('Usa per il budget del mese successivo')
+  await expect(next).toHaveCount(0)
+  await dialog.getByRole('combobox', { name: 'Tipo', exact: true }).selectOption('income')
+  await expect(next).not.toBeChecked()
+  await dialog.getByLabel('Descrizione').fill('Compenso mensile')
+  await dialog.getByLabel('Importo (€)').fill('1500')
+  await dialog.getByLabel('Categoria', { exact: true }).fill('Stipendio')
+  await dialog.getByLabel('Frequenza').selectOption({ label: 'Ogni mese' })
+  await next.check()
+  await dialog.getByRole('button', { name: 'Salva movimento' }).click()
+  await expect(dialog).toBeHidden()
+  expect((await archive.read()).data.moves[0]).toMatchObject({ nextBudgetMonth: true, start: '2026-12-27' })
+  await page.reload()
+  await page.locator('[data-page=budget]').click()
+  const panel = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Entrate per il budget' }) })
+  await expect(panel.locator('strong').first()).toHaveText('0,00 €')
+  await page.getByRole('button', { name: 'Mese successivo' }).click()
+  await expect(panel.locator('strong').first()).toHaveText('1500,00 €')
+  await panel.locator('summary').click()
+  await expect(panel.getByText(/27\/12\/2026 · Confermata · Budget 01\/2027/)).toBeVisible()
+  await expect(panel.getByText(/27\/01\/2027 · Attesa · Budget 02\/2027 · Esclusa/)).toBeVisible()
+})

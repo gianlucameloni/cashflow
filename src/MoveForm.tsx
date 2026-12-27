@@ -15,7 +15,7 @@ import {
   today,
   uid,
 } from './model'
-import { Modal, PrivateInput, ScreenContext } from './ui'
+import { HelpTip, Modal, PrivateInput, ScreenContext } from './ui'
 import {
   addCategories,
   asSingle,
@@ -389,6 +389,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
     void commit({
       ...draft,
       posting: Object.values(posting).some((v) => v !== undefined) ? posting : undefined,
+      nextBudgetMonth: kind === 'income' && draft.nextBudgetMonth ? true : undefined,
       statementDuty: card && kind === 'expense' ? draft.statementDuty : undefined,
       valueDate: card || frequency ? undefined : draft.valueDate,
       kind,
@@ -482,7 +483,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
             maxLength={100}
             value={draft.name}
             onChange={(e) => patch({ name: e.target.value })}
-            placeholder="Es. Spesa settimanale"
+            placeholder={kind === 'income' ? 'Es. Stipendio' : 'Es. Spesa settimanale'}
           />
         </label>
         {last && (draft.account !== last.account || draft.category !== last.category) && (
@@ -598,6 +599,22 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
               </label>
             )}
           </>
+        )}
+        {kind === 'income' && (
+          <div className="fin-wide row">
+            <label className="fin-check">
+              <input
+                type="checkbox"
+                checked={!!draft.nextBudgetMonth}
+                onChange={(e) => patch({ nextBudgetMonth: e.target.checked })}
+              />
+              Usa per il budget del mese successivo
+            </label>
+            <HelpTip label="Mese di budget">
+              Lo stipendio del 27 dicembre entra nel budget di gennaio. Saldo e report restano a dicembre. Per
+              le ricorrenze la scelta vale a ogni scadenza.
+            </HelpTip>
+          </div>
         )}
         {card && kind === 'expense' && (original?.stamp || original?.changes?.some((t) => t.stamp)) && (
           <label className="fin-check">

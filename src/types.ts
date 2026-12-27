@@ -43,6 +43,7 @@ export type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly'
 export type Move = {
   automaticStamp?: boolean
   statementDuty?: boolean
+  nextBudgetMonth?: boolean
   investId?: string
   id: string
   name: string
