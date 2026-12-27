@@ -1,3 +1,4 @@
+import { cashStart, earliest, observedFrom } from './monitoring'
 import { pendingEntries } from './model'
 import { book, cents as tradeAmount } from './invest'
 import { chartText } from './ReportChart'
@@ -47,7 +48,7 @@ export function Trend({
   const curve = (name: string, values: (number | null)[], stroke: string, dash = false) => ({
     name,
     type: 'line',
-    symbol: 'none',
+    symbol: values.filter((v) => v !== null).length === 1 ? 'circle' : 'none',
     smooth: 0.22,
     data: values,
     lineStyle: { color: stroke, width: 2.6, type: dash ? 'dashed' : 'solid' },
@@ -236,8 +237,17 @@ export function Dashboard({
     }
     return result / 100
   }
-  const months = Array.from({ length: 6 }, (_, i) => shift(m, i - 5))
-  const gains = data.invest?.trades.length ? months.map(gain) : []
+  const start = cashStart(data)
+  const investmentStart = earliest(data.invest?.trades.map((t) => t.date) ?? [])
+  const months = Array.from({ length: 6 }, (_, i) => shift(m, i - 5)).filter(
+    (month) => start && month >= start.slice(0, 7),
+  )
+  const gains = months.map((month) =>
+    investmentStart && month >= investmentStart.slice(0, 7) ? gain(month) : null,
+  )
+  const currentGain = gains.at(-1)
+  const requested = offsetDays(now, -Math.floor(range * 0.65))
+  const first = observedFrom(requested, start)
   const savings = months.map(
     (month) =>
       sum(splitEntries(history.filter((e) => e.date.startsWith(month))), (e) => income(e) - spend(e)) / 100,
@@ -245,8 +255,8 @@ export function Dashboard({
   const { legend, axisLabel, yAxis } = chartText()
   const wealth = wealthAt(data.assets, actual, history, data.invest)
   const rows = [
-    ...timeline(data, offsetDays(now, -Math.floor(range * 0.65)), now, '', true),
-    ...timeline(data, offsetDays(now, 1), offsetDays(now, Math.ceil(range * 0.35))),
+    ...timeline(data, first, now, '', true),
+    ...timeline(data, observedFrom(offsetDays(now, 1), start), offsetDays(now, Math.ceil(range * 0.35))),
   ]
   const future = timeline(data, now, offsetDays(now, 45))
   const events = future
@@ -287,7 +297,7 @@ export function Dashboard({
           ))}
         </div>
       )}
-      {visible('growth') && !!data.invest?.trades.length && (
+      {visible('growth') && investmentStart && investmentStart <= now && (
         <section className="panel stack">
           <div className="between" style={{ flexWrap: 'wrap' }}>
             <div>
@@ -299,7 +309,9 @@ export function Dashboard({
             </span>
             <span>
               Risultato lordo titoli{' '}
-              <b className="amount">{gains[5] === null ? 'Dati insufficienti' : money(gains[5] * 100)}</b>
+              <b className="amount">
+                {currentGain == null ? 'Dati insufficienti' : money(currentGain * 100)}
+              </b>
             </span>
             <button onClick={() => go('investments')}>
               Portafogli <ArrowRight />
@@ -326,7 +338,9 @@ export function Dashboard({
               ],
             }}
           />
-          {gains.includes(null) && (
+          {gains.some(
+            (v, i) => v === null && investmentStart && months[i] >= investmentStart.slice(0, 7),
+          ) && (
             <small>Alcune quotazioni mancano. Il risultato dei titoli è omesso nei mesi interessati.</small>
           )}
         </section>
@@ -391,7 +405,18 @@ export function Dashboard({
               <span>Saldo effettivo</span>
               <span>Previsione</span>
             </div>
-            <Trend hero rows={rows} />
+            {start && rows.length ? (
+              <>
+                {first > requested && (
+                  <small>
+                    Monitoraggio dal {labelDate(first, { day: 'numeric', month: 'long', year: 'numeric' })}
+                  </small>
+                )}
+                <Trend hero rows={rows} />
+              </>
+            ) : (
+              <p>Nessun conto attivo nel periodo.</p>
+            )}
             <button className="light" onClick={() => go('forecast')}>
               Saldo a fine mese <b className="amount">{money(end.total)}</b>
               <ArrowRight />

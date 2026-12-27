@@ -1,3 +1,4 @@
+import { cashStart, wealthStart } from './monitoring'
 import { book } from './invest'
 import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, CalendarCheck, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -144,6 +145,7 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
   }
   function suggest(category: string) {
     const from = annual ? previous + '-01-01' : offsetMonth(month, -3) + '-01'
+    if ((cashStart(data) ?? now) > from) return 0
     const range = { from, to: periodRange(previous).to }
     const history = within(all, range).filter(
       (e) => e.date <= now && e.item.status !== 'planned' && matches(e.item.category, category),
@@ -497,32 +499,37 @@ function Wealth({ data, save, page, baselineDate }: Props) {
     () => entries(data, '1900-01-01', dateKey).filter((e) => e.item.splits?.some((p) => p.asset)),
     [data, dateKey],
   )
+  const since = wealthStart(data)
   const series = useMemo(
     () =>
-      Array.from({ length: duration }, (_, i) => {
-        const month = offsetMonth(dateKey, i - duration + 1)
-        const rows = forecast(data, month, '', true).rows
-        const row = i === duration - 1 ? rows[+dateKey.slice(-2) - 1] : rows.at(-1)!
-        return { row, ...wealthAt(data.assets, row, capital, data.invest) }
-      }),
-    [duration, dateKey, data, capital],
+      Array.from({ length: duration }, (_, i) => offsetMonth(dateKey, i - duration + 1))
+        .filter((month) => month === dateKey.slice(0, 7) || (since && month >= since.slice(0, 7)))
+        .map((month) => {
+          const rows = forecast(data, month, '', true).rows
+          const row = month === dateKey.slice(0, 7) ? rows[+dateKey.slice(-2) - 1] : rows.at(-1)!
+          return { row, ...wealthAt(data.assets, row, capital, data.invest) }
+        }),
+    [duration, dateKey, data, capital, since],
   )
   const latest = series.at(-1)!
   const positions = data.invest ? book(data.invest, dateKey).filter((p) => p.quantity > 0) : []
-  const delta = latest.net - series.at(-2)!.net
+  const delta = series.length > 1 ? latest.net - series.at(-2)!.net : undefined
   const yearAgo = useMemo(() => {
     const month = offsetMonth(dateKey, -12)
     const rows = forecast(data, month, '', true).rows
     const row = rows[Math.min(+dateKey.slice(-2), rows.length) - 1]
-    return wealthAt(data.assets, row, capital, data.invest)
-  }, [data, capital, dateKey])
+    return since && row.date >= since ? wealthAt(data.assets, row, capital, data.invest) : undefined
+  }, [data, capital, dateKey, since])
+  const averageFrom = offsetMonth(dateKey, -3) + '-01'
   const spending =
-    sum(
-      splitEntries(
-        entries(data, offsetMonth(dateKey, -3) + '-01', offsetDays(dateKey.slice(0, 7) + '-01', -1)),
-      ).filter((e) => e.item.status !== 'planned'),
-      spend,
-    ) / 3
+    (cashStart(data) ?? dateKey) > averageFrom
+      ? 0
+      : sum(
+          splitEntries(entries(data, averageFrom, offsetDays(dateKey.slice(0, 7) + '-01', -1))).filter(
+            (e) => e.item.status !== 'planned',
+          ),
+          spend,
+        ) / 3
   const edit = (a?: Asset) => {
     warn('')
     set(a)
@@ -562,198 +569,223 @@ function Wealth({ data, save, page, baselineDate }: Props) {
           </button>
         </div>
       </div>
-      <div className="grid4">
-        <Metric
-          label="Patrimonio netto"
-          amount={latest.net}
-          detail={
-            <span className="amount">
-              {delta >= 0 ? '+' : ''}
-              {money(delta)} da fine mese scorso
-            </span>
-          }
-        />
-        <Metric label="Totale attività" amount={latest.gross} />
-        <Metric
-          label="Totale passività"
-          amount={latest.debts}
-          detail={
-            latest.gross ? (
-              <span className="amount">{pct(latest.debts / latest.gross)} delle attività</span>
-            ) : null
-          }
-        />
-        <Metric
-          label="Finanziario netto"
-          amount={latest.financial}
-          detail="Esclusi immobili, veicoli e beni materiali"
-        />
-      </div>
-      {page === 'wealth' && (
-        <section className="panel stack">
-          <div className="between">
-            <h2>Evoluzione patrimoniale</h2>
-            <select
-              aria-label="Durata dello storico"
-              value={duration}
-              onChange={(e) => span(+e.target.value)}
-            >
-              {[6, 12, 24, 36, 60].map((n) => (
-                <option key={n} value={n}>
-                  {n} mesi
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="amount">
-            <Chart
-              height={280}
-              option={{
-                tooltip: {
-                  trigger: 'axis',
-                  renderMode: 'richText',
-                  valueFormatter: (n: number) => money(100 * n),
-                },
-                legend,
-                color: ['#089780', '#6980d7', '#d67368'],
-                xAxis: { type: 'category', axisLabel, data: series.map((s) => date(s.row.date).slice(3)) },
-                yAxis,
-                grid: { left: 10, right: 10, bottom: 40, top: 15, containLabel: true },
-                series: [
-                  {
-                    name: 'Netto',
-                    type: 'line',
-                    areaStyle: { opacity: 0.1 },
-                    data: series.map((s) => s.net / 100),
-                  },
-                  { name: 'Attività', type: 'line', data: series.map((s) => s.gross / 100) },
-                  { name: 'Passività', type: 'line', data: series.map((s) => s.debts / 100) },
-                ],
-              }}
+      {since && dateKey < since ? (
+        <p className="panel">Nessuna rilevazione alla data selezionata. Monitoraggio dal {date(since)}.</p>
+      ) : (
+        <>
+          <div className="grid4">
+            <Metric
+              label="Patrimonio netto"
+              amount={latest.net}
+              detail={
+                delta === undefined ? (
+                  'Confronto mensile non disponibile'
+                ) : (
+                  <span className="amount">
+                    {delta >= 0 ? '+' : ''}
+                    {money(delta)} da fine mese scorso
+                  </span>
+                )
+              }
+            />
+            <Metric label="Totale attività" amount={latest.gross} />
+            <Metric
+              label="Totale passività"
+              amount={latest.debts}
+              detail={
+                latest.gross ? (
+                  <span className="amount">{pct(latest.debts / latest.gross)} delle attività</span>
+                ) : null
+              }
+            />
+            <Metric
+              label="Finanziario netto"
+              amount={latest.financial}
+              detail="Esclusi immobili, veicoli e beni materiali"
             />
           </div>
-          <div className="between">
-            <strong>Variazione in 12 mesi</strong>
-            <strong className="amount">{money(latest.net - yearAgo.net)}</strong>
-          </div>
-          <small className="muted">
-            Saldi a fine mese e ultima valutazione disponibile per ogni voce. I movimenti previsti sono
-            esclusi.
-          </small>
-        </section>
-      )}
-      <section className="panel stack">
-        <div className="between">
-          <h2>Conti e carte</h2>
-          <strong className="amount">
-            {money(
-              latest.row.total -
-                latest.row.cardDebt -
-                (latest.row.pendingCost ?? 0) +
-                (latest.row.transit ?? 0) +
-                (latest.row.receivable ?? 0),
-            )}
-          </strong>
-        </div>
-        {data.accounts
-          .filter((a) => a.start <= dateKey)
-          .map((a) => {
-            const locked = latest.row.locked?.[a.id] ?? 0
-            return (
-              <div key={a.id}>
-                <div className="between">
-                  <span>{a.name}</span>
-                  <b className="amount">{money(latest.row.balances[a.id])}</b>
+          {page === 'wealth' && (
+            <section className="panel stack">
+              <div className="between">
+                <h2>Evoluzione patrimoniale</h2>
+                <select
+                  aria-label="Durata dello storico"
+                  value={duration}
+                  onChange={(e) => span(+e.target.value)}
+                >
+                  {[6, 12, 24, 36, 60].map((n) => (
+                    <option key={n} value={n}>
+                      {n} mesi
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {series.length < 2 ? (
+                <p>
+                  {since && since <= dateKey
+                    ? 'Prima rilevazione del patrimonio. Il grafico sarà disponibile dal mese successivo.'
+                    : 'Nessuna rilevazione alla data selezionata.'}
+                </p>
+              ) : (
+                <div className="amount">
+                  <Chart
+                    height={280}
+                    option={{
+                      tooltip: {
+                        trigger: 'axis',
+                        renderMode: 'richText',
+                        valueFormatter: (n: number) => money(100 * n),
+                      },
+                      legend,
+                      color: ['#089780', '#6980d7', '#d67368'],
+                      xAxis: {
+                        type: 'category',
+                        axisLabel,
+                        data: series.map((s) => date(s.row.date).slice(3)),
+                      },
+                      yAxis,
+                      grid: { left: 10, right: 10, bottom: 40, top: 15, containLabel: true },
+                      series: [
+                        {
+                          name: 'Netto',
+                          type: 'line',
+                          areaStyle: { opacity: 0.1 },
+                          data: series.map((s) => s.net / 100),
+                        },
+                        { name: 'Attività', type: 'line', data: series.map((s) => s.gross / 100) },
+                        { name: 'Passività', type: 'line', data: series.map((s) => s.debts / 100) },
+                      ],
+                    }}
+                  />
                 </div>
-                {locked > 0 && (
-                  <div className="account-breakdown">
+              )}
+              <div className="between">
+                <strong>Variazione in 12 mesi</strong>
+                <strong className="amount">
+                  {yearAgo ? money(latest.net - yearAgo.net) : 'Storico insufficiente'}
+                </strong>
+              </div>
+              <small className="muted">
+                Saldi a fine mese e ultima valutazione disponibile per ogni voce. I movimenti previsti sono
+                esclusi.
+              </small>
+            </section>
+          )}
+          <section className="panel stack">
+            <div className="between">
+              <h2>Conti e carte</h2>
+              <strong className="amount">
+                {money(
+                  latest.row.total -
+                    latest.row.cardDebt -
+                    (latest.row.pendingCost ?? 0) +
+                    (latest.row.transit ?? 0) +
+                    (latest.row.receivable ?? 0),
+                )}
+              </strong>
+            </div>
+            {data.accounts
+              .filter((a) => a.start <= dateKey)
+              .map((a) => {
+                const locked = latest.row.locked?.[a.id] ?? 0
+                return (
+                  <div key={a.id}>
                     <div className="between">
-                      <span>
-                        Di cui vincolati{' '}
-                        <HelpTip label={'Saldo di ' + a.name}>
-                          Il saldo comprende già il capitale vincolato. Con 1.000 € vincolati e 50 € liberi,
-                          il conto vale 1.050 € nel patrimonio.
-                        </HelpTip>
-                      </span>
-                      <span className="amount">{money(locked)}</span>
+                      <span>{a.name}</span>
+                      <b className="amount">{money(latest.row.balances[a.id])}</b>
                     </div>
-                    {!!latest.row.pending?.[a.id]?.outgoing && (
-                      <div className="between">
-                        In attesa di addebito{' '}
-                        <span className="amount">{money(latest.row.pending[a.id].outgoing)}</span>
+                    {locked > 0 && (
+                      <div className="account-breakdown">
+                        <div className="between">
+                          <span>
+                            Di cui vincolati{' '}
+                            <HelpTip label={'Saldo di ' + a.name}>
+                              Il saldo comprende già il capitale vincolato. Con 1.000 € vincolati e 50 €
+                              liberi, il conto vale 1.050 € nel patrimonio.
+                            </HelpTip>
+                          </span>
+                          <span className="amount">{money(locked)}</span>
+                        </div>
+                        {!!latest.row.pending?.[a.id]?.outgoing && (
+                          <div className="between">
+                            In attesa di addebito{' '}
+                            <span className="amount">{money(latest.row.pending[a.id].outgoing)}</span>
+                          </div>
+                        )}
+                        <div className="between">
+                          Liberi <span className="amount">{money(latest.row.free![a.id])}</span>
+                        </div>
                       </div>
                     )}
-                    <div className="between">
-                      Liberi <span className="amount">{money(latest.row.free![a.id])}</span>
+                  </div>
+                )
+              })}
+            <div className="between">
+              <span>Saldo carte da regolare</span>
+              <b className="amount">{money(-latest.row.cardDebt)}</b>
+            </div>
+            {!!latest.row.pendingCost && (
+              <div className="between">
+                Uscite da contabilizzare <b className="amount">{money(-latest.row.pendingCost)}</b>
+              </div>
+            )}
+            {!!latest.row.transit && (
+              <div className="between">
+                In transito <b className="amount">{money(latest.row.transit)}</b>
+              </div>
+            )}
+            {!!latest.row.receivable && (
+              <div className="between">
+                Regolamenti da incassare <b className="amount">{money(latest.row.receivable)}</b>
+              </div>
+            )}
+            <small className="muted amount">
+              Autonomia sulla liquidità libera al netto delle carte ·{' '}
+              {spending > 0
+                ? num(
+                    Math.max(0, (latest.row.available ?? latest.row.total) - latest.row.cardDebt) / spending,
+                  ) + ' mesi'
+                : 'dati insufficienti'}{' '}
+              (spesa media dei tre mesi precedenti)
+            </small>
+          </section>
+          {data.invest && data.invest.portfolios.length > 0 && (
+            <section className="panel stack">
+              <div className="between">
+                <h2>Titoli inclusi nelle attività</h2>
+                <strong className="amount">{money(sum(positions, (p) => p.value))}</strong>
+              </div>
+              {data.invest.portfolios.map((portfolio) => {
+                const holdings = positions.filter((p) => p.portfolio === portfolio.id)
+                if (!holdings.length) return null
+                const missing = holdings.filter((p) => !p.quoteDate)
+                return (
+                  <div key={portfolio.id} className="between">
+                    <div>
+                      <b>{portfolio.name}</b>
+                      <div className="muted">
+                        {missing.length === holdings.length
+                          ? 'Al costo · Nessuna quotazione disponibile'
+                          : missing.length
+                            ? 'Al costo per i titoli senza quotazione'
+                            : 'Ultime quotazioni disponibili'}
+                      </div>
                     </div>
+                    <span className="amount">{money(sum(holdings, (p) => p.value))}</span>
                   </div>
-                )}
+                )
+              })}
+              {!positions.length && <small>Nessun titolo in portafoglio alla data selezionata.</small>}
+              <div className="row">
+                <small>La liquidità del broker è già in «Conti e carte».</small>
+                <HelpTip label="Titoli e liquidità">
+                  Se il portafoglio vale 1.050 € di cui 50 € in contanti, qui trovi 1.000 € in titoli. In
+                  assenza di quotazioni Cashflow usa il costo di acquisto.
+                </HelpTip>
               </div>
-            )
-          })}
-        <div className="between">
-          <span>Saldo carte da regolare</span>
-          <b className="amount">{money(-latest.row.cardDebt)}</b>
-        </div>
-        {!!latest.row.pendingCost && (
-          <div className="between">
-            Uscite da contabilizzare <b className="amount">{money(-latest.row.pendingCost)}</b>
-          </div>
-        )}
-        {!!latest.row.transit && (
-          <div className="between">
-            In transito <b className="amount">{money(latest.row.transit)}</b>
-          </div>
-        )}
-        {!!latest.row.receivable && (
-          <div className="between">
-            Regolamenti da incassare <b className="amount">{money(latest.row.receivable)}</b>
-          </div>
-        )}
-        <small className="muted amount">
-          Autonomia sulla liquidità libera al netto delle carte ·{' '}
-          {spending > 0
-            ? num(Math.max(0, (latest.row.available ?? latest.row.total) - latest.row.cardDebt) / spending) +
-              ' mesi'
-            : 'dati insufficienti'}{' '}
-          (spesa media dei tre mesi precedenti)
-        </small>
-      </section>
-      {data.invest && data.invest.portfolios.length > 0 && (
-        <section className="panel stack">
-          <div className="between">
-            <h2>Titoli inclusi nelle attività</h2>
-            <strong className="amount">{money(sum(positions, (p) => p.value))}</strong>
-          </div>
-          {data.invest.portfolios.map((portfolio) => {
-            const holdings = positions.filter((p) => p.portfolio === portfolio.id)
-            if (!holdings.length) return null
-            const missing = holdings.filter((p) => !p.quoteDate)
-            return (
-              <div key={portfolio.id} className="between">
-                <div>
-                  <b>{portfolio.name}</b>
-                  <div className="muted">
-                    {missing.length === holdings.length
-                      ? 'Al costo · Nessuna quotazione disponibile'
-                      : missing.length
-                        ? 'Al costo per i titoli senza quotazione'
-                        : 'Ultime quotazioni disponibili'}
-                  </div>
-                </div>
-                <span className="amount">{money(sum(holdings, (p) => p.value))}</span>
-              </div>
-            )
-          })}
-          {!positions.length && <small>Nessun titolo in portafoglio alla data selezionata.</small>}
-          <div className="row">
-            <small>La liquidità del broker è già in «Conti e carte».</small>
-            <HelpTip label="Titoli e liquidità">
-              Se il portafoglio vale 1.050 € di cui 50 € in contanti, qui trovi 1.000 € in titoli. In assenza
-              di quotazioni Cashflow usa il costo di acquisto.
-            </HelpTip>
-          </div>
-        </section>
+            </section>
+          )}
+        </>
       )}
       <div className="grid2">
         {[false, true].map((debt) => (

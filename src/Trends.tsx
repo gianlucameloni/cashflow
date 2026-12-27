@@ -1,3 +1,4 @@
+import { cashStart, observedFrom } from './monitoring'
 import { useState, useMemo } from 'react'
 import { Chart } from './ui'
 import { chartText } from './ReportChart'
@@ -8,7 +9,9 @@ import type { Props } from './types'
 const pct = (n?: number) =>
   n === undefined ? '—' : n.toLocaleString('it-IT', { style: 'percent', maximumFractionDigits: 1 })
 export function Trends({ data, go }: Props) {
-  const [month, select] = useState(shift(today().slice(0, 7), -1))
+  const since = cashStart(data)
+  const firstMonth = since?.slice(0, 7)
+  const [month, select] = useState(observedFrom(shift(today().slice(0, 7), -1), firstMonth))
   const [essential, mark] = useState<string[]>([])
   const [rate, set] = useState('')
   const to = month === today().slice(0, 7) ? today() : onDay(month, 31)
@@ -16,7 +19,7 @@ export function Trends({ data, go }: Props) {
   const inflation = Number(rate.replace(',', '.')) / 100
   const real = rate.trim() !== '' && Number.isFinite(inflation) && inflation >= -0.5 && inflation <= 1
   const { legend, yAxis, axisLabel } = chartText()
-  const points = r.series.slice(12)
+  const points = r.series.slice(12).filter((p) => p.date >= r.observed)
   const inFlows = [
     ...r.sources.map((s) => ({ name: '＋ ' + s.name, value: s.value })),
     { name: 'Vendite ETF', value: r.sales },
@@ -69,13 +72,14 @@ export function Trends({ data, go }: Props) {
         <button onClick={() => go('accounts')}>Vai ai conti</button>
       </section>
     )
+  if (since && since > today()) return <section className="panel">Monitoraggio dal {pretty(since)}.</section>
   return (
     <div className="stack archive-view">
       <div className="panel between">
         <div>
-          <h2>Dodici mesi di consuntivi</h2>
+          <h2>{r.observed > r.from ? 'Consuntivi dal primo conto' : 'Dodici mesi di consuntivi'}</h2>
           <p>
-            {pretty(r.from)} – {pretty(to)} · Solo movimenti confermati
+            {pretty(r.observed)} – {pretty(to)} · Solo movimenti confermati
           </p>
         </div>
         <label>
@@ -83,11 +87,11 @@ export function Trends({ data, go }: Props) {
           <input
             type="month"
             value={month}
-            min="1902-01"
+            min={firstMonth ?? '1902-01'}
             max={today().slice(0, 7)}
             onChange={(e) => {
               const m = e.target.value
-              if (m >= '1902-01' && m <= today().slice(0, 7)) select(m)
+              if (m >= (firstMonth ?? '1902-01') && m <= today().slice(0, 7)) select(m)
             }}
           />
         </label>

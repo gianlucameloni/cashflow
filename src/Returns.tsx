@@ -1,3 +1,4 @@
+import { cashStart } from './monitoring'
 import { useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, CalendarCheck, CircleCheck, Link2, Percent, TriangleAlert } from 'lucide-react'
 import type { Data, Move, Props } from './types'
@@ -255,12 +256,14 @@ const chartTypes = [
   'Scadenze dei vincoli',
 ]
 function YieldChart({
+  start,
   data,
   days,
   events,
   now,
   year,
 }: {
+  start?: string
   data: Data
   days: YieldDay[]
   events: YieldEvent[]
@@ -268,7 +271,9 @@ function YieldChart({
   year: string
 }) {
   const [chart, setChart] = useState(chartTypes[0])
-  const monthly = Array.from({ length: 12 }, (_, i) => year + '-' + String(i + 1).padStart(2, '0'))
+  const monthly = Array.from({ length: 12 }, (_, i) => year + '-' + String(i + 1).padStart(2, '0')).filter(
+    (m) => start && m >= start.slice(0, 7),
+  )
   const monthLabels = monthly.map((m) => labelDate(m + '-01', { month: 'short' }))
   const groups = group(
     days.filter((d) => d.date.startsWith(year)),
@@ -309,7 +314,7 @@ function YieldChart({
   ]
   switch (chart) {
     case chartTypes[0]:
-      note = 'Maturazione lorda cumulata da gennaio, incluse le previsioni fino a dicembre.'
+      note = 'Maturazione lorda cumulata nel periodo, incluse le previsioni fino a dicembre.'
       break
     case chartTypes[1]: {
       const banks = new Map(data.accounts.map((a) => [a.id, a.bank || a.name]))
@@ -724,6 +729,7 @@ function Overview({
       </div>
       <div className="grid2">
         <YieldChart
+          start={cashStart(data, account)}
           data={data}
           days={[...booked, ...rows.filter((d) => d.date > now)]}
           events={events}
