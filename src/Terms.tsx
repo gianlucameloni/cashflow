@@ -1,3 +1,4 @@
+import { updateById } from './financeOps'
 import { firstPeriod } from './duty'
 import { StampDetails } from './StampDetails'
 import { accountOptions } from './accountOptions'
@@ -6,7 +7,7 @@ import { CalendarDays, LockKeyhole, Plus, Trash2, Pencil } from 'lucide-react'
 import type { Data, Props, Account } from './types'
 import { money, today, onDay, shift, uid } from './model'
 import { offsetDays } from './analytics'
-import { HelpTip, Modal, Chart, PrivateInput, ScreenContext } from './ui'
+import { DraftActions, HelpTip, Modal, Chart, PrivateInput, ScreenContext } from './ui'
 import type { RateBase, Rate, Lock, Duty, Exit } from './yieldTypes'
 import { exitQuote, project, monetary, lockAt, openingState } from './yields'
 import { validateYields } from './yieldSchema'
@@ -25,21 +26,14 @@ function Fields({ children }: { children: ReactNode }) {
 
 function Submit({ label, close, busy, error }: Close & { label: string; busy: boolean; error: string }) {
   return (
-    <div className="cf-actions">
-      {error && (
-        <div role="alert" className="negative">
-          {error}
-        </div>
-      )}
-      <div className="between">
-        <button type="button" onClick={close}>
-          Annulla
-        </button>
-        <button className="primary" type="submit" disabled={busy}>
-          {label}
-        </button>
-      </div>
-    </div>
+    <DraftActions error={error}>
+      <button type="button" onClick={close}>
+        Annulla
+      </button>
+      <button className="primary" type="submit" disabled={busy}>
+        {label}
+      </button>
+    </DraftActions>
   )
 }
 
@@ -580,20 +574,9 @@ function LockFields({
 }
 
 function update(data: Data, item: Item, remove = false): Data {
-  if (isLock(item))
-    return {
-      ...data,
-      locks: [...(data.locks ?? []).filter((l) => l.id !== item.id), ...(remove ? [] : [item])],
-    }
-  if (isDuty(item))
-    return {
-      ...data,
-      duties: [...(data.duties ?? []).filter((d) => d.id !== item.id), ...(remove ? [] : [item])],
-    }
-  return {
-    ...data,
-    rates: [...(data.rates ?? []).filter((r) => r.id !== item.id), ...(remove ? [] : [item])],
-  }
+  if (isLock(item)) return { ...data, locks: updateById(data.locks ?? [], item, remove) }
+  if (isDuty(item)) return { ...data, duties: updateById(data.duties ?? [], item, remove) }
+  return { ...data, rates: updateById(data.rates ?? [], item, remove) }
 }
 
 function editorError(data: Data, item: Item) {
@@ -910,17 +893,12 @@ function Editor({ initial: seed, data, save, close }: Props & Close & { initial:
             Differenza sui flussi previsti <b>{amount(after.unconfirmed - before.unconfirmed)}</b>
           </div>
           {duty && after.stamp && <StampDetails event={after.stamp} expanded />}
-          {submit.error && (
-            <p role="alert" className="negative">
-              {submit.error}
-            </p>
-          )}
-          <div className="between">
+          <DraftActions error={submit.error}>
             <button onClick={() => show(undefined)}>Indietro</button>
             <button className="primary" disabled={submit.busy} onClick={() => void commit(impact.data)}>
               Conferma modifica
             </button>
-          </div>
+          </DraftActions>
         </div>
       </Modal>
     )
@@ -929,6 +907,7 @@ function Editor({ initial: seed, data, save, close }: Props & Close & { initial:
     <Modal title={(editing ? 'Modifica ' : 'Nuovo ') + title} onClose={close}>
       <form
         key={initial.id}
+        data-draft-key={initial.id}
         className="cf-terms stack"
         onSubmit={submitForm}
         onInvalid={(e) => {
@@ -1289,7 +1268,7 @@ function Editor({ initial: seed, data, save, close }: Props & Close & { initial:
           </>
         )}
         {duplicate ? (
-          <div className="cf-actions between">
+          <DraftActions>
             <button type="button" onClick={close}>
               Annulla
             </button>
@@ -1305,7 +1284,7 @@ function Editor({ initial: seed, data, save, close }: Props & Close & { initial:
             >
               Modifica profilo esistente
             </button>
-          </div>
+          </DraftActions>
         ) : (
           <Submit
             label={editing ? 'Anteprima modifica' : 'Salva ' + (duty ? 'profilo' : title)}

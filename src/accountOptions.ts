@@ -8,3 +8,9 @@ export function accountOptions(data: Data, account: Account) {
     locks: bank && (account.allowLocks ?? !!data.locks?.some((l) => l.account === account.id)),
   }
 }
+
+export function accountProvider(account: Account) {
+  const name = account.name.trim()
+  const provider = account.bank?.trim()
+  return provider && provider.localeCompare(name, 'it', { sensitivity: 'base' }) !== 0 ? provider : ''
+}

@@ -3,7 +3,7 @@ import { bookingDate, stateAt, changeState } from './posting'
 import { Copy, Pause, Pencil, Play, Plus, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { Data, Move, Props } from './types'
 import { cardDuties, allMoves, cents, money, occurrences, onDay, today } from './model'
-import { AccountNotice, Modal, Month } from './ui'
+import { DraftActions, AccountNotice, Modal, Month } from './ui'
 import { MoveForm, CashInput, kindNames, pretty, rhythm, statusNames } from './MoveForm'
 import { asSingle, before, categoryNames, renameCategory, replaceOccurrence } from './financeOps'
 import { Wallets } from './Wallets'
@@ -645,10 +645,12 @@ function Categories({ data, save }: Props) {
               onChange={(e) => setRule({ ...rule, merchant: e.target.value })}
             />
           </label>
-          <button className="primary" disabled={!names.length}>
-            <Plus size={16} />
-            Aggiungi regola
-          </button>
+          <DraftActions pending={!!(rule.match || rule.category || rule.merchant)}>
+            <button className="primary" disabled={!names.length}>
+              <Plus size={16} />
+              Aggiungi regola
+            </button>
+          </DraftActions>
         </form>
         <div className="fin-divider">
           {data.rules.map((r, i) => (
@@ -706,12 +708,9 @@ function Categories({ data, save }: Props) {
                 />
               </label>
             </div>
-            {error && (
-              <div role="alert" className="negative">
-                {error}
-              </div>
-            )}
-            <button className="primary">Salva categoria</button>
+            <DraftActions error={error}>
+              <button className="primary">Salva categoria</button>
+            </DraftActions>
           </form>
         </Modal>
       )}

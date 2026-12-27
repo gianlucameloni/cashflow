@@ -1,9 +1,10 @@
+import { replaceOrAppend } from './financeOps'
 import { cashStart, observedFrom } from './monitoring'
 import { useState, useMemo } from 'react'
 import { Bookmark, Trash2 } from 'lucide-react'
 import type { Entry, Props } from './types'
 import { entries, today, money } from './model'
-import { Modal } from './ui'
+import { DraftActions, Modal } from './ui'
 import { charts, ReportChart } from './ReportChart'
 import {
   comparePeriod,
@@ -455,7 +456,7 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
               if (
                 await save({
                   ...data,
-                  reports: [...data.reports.filter((r) => r.name !== name), { name, filters: f }],
+                  reports: replaceOrAppend(data.reports, { name, filters: f }, (r) => r.name === name),
                 })
               ) {
                 choose(name)
@@ -470,7 +471,9 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
             <small className="muted">
               Il report conserva le date, il grafico, i filtri e il raggruppamento scelti.
             </small>
-            <button className="primary">Salva</button>
+            <DraftActions>
+              <button className="primary">Salva</button>
+            </DraftActions>
           </form>
         </Modal>
       )}

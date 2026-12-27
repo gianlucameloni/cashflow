@@ -3,7 +3,7 @@ import type { Data, Move } from '../src/types'
 import { blank } from '../src/data'
 import { entries, forecast } from '../src/model'
 import { schema, validate } from '../src/schema'
-import { addCategories, renameCategory, replaceOccurrence, suggest } from '../src/financeOps'
+import { addCategories, renameCategory, replaceOccurrence, suggest, updateById } from '../src/financeOps'
 
 const start = '2026-01-01'
 const series: Move = {
@@ -111,4 +111,15 @@ describe('Categorie e trasferimenti', () => {
     expect(plan.expense).toBe(0)
     expect(entries(data, start, '2026-01-31')).toEqual([])
   })
+})
+
+it('mantiene le posizioni in modifica, accoda i nuovi elementi e rimuove solo quello scelto', () => {
+  const accounts = fixture([]).accounts
+  const renamed = { ...accounts[0], name: 'Zeta' }
+  const changed = updateById(accounts, renamed)
+  expect(changed).toEqual([renamed, accounts[1]])
+  expect(accounts[0].name).toBe('Banca')
+  const added = { ...renamed, id: 'new', name: 'Alfa' }
+  expect(updateById(changed, added)).toEqual([...changed, added])
+  expect(updateById(changed, renamed, true)).toEqual([accounts[1]])
 })

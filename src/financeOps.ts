@@ -1,6 +1,17 @@
 import type { Card, CardTerms, Data, Move } from './types'
 import { cardAt, dateKey, local, occurrences, onDay, shift, uid } from './model'
 
+// The first eligible account is also the default in several editors.
+export function replaceOrAppend<T>(items: T[], next: T, matches: (item: T) => boolean): T[] {
+  const index = items.findIndex(matches)
+  return index < 0 ? [...items, next] : items.with(index, next)
+}
+
+export function updateById<T extends { id: string }>(items: T[], next: T, remove = false): T[] {
+  if (remove) return items.filter((item) => item.id !== next.id)
+  return replaceOrAppend(items, next, (item) => item.id === next.id)
+}
+
 // The opening debt can predate the current statement. Suggest the first
 // collection on or after activation, independently of new purchases.
 export function firstDebit(start: string, pay: number) {

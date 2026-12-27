@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { AccountNotice } from './ui'
+import { AccountNotice, DraftActions } from './ui'
 import { CashInput, pretty } from './MoveForm'
 import { forecast, money, cents, today } from './model'
 import { bankReference } from './reconcile'
@@ -170,7 +170,7 @@ export function Reconciliation({ data, save, go, focusAccount, statement }: Prop
               Il riferimento lascia invariati i movimenti e il patrimonio. Se resta uno scarto verifica il
               registro prima di registrare una rettifica in Conti.
             </small>
-            <div className="fin-row">
+            <DraftActions pending={!!value}>
               <button className="primary" disabled={busy}>
                 Salva confronto
               </button>
@@ -181,7 +181,7 @@ export function Reconciliation({ data, save, go, focusAccount, statement }: Prop
               >
                 Vedi movimenti
               </button>
-            </div>
+            </DraftActions>
             {message && <p role="status">{message}</p>}
           </form>
         )}

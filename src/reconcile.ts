@@ -1,5 +1,5 @@
 import { bookingDate, stateAt } from './posting'
-import { addCategories, replaceOccurrence, suggest } from './financeOps'
+import { addCategories, replaceOrAppend, replaceOccurrence, suggest } from './financeOps'
 import { allMoves, occurrences, rawForecast, today } from './ledger'
 import { offsetDays } from './analytics'
 import type { Bill, Data, Move } from './types'
@@ -292,8 +292,12 @@ export function commitReview(data: Data, selections: Selection[]): Data {
 }
 
 export function bankReference(data: Data, account: string, date: string, value: number): Data {
-  const history = (data.reconciliations ?? []).filter((r) => r.account !== account || r.date !== date)
-  return { ...data, reconciliations: [...history, { account, date, value }] }
+  const reconciliations = replaceOrAppend(
+    data.reconciliations ?? [],
+    { account, date, value },
+    (r) => r.account === account && r.date === date,
+  )
+  return { ...data, reconciliations }
 }
 
 // Store header names only. A changed statement layout must not reuse stale assignments.

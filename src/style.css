@@ -517,6 +517,53 @@ header .muted {
   z-index: 7;
   box-shadow: 0 15px 70px #00172122;
 }
+.draft-actions {
+  position: sticky;
+  bottom: -6px;
+  z-index: 1;
+  min-width: 0;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding: 10px 0 6px;
+  box-shadow: 0 22px 0 var(--panel);
+}
+main .draft-actions {
+  bottom: var(--bar, 0px);
+}
+.draft-actions .primary:only-child {
+  flex: 1;
+}
+.draft-actions [role='alert'] {
+  max-height: 18dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin-bottom: 6px;
+}
+.draft-notice:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font-size: 0.92em;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+.draft-notice:not(:empty)::before {
+  content: '';
+  border-radius: 50%;
+  background: currentColor;
+  width: 8px;
+  height: 8px;
+  flex: none;
+}
+.modal:has(.draft-actions) {
+  scroll-padding-bottom: 105px;
+}
+@media (max-width: 730px), (pointer: coarse) {
+  .draft-actions button {
+    min-height: 44px;
+  }
+}
 .modal > .between:first-child {
   margin-bottom: 20px;
 }

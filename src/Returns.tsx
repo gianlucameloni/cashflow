@@ -8,7 +8,7 @@ import { cents, money, onDay, shift, today, uid } from './model'
 import { addCategories } from './financeOps'
 import { group, offsetDays, sum } from './analytics'
 import { openingState, project, monetary, plannedYield } from './yields'
-import { AccountNotice, Chart, labelDate, Modal, PrivateInput } from './ui'
+import { DraftActions, AccountNotice, Chart, labelDate, Modal, PrivateInput } from './ui'
 import './returns.css'
 
 const dateLabel = (d: string) => d.split('-').reverse().join('/')
@@ -232,12 +232,14 @@ function Settlement({
                 )}
               </>
             )}
-            <button className="primary" type="submit" disabled={busy}>
-              {selected ? 'Collega movimento' : 'Registra liquidazione'}
-            </button>
+            <DraftActions error={error}>
+              <button className="primary" type="submit" disabled={busy}>
+                {selected ? 'Collega movimento' : 'Registra liquidazione'}
+              </button>
+            </DraftActions>
           </>
         )}
-        {error && (
+        {match && error && (
           <p role="alert" className="negative">
             {error}
           </p>

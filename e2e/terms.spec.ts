@@ -86,8 +86,8 @@ test('opzioni indipendenti per conto, con storico e destinazioni sempre accessib
   await open('locks')
   await button('Nuovo vincolo').click()
   await expect(dialog.getByRole('combobox', { name: 'Conto', exact: true }).locator('option')).toHaveText([
-    'Fondo riserva',
     'Spese di casa',
+    'Fondo riserva',
   ])
   await expect(dialog.getByLabel('Destinazione del capitale').locator('option')).toContainText([
     'Conto principale',

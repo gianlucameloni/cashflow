@@ -4,10 +4,12 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentPropsWithoutRef,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { CircleHelp, ChevronLeft, ChevronRight, Eye, EyeOff, X } from 'lucide-react'
@@ -142,8 +144,80 @@ export function PrivateInput(props: ComponentPropsWithoutRef<'input'>) {
   )
 }
 
-// Button-based controls can edit a draft without a native change event.
-export const MarkDraftChanged = createContext<() => void>(() => {})
+// Keep the initial values in the dialog while a preview replaces its form.
+// FormData would miss unnamed controls, including colors and unchecked boxes.
+type DraftState = { key?: string; initial?: string; changed: boolean }
+const DraftContext = createContext<RefObject<DraftState> | null>(null)
+
+function formValues(form: HTMLFormElement) {
+  return JSON.stringify(
+    Array.from(
+      form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+        'input, select, textarea',
+      ),
+      (field) => {
+        if (field instanceof HTMLInputElement && ['checkbox', 'radio'].includes(field.type))
+          return field.checked
+        return field.value
+      },
+    ),
+  )
+}
+
+export function DraftActions({
+  children,
+  error,
+  pending,
+}: {
+  children: ReactNode
+  error?: string
+  pending?: boolean
+}) {
+  const draft = useContext(DraftContext)
+  const bar = useRef<HTMLDivElement>(null)
+  const [changed, setChanged] = useState(false)
+  // Recheck after React updates (presets, splits, added rows) and native edits
+  // in uncontrolled fields. Reverting the values also clears the Back guard.
+  useLayoutEffect(() => {
+    const form = bar.current?.closest('form')
+    if (!draft) return
+    if (!form) {
+      setChanged(draft.current.changed)
+      return
+    }
+    const check = () => {
+      const current = formValues(form)
+      const state = draft.current
+      const key = form.dataset.draftKey
+      if (state.initial === undefined || state.key !== key) {
+        state.initial = current
+        state.key = key
+      }
+      state.changed = current !== state.initial
+      setChanged(state.changed)
+    }
+    check()
+    form.addEventListener('input', check)
+    form.addEventListener('change', check)
+    return () => {
+      form.removeEventListener('input', check)
+      form.removeEventListener('change', check)
+    }
+  })
+  return (
+    <div className="draft-actions" ref={bar}>
+      {error && (
+        <div role="alert" className="negative">
+          {error}
+        </div>
+      )}
+      <span className="draft-notice" aria-live="polite">
+        {(pending ?? changed) && 'Modifiche non salvate'}
+      </span>
+      <div className="between">{children}</div>
+    </div>
+  )
+}
 
 export function Modal({
   sheet = false,
@@ -157,10 +231,10 @@ export function Modal({
   children: ReactNode
 }) {
   const opener = useRef(document.activeElement)
-  const changed = useRef(false)
+  const draft = useRef<DraftState>({ changed: false })
   const { error } = useContext(ScreenContext)
   useMobileBack(true, () => {
-    if (!changed.current || confirm('Scartare le modifiche non salvate?')) onClose()
+    if (!draft.current.changed || confirm('Scartare le modifiche non salvate?')) onClose()
   })
   useEffect(() => {
     // Radix listens on document capture. Let the browser dismiss the picker first.
@@ -190,9 +264,6 @@ export function Modal({
             )
               event.preventDefault()
           }}
-          onChangeCapture={(e) => {
-            if ((e.target as HTMLElement).closest('form')) changed.current = true
-          }}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
             if (opener.current instanceof HTMLElement && opener.current.isConnected)
@@ -210,13 +281,7 @@ export function Modal({
               {error}
             </div>
           )}
-          <MarkDraftChanged.Provider
-            value={() => {
-              changed.current = true
-            }}
-          >
-            {children}
-          </MarkDraftChanged.Provider>
+          <DraftContext.Provider value={draft}>{children}</DraftContext.Provider>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
