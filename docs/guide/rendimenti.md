@@ -34,6 +34,14 @@ Su un saldo di 10.000 € vincoli 4.000 € dal 1° gennaio al 1° febbraio. Con
 
 Le proposte italiane riprendono gli esempi del [calcolatore della Banca d’Italia](https://economiapertutti.bancaditalia.it/strumenti/calcolatori/calcolatore-del-costo-opportunit/). La ritenuta iniziale è 26%. I profili propongono 34,20 € annui oltre 5.000 € di giacenza media per il conto corrente e 0,2% annuo sul saldo di fine periodo per il deposito. Puoi modificare valori, base, periodicità, soglia e costi oppure indicare che la banca sostiene il bollo.
 
+### Primo bollo di un deposito già attivo
+
+Se inizi a monitorare il deposito durante un periodo di rendicontazione, in **Tassi e costi** indica la data dalla quale la banca calcola il primo bollo. Per esempio, con rendiconto annuale su 10.000 € al 31 dicembre e deposito attivo dal 1° gennaio, lo 0,20% vale 20 € anche se hai iniziato il monitoraggio a dicembre. Se hai aperto il deposito durante l’anno, indica l’inizio effettivo del periodo rendicontato.
+
+Su un profilo esistente scegli la matita, **Correggi primo periodo di bollo** e la data. Controlla l’anteprima prima di confermare. Fino alla conferma vale la decorrenza salvata. La data aggiunge giorni solo al primo bollo proporzionale sul saldo di chiusura, senza spostare la data del saldo iniziale o creare movimenti passati. L’opzione è disponibile per il primo profilo senza soglia e con periodicità di calendario di 1, 2, 3, 4, 6 o 12 mesi. Una giacenza media o una soglia richiederebbero i saldi dei giorni precedenti.
+
+Apri **Calcolo del bollo** in **Calendario** per verificare base, aliquota, giorni e importo. Il saldo di chiusura comprende i vincoli. Per coprire l’addebito conta la sola liquidità libera del conto. Se prevedi un versamento, verifica la nuova stima perché anche il saldo di chiusura può cambiare.
+
 Il modello stima il bollo per singolo conto in proporzione ai giorni. Non aggrega automaticamente i rapporti presso la stessa banca e non copre tutti i regimi, le esenzioni o gli arrotondamenti contrattuali. Verifica gli importi con il foglio informativo e l’estratto della banca.
 
 Le stime aperte partecipano alla previsione e i costi impegnano il budget. Il patrimonio e i report consuntivi usano i movimenti confermati. Per evitare duplicati collega ciascuna voce al movimento già importato oppure registrala una sola volta. Se la banca accredita un unico netto, separa lordo e ritenuta prima della riconciliazione. Uno scostamento resta visibile. Scollegare una voce conserva il movimento e riapre la previsione. Verifica i collegamenti dopo modifiche retroattive.

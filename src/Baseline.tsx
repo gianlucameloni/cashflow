@@ -94,6 +94,7 @@ function Review({ draft, date, jump }: { draft: Data; date: string; jump: (step:
           <small>
             Dal {pretty(c.start)} · {instruments.get(c.account)}
             {c.openingDue && ' · Addebito ' + pretty(c.openingDue)}
+            {c.openingInCycle && ' · Spese iniziali prima del bollo'}
           </small>
         </div>
         {c.openingDebt ? amount(-c.openingDebt) : <small>Nessun debito iniziale</small>}

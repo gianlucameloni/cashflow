@@ -18,6 +18,7 @@ import './notifications.css'
 const icons = {
   pending: Clock3,
   cash: Landmark,
+  shortfall: Landmark,
   card: CreditCard,
   budget: ChartPie,
   release: CalendarClock,
@@ -83,7 +84,7 @@ export function Notifications({ data, go, setMonth }: Props) {
                   className="alert-action"
                   onClick={() => {
                     setMonth(a.date.slice(0, 7))
-                    go(a.page, a.kind === 'pending' ? '@pending' : undefined)
+                    go(a.page, a.kind === 'pending' ? '@pending' : a.account)
                   }}
                 >
                   <span className="tile">
@@ -100,6 +101,7 @@ export function Notifications({ data, go, setMonth }: Props) {
                   </span>
                   {a.amount !== undefined && (
                     <b className="amount">
+                      {a.kind === 'shortfall' && <small>Mancano</small>}
                       {money(a.amount)}
                       {a.threshold !== undefined && <small>Soglia {money(a.threshold)}</small>}
                     </b>
@@ -113,8 +115,10 @@ export function Notifications({ data, go, setMonth }: Props) {
         <details>
           <summary>Quali scadenze vengono controllate?</summary>
           <p>
-            Il controllo copre la liquidità libera dei prossimi 30 giorni per conto, gli addebiti delle carte
-            entro 3 giorni, svincoli e rinnovi entro 7 giorni e la fine dei tassi entro 15 giorni.
+            Per ogni conto, nei prossimi 30 giorni, controlliamo la liquidità libera a fine giornata, esclusi
+            i vincoli e le uscite in attesa. Se manca denaro, mostriamo quanto serve per tornare a zero.
+            Controlliamo anche gli addebiti delle carte entro 3 giorni, svincoli e rinnovi entro 7 giorni e la
+            fine dei tassi entro 15 giorni.
           </p>
           <p>
             Gli avvisi includono anche i budget impegnati oltre la soglia, la prima rata PAC da confermare e i

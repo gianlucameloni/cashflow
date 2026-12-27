@@ -38,6 +38,13 @@ Apri **Carte di credito**, modifica la carta e scegli la decorrenza. Attiva **Im
 
 La proposta italiana è di 2 € per estratto superiore a 77,47 € ([risposta 67/2021 dell’Agenzia delle Entrate](https://www.dirittobancario.it/wp-content/uploads/sites/default/files/allegati/risposta_ae_01_febbraio_2021_n._67.pdf), [foglio informativo Nexi](https://www.nexi.it/content/dam/nexi/download/trasparenza/carte-pagamento/consumer-carte-di-credito/id-carte-credito-privati-fi-nexi.pdf)). Puoi modificare soglia e importo. Cashflow confronta la soglia con il saldo a debito del singolo estratto, al netto dei rimborsi e prima del bollo. A 77,47 € il bollo è zero. A 77,48 € il totale diventa 79,48 €.
 
-Valgono le condizioni alla data di chiusura. Il bollo previsto impegna il budget e alla chiusura viene conteggiato nella categoria **Imposte** se le operazioni confermate superano la soglia. Il conto paga un solo addebito alla scadenza. Inserisci il debito iniziale comprensivo di eventuali bolli già addebitati.
+Valgono le condizioni alla data di chiusura. Il bollo previsto impegna il budget e alla chiusura viene conteggiato nella categoria **Imposte** se le operazioni confermate superano la soglia. Il conto paga un solo addebito alla scadenza.
+
+Con un debito iniziale puoi distinguere due casi.
+
+- **Estratto ancora aperto**. Inserisci il saldo delle spese precedenti al monitoraggio, al netto dei rimborsi e prima del bollo. Cashflow lo somma a nuovi acquisti e rimborsi dello stesso ciclo. Su 100 € iniziali, un rimborso di 30 € porta il saldo a 70 € e azzera il bollo standard. Con altri 10 € di acquisti, l’addebito previsto diventa 82 €. Solo le operazioni registrate e il nuovo bollo incidono sulla spesa del periodo.
+- **Casella deselezionata**. Inserisci il totale da pagare dell’estratto già chiuso, con il bollo già incluso se dovuto. I nuovi acquisti restano separati.
+
+La casella è proposta se oggi precede la chiusura del primo ciclo dalla data di attivazione. Controlla la data dell’addebito. Puoi cambiare la scelta e salvarla. Per un debito già registrato, modifica la carta, scegli **Correzione storica** dalla data di attivazione e verifica l’anteprima. Il calendario mantiene un solo addebito per estratto. I vecchi debiti restano separati finché li modifichi.
 
 Se importi anche il bollo, controlla il movimento sulla carta. Cashflow riconosce diciture come **Imposta di bollo** e **Bollo estratto conto**. Per descrizioni diverse seleziona **Bollo già addebitato per questo estratto conto** nel movimento. Puoi anche deselezionare la casella per correggere un riconoscimento errato. Il movimento deve appartenere allo stesso estratto.

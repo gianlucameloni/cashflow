@@ -1,3 +1,4 @@
+import { liquidityWarnings, freeAt } from './liquidity'
 import { accountOptions } from './accountOptions'
 import { useEffect, useRef, useState, type FormEvent, type CSSProperties } from 'react'
 import { Check, Nfc, CreditCard, Landmark, Pencil, Plus, Scale, Wallet } from 'lucide-react'
@@ -13,7 +14,8 @@ import {
   onDay,
   records,
   shift,
-  statementId,
+  paymentDate,
+  rawForecast,
   today,
   uid,
 } from './model'
@@ -54,12 +56,12 @@ function ChangePreview({
   const describe = (c: Card) => {
     const terms = cardAt(c, sample)
     const cycle = relevant.length ? cardCycle(c, relevant[0].item, sample) : billing(c, sample)
-    const payment = data.payments[statementId(c, sample, cycle.close)]
+    const payment = paymentDate(data, c, sample, cycle)
     const stamp = cardAt(c, cycle.close).stamp
     return (
       data.accounts.find((a) => a.id === terms.account)?.name +
       ' · ' +
-      pretty(payment?.date ?? cycle.pay) +
+      pretty(payment) +
       ' · plafond ' +
       money(terms.limit) +
       (stamp
@@ -88,6 +90,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
   const [scope, setScope] = useState<'today' | 'future' | 'correction'>('today')
   const [effective, setEffective] = useState(defaultDate)
   const [opening, setOpening] = useState(original?.openingDebt ? euro(original.openingDebt) : '')
+  const [cycleChoice, setCycleChoice] = useState(original?.openingInCycle)
   const [customDue, setDue] = useState(original?.openingDue)
   const initial = original ? cardAt(original, defaultDate) : item
   const [form, setForm] = useState(initial)
@@ -102,7 +105,10 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
   const [error, setError] = useState('')
   const patch = (p: Partial<Account & Card>) => setForm({ ...form, ...p })
   const card = 'limit' in form
-  const proposed = card ? firstDebit(form.start, form.pay) : ''
+  const firstCycle = card && form.start && form.pay && form.close ? billing(form, form.start) : undefined
+  const inCycle = cycleChoice ?? (!!firstCycle && now < firstCycle.close)
+  const cycle = inCycle ? firstCycle : undefined
+  const proposed = card ? (cycle?.pay ?? firstDebit(form.start, form.pay)) : ''
   const due = customDue ?? proposed
   const editing = [...data.accounts, ...data.cards].some((a) => a.id === item.id)
   const hasTerms = [...(data.rates ?? []), ...(data.locks ?? [])].some((t) => t.account === item.id)
@@ -131,6 +137,25 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
           },
         )
       : undefined
+  const openingAmount = cents(opening)
+  const openBill =
+    baseEditable &&
+    cycle &&
+    terms &&
+    openingAmount > 0 &&
+    Number.isFinite(openingAmount) &&
+    due >= cycle.close &&
+    (!stamp || (stamp.amount > 0 && stamp.threshold >= 0))
+      ? rawForecast(
+          {
+            ...data,
+            invest: undefined,
+            moves: data.moves.filter((m) => m.account === terms.id),
+            cards: [{ ...terms, openingDebt: openingAmount, openingDue: due, openingInCycle: true }],
+          },
+          cycle.close.slice(0, 7),
+        ).bills.find((b) => b.opening)
+      : undefined
   function selectDate(date: string) {
     setEffective(date)
     if (!original || !date) return
@@ -154,7 +179,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
         return setError('La carta deve essere attiva prima della prima variazione.')
       if (baseEditable && opening.trim() && (!Number.isFinite(cents(opening)) || cents(opening) < 0))
         return setError('Inserisci il debito iniziale come importo positivo.')
-      if (baseEditable && cents(opening) > 0 && (!due || due < form.start))
+      if (baseEditable && cents(opening) > 0 && (!due || due < (cycle?.close ?? form.start)))
         return setError('Verifica la scadenza del debito iniziale.')
       if (
         editing &&
@@ -172,7 +197,13 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
       if ('limit' in form && terms) {
         const openingDebt = baseEditable ? cents(opening) || undefined : original?.openingDebt
         const openingDue = baseEditable ? (openingDebt ? due : undefined) : original?.openingDue
-        if (original && (openingDue !== original.openingDue || form.start !== original.start))
+        const openingInCycle = baseEditable ? (openingDebt ? inCycle : undefined) : original?.openingInCycle
+        if (
+          original &&
+          (openingDue !== original.openingDue ||
+            form.start !== original.start ||
+            !!openingInCycle !== !!original.openingInCycle)
+        )
           delete payments[original.id + ':' + original.start + ':opening']
         cards.push({
           ...terms,
@@ -183,6 +214,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
           archived: form.archived,
           openingDebt,
           openingDue,
+          openingInCycle,
         })
       } else if ('value' in form)
         accounts.push({ ...form, name, value: cents(value), min: min ? cents(min) : undefined })
@@ -348,7 +380,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                           required
                           type="date"
                           value={due}
-                          min={form.start}
+                          min={cycle?.close ?? form.start}
                           onChange={(e) => setDue(e.target.value)}
                         />
                       </label>
@@ -361,14 +393,35 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                       )}
                     </div>
                   )}
+                  {openingAmount > 0 && (
+                    <label className="fin-wide fin-check">
+                      <input
+                        type="checkbox"
+                        checked={inCycle}
+                        onChange={(e) => setCycleChoice(e.target.checked)}
+                      />
+                      Estratto ancora aperto
+                    </label>
+                  )}
+                  {openingAmount > 0 && cycle && due < cycle.close && (
+                    <small className="fin-wide negative" role="alert">
+                      La data di addebito precede la chiusura del {pretty(cycle.close)}. Usa la data proposta
+                      o indica un estratto già chiuso.
+                    </small>
+                  )}
                   <div className="fin-wide fin-row fin-nowrap">
                     <small>
-                      Indica solo gli acquisti anteriori all’attivazione ancora da pagare. Il debito riduce il
-                      patrimonio da quella data e il conto alla scadenza, senza creare nuove spese.
+                      {!openingAmount
+                        ? 'Indica gli acquisti anteriori all’attivazione ancora da pagare.'
+                        : inCycle
+                          ? 'Inserisci solo le spese precedenti al monitoraggio, al netto dei rimborsi. Verranno sommate ai movimenti del primo estratto.'
+                          : 'Inserisci il totale già dovuto, compreso l’eventuale bollo. I nuovi acquisti vanno in un estratto separato.'}
                     </small>
                     <HelpTip label="Debito iniziale">
-                      Se devi ancora pagare un estratto di 102 € con bollo incluso, inserisci 102 €. Cashflow
-                      non aggiunge il bollo al debito iniziale.
+                      Se oggi precede la chiusura del primo estratto, trovi la casella già selezionata. Togli
+                      la spunta per un estratto già chiuso. Un totale chiuso da 102 € resta di 102 €. Se il
+                      ciclo è aperto, 100 € di acquisti iniziali e 30 € di rimborsi danno 70 € prima del
+                      bollo. Le spese iniziali riducono il patrimonio senza consumare il budget del mese.
                     </HelpTip>
                   </div>
                 </>
@@ -399,10 +452,25 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                   </label>
                   <small className="fin-wide">
                     Attiva solo se l’emittente ti addebita il bollo. Alla chiusura si considera il totale a
-                    debito al netto dei rimborsi, prima del bollo. Il debito iniziale è escluso. Se hai già
-                    registrato il bollo, contrassegna il movimento della carta.
+                    debito al netto dei rimborsi, prima del bollo. Se hai già registrato il bollo,
+                    contrassegna il movimento della carta.
                   </small>
                 </>
+              )}
+              {openBill && (
+                <div className="fin-wide fin-preview" role="status">
+                  <strong>Estratto del {pretty(openBill.close)}</strong>
+                  <div>
+                    {openBill.sum > 0 ? 'Credito' : 'Addebito'} del {pretty(openBill.date)} ·{' '}
+                    <b className="amount">{money(Math.abs(openBill.sum))}</b>
+                  </div>
+                  <small>
+                    Bollo automatico incluso{' '}
+                    <span className="amount">
+                      {money(Math.abs(openBill.lines.find((l) => l.item.automaticStamp)?.sum ?? 0))}
+                    </span>
+                  </small>
+                </div>
               )}
               {editing &&
               terms &&
@@ -624,7 +692,12 @@ function Statement({ bill, props, close }: { bill: Bill; props: Props; close: ()
           <strong className="amount">{money(bill.sum)}</strong>
         </div>
         <div className="fin-divider">
-          {!bill.lines.length && (
+          {!!bill.opening && (
+            <div className="fin-between">
+              Spese iniziali dell’estratto <b className="amount">{money(-bill.opening)}</b>
+            </div>
+          )}
+          {!bill.lines.length && !bill.opening && (
             <p>
               Debito iniziale al {pretty(bill.close)}. Le spese sono anteriori all’apertura dell’archivio.
             </p>
@@ -806,7 +879,13 @@ export function Wallets(props: Props) {
               reserved +
               current.bills.filter((b) => b.card.id === a.id && !b.paid).reduce((s, b) => s - b.sum, 0)
             const statements = next
-              .filter((b) => b.card.id === a.id && (b.close <= end || b.lines.some((l) => l.date <= end)))
+              .filter(
+                (b) =>
+                  b.card.id === a.id &&
+                  ((b.opening && b.card.start <= end) ||
+                    b.close <= end ||
+                    b.lines.some((l) => l.date <= end)),
+              )
               .reverse()
             const bank = data.accounts.find((c) => c.id === active.account)
             return (
@@ -896,13 +975,13 @@ export function Wallets(props: Props) {
                       <div className="fin-between" key={b.id}>
                         <span>
                           <button className="fin-action" onClick={() => setBill(b)}>
-                            {b.lines.length ? 'Chiusura' : 'Debito iniziale'} {pretty(b.close)}
+                            {b.lines.length || b.opening ? 'Chiusura' : 'Debito iniziale'} {pretty(b.close)}
                           </button>
                           <br />
                           <small className="fin-sub">
                             {b.paid
                               ? 'Pagato'
-                              : !b.lines.length
+                              : !b.lines.length && !b.opening
                                 ? 'Da pagare'
                                 : b.close >= now
                                   ? 'In formazione'
@@ -924,9 +1003,12 @@ export function Wallets(props: Props) {
           }
           const balance = actual.balances[a.id]
           const holds = actual.pending?.[a.id]
-          const low = plan.rows.find(
-            (r) => r.date >= a.start && (r.free?.[a.id] ?? r.balances[a.id]) < (a.min ?? 0),
+          const warnings = liquidityWarnings(
+            a,
+            plan.rows.filter((r) => r.date >= now || end < now),
           )
+          const final = plan.rows.at(-1)!
+          const partial = events.find((e) => e.yieldEvent?.stampParts?.some((p) => p.unconfirmed))
           const options = accountOptions(data, a)
           return (
             <section
@@ -958,10 +1040,6 @@ export function Wallets(props: Props) {
                   {money(holds ? actual.free![a.id] : balance)}
                 </strong>
               </div>
-              <div className="fin-between">
-                <span>Previsto al {pretty(end)}</span>
-                <strong className="amount">{money(plan.rows.at(-1)!.balances[a.id])}</strong>
-              </div>
               {holds && (
                 <>
                   <div className="fin-between">
@@ -982,18 +1060,51 @@ export function Wallets(props: Props) {
                   <strong className="amount">{money(actual.free![a.id])}</strong>
                 </div>
               ) : null}
-              {(options.rates || options.locks) && (
+              <div className="fin-between">
+                <span>Previsto al {pretty(end)}</span>
+                <strong className="amount">{money(final.balances[a.id])}</strong>
+              </div>
+              {freeAt(final, a.id) !== final.balances[a.id] && (
+                <div className="fin-between">
+                  <span>Liquidità libera prevista</span>
+                  <strong className="amount">{money(freeAt(final, a.id))}</strong>
+                </div>
+              )}
+              {(options.rates || options.locks || data.duties?.some((d) => d.account === a.id)) && (
                 <div className="fin-row">
-                  {options.rates && <button onClick={() => go('rates', a.id)}>Remunerazione</button>}
+                  {options.rates ? (
+                    <button onClick={() => go('rates', a.id)}>Remunerazione</button>
+                  ) : (
+                    data.duties?.some((d) => d.account === a.id) && (
+                      <button onClick={() => go('rates', a.id)}>Bollo e costi</button>
+                    )
+                  )}
                   {options.locks && <button onClick={() => go('locks', a.id)}>Vincoli</button>}
                 </div>
               )}
-              {low && (
-                <div className="negative">
-                  Sotto soglia il {pretty(low.date)} ·{' '}
-                  <span className="amount">{money(low.free?.[a.id] ?? low.balances[a.id])}</span>
+              {partial && (
+                <div className="alert">
+                  Il bollo del {pretty(partial.date)} copre solo parte del periodo. Verifica il primo periodo
+                  in Tassi e costi.
                 </div>
               )}
+              {warnings.map((w) => (
+                <div key={w.date} className={w.shortfall ? 'alert' : 'negative'}>
+                  {w.shortfall ? (
+                    <>
+                      <strong>Liquidità insufficiente il {pretty(w.date)}</strong>
+                      <div>
+                        Mancano <b className="amount">{money(-w.free)}</b>
+                        {w.detail && ' · ' + w.detail}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      Sotto soglia il {pretty(w.date)} · <span className="amount">{money(w.free)}</span>
+                    </>
+                  )}
+                </div>
+              ))}
               {!!linked.length && (
                 <span className="fin-sub">Carte · {linked.map((c) => c.name).join(', ')}</span>
               )}

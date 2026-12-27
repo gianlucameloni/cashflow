@@ -8,7 +8,7 @@ import {
   isStatementDuty,
   cardCycle,
   cardAt,
-  statementId,
+  paymentDate,
   cents,
   money,
   occurrences,
@@ -269,10 +269,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
     move.status === 'pending' &&
     draft.posting === init.posting
   const cycle = original && draft.start ? cardCycle(original, current, draft.start) : undefined
-  const payment =
-    card && cycle
-      ? (data.payments[statementId(original!, draft.start, cycle.close)]?.date ?? cycle.pay)
-      : undefined
+  const payment = card && cycle ? paymentDate(data, original!, draft.start, cycle) : undefined
   const last =
     !move && data.booking?.suggest && draft.name.trim().length >= 3 && kind === 'expense'
       ? data.moves

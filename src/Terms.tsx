@@ -1,3 +1,5 @@
+import { firstPeriod } from './duty'
+import { StampDetails } from './StampDetails'
 import { accountOptions } from './accountOptions'
 import { useContext, useState, useMemo, type FormEvent, type ReactNode } from 'react'
 import { CalendarDays, LockKeyhole, Plus, Trash2, Pencil } from 'lucide-react'
@@ -315,6 +317,56 @@ function RateFields({ item, patch }: { item: Rate; patch: (s: Partial<Rate>) => 
         </button>
       </div>
     </details>
+  )
+}
+
+function FirstStamp({
+  item,
+  earliest,
+  patch,
+  editing,
+}: {
+  item: Duty
+  earliest: string
+  patch: (d: Partial<Duty>) => void
+  editing: boolean
+}) {
+  return (
+    <section className="cf-details stack">
+      <strong>
+        Primo periodo di bollo
+        <HelpTip label="Primo periodo di bollo">
+          Se hai iniziato a monitorare il conto a dicembre ma la banca rendiconta tutto l’anno, usa il 1°
+          gennaio. Se il deposito è stato aperto a metà periodo, indica il primo giorno rendicontato dalla
+          banca. Il saldo iniziale e le operazioni precedenti restano invariati.
+        </HelpTip>
+      </strong>
+      <label>
+        Inizio del primo periodo di bollo
+        <input
+          type="date"
+          min={earliest}
+          max={item.start}
+          required={!editing}
+          value={item.firstPeriodStart ?? ''}
+          onChange={(e) => patch({ firstPeriodStart: e.target.value || undefined })}
+        />
+      </label>
+      <div className="row">
+        <button type="button" onClick={() => patch({ firstPeriodStart: earliest })}>
+          Intero periodo dal {date(earliest)}
+        </button>
+        <button type="button" onClick={() => patch({ firstPeriodStart: item.start })}>
+          Dalla decorrenza del {date(item.start)}
+        </button>
+      </div>
+      <small>
+        {editing &&
+          !item.firstPeriodStart &&
+          'Senza una scelta, il calcolo parte dal ' + date(item.start) + '. '}
+        La data riguarda solo il primo bollo. Commissioni e monitoraggio restano invariati.
+      </small>
+    </section>
   )
 }
 
@@ -722,6 +774,7 @@ function preview(before: Data, after: Data, from: string, end: string, account: 
       (e) => e.source === account && e.date >= from && monetary(e),
     )
     return {
+      stamp: events.find((e) => e.kind === 'stamp'),
       gross: events.reduce((s, e) => s + (e.kind === 'interest' ? e.sum : 0), 0),
       costs: events.reduce((s, e) => s + (e.kind === 'interest' ? 0 : e.sum), 0),
       unconfirmed: events.reduce((s, e) => s + (e.matched ? 0 : e.sum), 0),
@@ -744,6 +797,15 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
   const [duration, setDuration] = useState(lock && !editing ? '12' : '')
   const patch = (changes: Partial<Rate & Lock & Duty>) => {
     const next = { ...item, ...changes } as Item
+    if (
+      isDuty(next) &&
+      isDuty(item) &&
+      (next.start !== item.start ||
+        next.account !== item.account ||
+        next.interval !== item.interval ||
+        !firstPeriod(next, data.duties ?? []))
+    )
+      next.firstPeriodStart = undefined
     if (isLock(next) && duration && changes.start !== undefined)
       next.end = plusMonths(next.start, Number(duration))
     setItem(next)
@@ -757,6 +819,7 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
   const dated = editing && mode !== 'original'
   const from = mode === 'now' ? today() : effective
   const since = initial.start
+  const earliest = duty && firstPeriod(item, data.duties ?? [])
   function submitForm(e: FormEvent) {
     e.preventDefault()
     if (impact) return void commit(impact.data)
@@ -782,7 +845,11 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
           ...item,
           start: from,
           ...(from !== since
-            ? { id: uid(), continuation: true, ...(isDuty(item) ? {} : { carry: undefined }) }
+            ? {
+                id: uid(),
+                continuation: true,
+                ...(isDuty(item) ? { firstPeriodStart: undefined } : { carry: undefined }),
+              }
             : {}),
         }
       }
@@ -838,6 +905,7 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
           <div className="between cf-line">
             Differenza sui flussi previsti <b>{amount(after.unconfirmed - before.unconfirmed)}</b>
           </div>
+          {duty && after.stamp && <StampDetails event={after.stamp} expanded />}
           {submit.error && (
             <p role="alert" className="negative">
               {submit.error}
@@ -902,6 +970,23 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
                   }}
                 />
               </label>
+            )}
+            {dated && earliest && (
+              <div className="cf-note">
+                Per modificare l’inizio del primo periodo di bollo, correggi la condizione originale.
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      choose('original')
+                      setItem(initial)
+                      warn('')
+                    }}
+                  >
+                    Correggi primo periodo di bollo
+                  </button>
+                </div>
+              </div>
             )}
             {dated && (
               <div className="cf-note">
@@ -1151,7 +1236,12 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
               </select>
             </label>
             {duty ? (
-              <DutyFields item={item} patch={patch} />
+              <>
+                <DutyFields item={item} patch={patch} />
+                {!dated && earliest && (
+                  <FirstStamp item={item} earliest={earliest} editing={editing} patch={patch} />
+                )}
+              </>
             ) : (
               <>
                 <InterestFields item={item} accounts={data.accounts} patch={patch} />
@@ -1415,6 +1505,18 @@ function History({
               <small>
                 {term.kind !== 'bank' && <>Soglia di giacenza media {amount(term.threshold ?? 0)} · </>}
                 Commissioni {amount(term.fee ?? 0)} per periodo
+                {term.firstPeriodStart ? (
+                  <span> · Primo bollo dal {date(term.firstPeriodStart)}</span>
+                ) : (
+                  i === sorted.length - 1 &&
+                  firstPeriod(term, []) && (
+                    <span>
+                      {' '}
+                      · Primo bollo dal {date(term.start)}. Se il deposito era già attivo, verifica il primo
+                      periodo.
+                    </span>
+                  )
+                )}
               </small>
             ) : (
               <>

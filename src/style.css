@@ -1263,3 +1263,22 @@ button.help-trigger {
   color: var(--muted);
   font-size: 0.93em;
 }
+
+.daily-balance {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.daily-balance > :is(small, .alert) {
+  flex-basis: 100%;
+  text-align: right;
+}
+.monthgrid .daily-shortfall {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 1px 5px;
+  background: #fff2d6;
+  color: #815322;
+  border-radius: 50%;
+  font-weight: 800;
+}

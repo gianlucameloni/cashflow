@@ -1,3 +1,4 @@
+import { firstPeriod } from './duty.js'
 import { z } from 'zod'
 import type { Data } from './types.js'
 const pct = z.number().min(0).max(100)
@@ -33,6 +34,7 @@ export const yieldFields = {
     .array(
       z.object({
         ...common,
+        firstPeriodStart: date.optional(),
         continuation: z.boolean().optional(),
         kind: z.enum(['fixed', 'percent', 'bank']),
         base: z.enum(['closing', 'average']),
@@ -115,9 +117,15 @@ export function validateYields(data: Data) {
     )
       throw Error('Controlla limiti e ordine degli scaglioni')
   }
-  for (const t of data.duties ?? [])
+  for (const t of data.duties ?? []) {
+    if (t.firstPeriodStart) {
+      const first = firstPeriod(t, data.duties!)
+      if (!first || t.firstPeriodStart < first || t.firstPeriodStart > t.start)
+        throw Error('Verifica la data iniziale del primo periodo di bollo.')
+    }
     if (t.kind === 'percent' ? t.value > 100 : t.kind === 'fixed' && !Number.isInteger(t.value))
       throw Error('Bollo non valido')
+  }
   for (const l of data.locks ?? []) {
     if (l.start >= l.end || (l.signed && l.signed > l.start) || (l.renewUntil && l.renewUntil < l.end))
       throw Error('Date del vincolo non valide')

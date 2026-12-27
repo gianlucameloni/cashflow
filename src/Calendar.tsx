@@ -1,3 +1,5 @@
+import { freeAt } from './liquidity'
+import { StampDetails } from './StampDetails'
 import { cashStart, observedFrom } from './monitoring'
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays } from 'lucide-react'
@@ -150,9 +152,27 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                 {money(e.sum || e.yieldEvent?.sum || 0)}
               </b>
             </button>
-            {e.bill && e.bill.lines.length > 0 && (
+            {e.yieldEvent && (
+              <StampDetails event={e.yieldEvent} review={() => props.go('rates', e.account)} />
+            )}
+            {e.bill && (e.bill.lines.length > 0 || e.bill.opening) && (
               <details>
-                <summary>Estratto conto · {e.bill.lines.length} operazioni</summary>
+                <summary>
+                  Estratto conto{!e.bill.opening && ' · ' + e.bill.lines.length + ' operazioni'}
+                  {e.bill.lines
+                    .filter((l) => l.item.automaticStamp)
+                    .map((l) => (
+                      <span key={l.item.id}>
+                        {' '}
+                        · Bollo incluso <b className="amount">{money(-l.sum)}</b>
+                      </span>
+                    ))}
+                </summary>
+                {!!e.bill.opening && (
+                  <div className="between">
+                    Spese iniziali dell’estratto <b className="amount">{money(-e.bill.opening)}</b>
+                  </div>
+                )}
                 {e.bill.lines.map((l) => (
                   <button
                     className="lineitem"
@@ -205,13 +225,18 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
             {Object.entries(r.balances)
               .filter(([id]) => data.accounts.some((a) => a.id === id && a.start <= r.date))
               .map(([id, n]) => (
-                <div key={id} className="between muted">
+                <div key={id} className="between muted daily-balance">
                   {data.accounts.find((a) => a.id === id)?.name}
                   <b className="amount">{money(n)}</b>
-                  {r.pending?.[id] && (
+                  {(r.pending?.[id] || !!r.locked?.[id]) && (
                     <small>
-                      Disponibile <b className="amount">{money(r.free![id])}</b>
+                      Liberi <b className="amount">{money(freeAt(r, id))}</b>
                     </small>
+                  )}
+                  {freeAt(r, id) < 0 && (
+                    <div className="alert">
+                      Liquidità insufficiente · Mancano <b className="amount">{money(-freeAt(r, id))}</b>
+                    </div>
                   )}
                 </div>
               ))}
@@ -330,6 +355,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
               </b>
             ))}
             {list.map((r, i) => {
+              const short = data.accounts.some((a) => !a.archived && a.start <= r.date && freeAt(r, a.id) < 0)
               const net = r.events.reduce((s, e) => s + e.sum, 0)
               return (
                 <button
@@ -339,6 +365,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                   className={r.date === selected ? 'selected' : ''}
                   aria-pressed={r.date === selected}
                   aria-description={[
+                    short ? 'Liquidità insufficiente' : '',
                     net < 0 ? 'Uscite nette' : net > 0 ? 'Entrate nette' : r.events.length ? 'Movimenti' : '',
                     r.purchases.length ? 'Acquisti con carta' : '',
                     r.reservations?.length ? 'Contabilizzazione separata' : '',
@@ -356,6 +383,11 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                   }}
                 >
                   <span className={r.date === now ? 'today' : ''}>{i + 1}</span>
+                  {short && (
+                    <span className="daily-shortfall" title="Liquidità insufficiente">
+                      !
+                    </span>
+                  )}
                   {r.events.some((e) => e.yieldEvent && !e.sum) && (
                     <span className="badge" title="Vincolo">
                       V

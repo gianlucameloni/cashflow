@@ -1,3 +1,4 @@
+import { billing } from './ledger.js'
 import { bookingDate } from './posting.js'
 import { fundSchema, validateFunds } from './funds.js'
 import { investSchema, validateInvest } from './investSchema.js'
@@ -79,6 +80,7 @@ export const schema = z.object({
       circuit: opt,
       openingDebt: positive.optional(),
       openingDue: date.optional(),
+      openingInCycle: flag,
       changes: z
         .array(z.object({ start: date, account: id, close: day, pay: day, limit: positive, stamp }))
         .optional(),
@@ -187,6 +189,8 @@ export function validate(data: Data) {
       throw Error('Verifica il conto di addebito e la sua data iniziale')
     if (c.openingDebt ? !c.openingDue || c.openingDue < c.start : !!c.openingDue)
       throw Error('Verifica il debito iniziale e la data di addebito della carta')
+    if (c.openingInCycle && (!c.openingDebt || !c.openingDue || c.openingDue < billing(c, c.start).close))
+      throw Error('Il debito di un estratto aperto va addebitato dalla chiusura in poi.')
     let previous = c.start
     for (const change of c.changes ?? []) {
       if (

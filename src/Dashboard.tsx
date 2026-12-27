@@ -1,3 +1,4 @@
+import { liquidityWarnings } from './liquidity'
 import { cashStart, earliest, observedFrom } from './monitoring'
 import { pendingEntries } from './model'
 import { book, cents as tradeAmount } from './invest'
@@ -135,19 +136,25 @@ export function Trend({
   )
 }
 export function Warning({ rows, data }: { rows: Row[]; data: Data }) {
-  const alerts = data.accounts.flatMap((a) => {
-    const r = rows.find((r) => r.date >= a.start && (r.free?.[a.id] ?? r.balances[a.id]) < (a.min ?? 0))
-    return r
-      ? [
-          <div key={a.id} className="alert row">
-            <TriangleAlert />
-            {a.name} · Il {labelDate(r.date)} il saldo previsto di{' '}
-            <strong className="amount">{money(r.free?.[a.id] ?? r.balances[a.id])}</strong> sarà sotto la
-            soglia di <span className="amount">{money(a.min ?? 0)}</span>
-          </div>,
-        ]
-      : []
-  })
+  const alerts = data.accounts.flatMap((a) =>
+    liquidityWarnings(a, rows).map((w) => (
+      <div key={a.id + w.date} className="alert row">
+        <TriangleAlert />
+        {a.name} · {labelDate(w.date)} ·{' '}
+        {w.shortfall ? (
+          <span>
+            Liquidità insufficiente. Mancano <strong className="amount">{money(-w.free)}</strong>
+            {w.detail && ' · ' + w.detail}
+          </span>
+        ) : (
+          <span>
+            Liquidità libera <strong className="amount">{money(w.free)}</strong> sotto la soglia di{' '}
+            <span className="amount">{money(a.min ?? 0)}</span>
+          </span>
+        )}
+      </div>
+    )),
+  )
   return <>{alerts}</>
 }
 export function Dashboard({
