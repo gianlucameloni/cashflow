@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { server } from '../src/server'
 import { demo } from '../src/demo'
-import { quotaSQL } from '../src/quoteQuota'
+import { quotaSQL, checksSQL } from '../src/quoteQuota'
 import { quoteService, romeClock } from '../src/quotes'
 import { offsetDays } from '../src/analytics'
 import { revisionSQL } from '../src/archive'
@@ -87,7 +87,7 @@ function clock() {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-03-20T14:00:00Z'))
   const sql = new DatabaseSync(':memory:')
-  sql.exec(quotaSQL)
+  sql.exec(quotaSQL + checksSQL)
   return { sql, access: quoteService(sql), ...setup() }
 }
 
@@ -160,7 +160,7 @@ test('a concurrent test or refresh cannot spend a second allowance', async () =>
     release = resolve
   })
   try {
-    await app.inject({ method: 'PUT', url: '/api', payload: { version: 0, data: d } })
+    await app.inject({ method: 'PUT', url: '/api', payload: { version: 0, data: d, restore: true } })
     get.mockImplementationOnce(() => lookup)
     const probe = () =>
       app.inject({ method: 'POST', url: '/api/quotes/test', payload: { version: 1, instrument: i.id } })
@@ -177,5 +177,173 @@ test('a concurrent test or refresh cannot spend a second allowance', async () =>
     release(Response.json([]))
     await app.close()
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+const identity = { provider: 'eodhd', isin: 'IE00B4L5Y983', ticker: 'SWDA', market: 'XMIL' } as const
+const amsterdam = { symbol: 'IWDA.AS', quoteMarket: 'XAMS' }
+const alternative = { ...listing[0], Code: 'IWDA', Exchange: 'AS' }
+
+test('discover and prove one source before saving, preserve execution and reuse a verified test across imports', async () => {
+  const { d, i, get } = setup()
+  const dir = mkdtempSync(join(tmpdir(), 'cashflow-directory-'))
+  let app = await server(dir, false)
+  const discover = async (payload: object) =>
+    (await app.inject({ method: 'POST', url: '/api/quotes/discover', payload })).json()
+  const save = (version = 0) => app.inject({ method: 'PUT', url: '/api', payload: { version, data: d } })
+  try {
+    expect((await save()).statusCode).toBe(400)
+    Object.assign(i, amsterdam)
+    expect((await save()).statusCode).toBe(400)
+    expect(await discover({ ...identity, listing: amsterdam })).toMatchObject({
+      calls: 0,
+      error: expect.stringMatching(/scaduta/),
+    })
+    expect(get).not.toHaveBeenCalled()
+    get.mockResolvedValueOnce(
+      Response.json([
+        alternative,
+        { ...alternative, Currency: 'USD', Exchange: 'LSE' },
+        ...listing,
+        alternative,
+        { ...alternative, ISIN: 'IE00B4L5Y984', Exchange: 'XETRA' },
+        { ...alternative, ISIN: null, Exchange: 'PA' },
+      ]),
+    )
+    expect(await discover(identity)).toMatchObject({
+      listings: [{ symbol: 'SWDA.MI', quoteMarket: 'XMIL' }, amsterdam],
+      calls: 1,
+    })
+    expect(get.mock.calls[0][0].pathname).toBe('/api/search/' + identity.isin)
+    expect(await discover(identity)).toMatchObject({ calls: 0 })
+    expect(await discover({ ...identity, listing: { ...amsterdam, quoteMarket: 'XMIL' } })).toMatchObject({
+      calls: 0,
+      error: expect.stringMatching(/non conferma/),
+    })
+    expect(await discover({ ...identity, listing: amsterdam })).toMatchObject({
+      price: 102.3456,
+      calls: 1,
+      remaining: 18,
+    })
+    expect(get.mock.calls[1][0].pathname).toBe('/api/eod/IWDA.AS')
+    expect(await discover({ ...identity, listing: amsterdam })).toMatchObject({ calls: 0 })
+    expect((await app.inject('/api')).json().version).toBe(0)
+    for (const change of [
+      { ticker: 'OTHER' },
+      { market: 'XAMS' },
+      { provider: 'twelve' },
+      { isin: 'IE00B4L5Y984' },
+      { symbol: 'OTHER.AS' },
+      { quoteMarket: 'XMIL' },
+    ]) {
+      Object.assign(i, identity, amsterdam, change)
+      expect((await save()).statusCode).toBe(400)
+    }
+    Object.assign(i, identity, amsterdam)
+    const snapshot = (await save()).json()
+    expect(snapshot.data.invest.quotes).toEqual([])
+    expect(snapshot.data.invest.instruments[0]).toMatchObject({ ...identity, ...amsterdam })
+    const update = await app.inject({ method: 'POST', url: '/api/quotes', payload: { version: 1 } })
+    expect(update.json().snapshot.data.invest.quotes[0].source).toBe('EODHD · IWDA.AS · Amsterdam (XAMS)')
+    expect(get).toHaveBeenCalledTimes(2)
+    await app.close()
+    app = await server(dir, false)
+    const option = (await app.inject('/api/quotes')).json().options[0]
+    expect(option).toMatchObject({ cached: false, calls: 1, holding: 'SWDA · XMIL', market: 'XAMS' })
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/quotes/test',
+          payload: { instrument: i.id, version: 2 },
+        })
+      ).json().result.calls,
+    ).toBe(1)
+    expect(get.mock.calls[2][0].pathname).toBe('/api/eod/IWDA.AS')
+  } finally {
+    await app.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('expired searches stop without a charge and a failed periodic identity check never switches exchanges', async () => {
+  const { sql, access, d, i, get } = clock()
+  try {
+    get.mockResolvedValueOnce(Response.json([alternative]))
+    await access.discover(d, identity)
+    vi.setSystemTime(Date.now() + 900001)
+    expect(await access.discover(d, identity, amsterdam)).toMatchObject({
+      calls: 0,
+      error: expect.stringMatching(/scaduta/),
+    })
+    get.mockResolvedValueOnce(Response.json([alternative]))
+    await access.discover(d, identity)
+    await access.discover(d, identity, amsterdam)
+    Object.assign(i, amsterdam)
+    expect(access.options(d)[0].reserve).toBe(1)
+    vi.setSystemTime(Date.now() + 29 * 86400000)
+    expect((await access.test(d, i)).calls).toBe(1)
+    vi.setSystemTime(Date.now() + 86400000)
+    expect(access.options(d)[0]).toMatchObject({ calls: 2, reserve: 2 })
+    const result = await access.refresh(d, romeClock().through)
+    expect(result.quotes).toEqual([])
+    expect(result.messages[0]).toContain('non conferma')
+    expect(get.mock.calls.at(-1)![0].pathname).toContain('/search/')
+  } finally {
+    sql.close()
+  }
+})
+
+test('Twelve Data uses the ISIN filter, then requires the exact EUR venue and symbol for the daily series', async () => {
+  const { sql, access, d, i, get } = clock()
+  try {
+    vi.stubEnv('TWELVE_DATA_API_KEY', 'fake')
+    const draft = { ...identity, provider: 'twelve' as const }
+    const selected = { symbol: 'IWDA', quoteMarket: 'XAMS' }
+    const meta = { symbol: 'IWDA', mic_code: 'XAMS', currency: 'EUR' }
+    const values = [{ datetime: romeClock().through, close: '101.75' }]
+    get.mockResolvedValueOnce(
+      Response.json({
+        data: [
+          meta,
+          { ...meta, symbol: 'XYZ', isin: 'IE00B4L5Y984' },
+          { ...meta, currency: 'USD', mic_code: 'XLON' },
+        ],
+      }),
+    )
+    expect(await access.discover(d, draft)).toMatchObject({ calls: 1, listings: [selected] })
+    expect(get.mock.calls[0][0].searchParams.get('isin')).toBe(draft.isin)
+    Object.assign(i, draft, selected)
+    for (const patch of [{ currency: 'USD' }, { mic_code: 'XMIL' }, { symbol: 'SWDA' }]) {
+      get.mockResolvedValueOnce(Response.json({ meta: { ...meta, ...patch }, values }))
+      expect(await access.discover(d, draft, selected)).toMatchObject({ calls: 1, error: expect.any(String) })
+      expect(() => access.checkChanges({ ...d, invest: undefined }, d)).toThrow()
+      vi.setSystemTime(Date.now() + 61000)
+    }
+    get.mockResolvedValueOnce(Response.json({ meta, values }))
+    expect(await access.discover(d, draft, selected)).toMatchObject({ price: 101.75, calls: 1 })
+    expect(get.mock.calls.at(-1)![0].searchParams.get('mic_code')).toBe('XAMS')
+  } finally {
+    sql.close()
+  }
+})
+
+test('discovery and validation respect the evening reservation and do not consume quota for an unknown venue', async () => {
+  const { sql, access, d, get } = clock()
+  try {
+    vi.stubEnv('EODHD_DAILY_LIMIT', '3')
+    get.mockResolvedValueOnce(Response.json([alternative]))
+    expect(await access.discover(d, identity)).toMatchObject({ calls: 1, remaining: 2 })
+    expect(await access.discover(d, identity, amsterdam)).toMatchObject({
+      calls: 0,
+      error: expect.stringMatching(/riservate/),
+    })
+    expect(await access.discover(d, { ...identity, isin: 'IE00B4L5Y984' })).toMatchObject({
+      calls: 0,
+      error: expect.stringMatching(/riservate/),
+    })
+    expect(get).toHaveBeenCalledTimes(1)
+  } finally {
+    sql.close()
   }
 })

@@ -489,7 +489,7 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
                   confirm(
                     'Sostituire tutti i dati con il backup? In Manutenzione puoi recuperare le ultime 30 modifiche dell’archivio locale.',
                   ) &&
-                  (await save(restored))
+                  (await save(restored, undefined, true))
                 ) {
                   generation.current++
                   load([])

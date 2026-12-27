@@ -41,3 +41,7 @@ export function quoteQuota(sql: DatabaseSync) {
   }
   return { status, record }
 }
+
+export const checksSQL = `
+CREATE TABLE quote_checks(binding TEXT PRIMARY KEY, verified INTEGER NOT NULL);
+`

@@ -65,7 +65,11 @@ test('sync persists once, rejects stale writes and never returns keys', async ()
     d.invest!.quotes = []
     vi.stubEnv('TWELVE_DATA_API_KEY', 'fake-private-token')
     vi.stubGlobal('fetch', mock({ meta, values: [{ datetime: offsetDays(today(), -2), close: 132 }] }))
-    const put = await app.inject({ method: 'PUT', url: '/api', payload: { version: 0, data: d } })
+    const put = await app.inject({
+      method: 'PUT',
+      url: '/api',
+      payload: { version: 0, data: d, restore: true },
+    })
     expect(put.statusCode).toBe(200)
     const refresh = (version: number) =>
       app.inject({ method: 'POST', url: '/api/quotes', payload: { version } })

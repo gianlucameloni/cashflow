@@ -234,3 +234,24 @@ test('il regolamento differito preserva il patrimonio tra esecuzione e pagamento
   expect(feb[6].total).toBe(99850)
   for (const r of [jan, feb[1], feb[4], feb[6]]) expect(wealthAt([], r, [], invest).net).toBe(99850)
 })
+
+test('la sede di quotazione cambia solo la valorizzazione dalla data della chiusura', () => {
+  const invest = sample()
+  const data = { ...blank(), accounts, invest }
+  const before = records(data, start, '2024-02-29')
+  const cash = forecast(data, '2024-02').rows
+  const budget = { id: 'b', category: '', month: '2024-01', value: 10000 }
+  Object.assign(invest.instruments[0], { provider: 'eodhd', quoteMarket: 'XAMS', symbol: 'IWDA.AS' })
+  invest.quotes.push({
+    instrument: 's',
+    date: '2024-02-29',
+    price: 110,
+    source: 'EODHD · IWDA.AS · Amsterdam (XAMS)',
+  })
+  const after = records(data, start, '2024-02-29')
+  expect(after).toEqual(before)
+  expect(budgetSummary(budget, [budget], after, '2024-02-29').spent).toBe(150)
+  expect(forecast(data, '2024-02').rows).toEqual(cash)
+  expect(wealthAt([], cash.at(-2)!, [], invest).net).toBe(99850)
+  expect(wealthAt([], cash.at(-1)!, [], invest).net).toBe(102100)
+})

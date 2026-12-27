@@ -31,19 +31,19 @@ export function SyncQuotes({
   useEffect(() => {
     if (demo || busy) return
     const c = new AbortController()
-    async function load(initial = false) {
+    async function load() {
       try {
         const r = await fetch('/api/quotes', { signal: c.signal })
         if (!r.ok) throw Error()
         const j = await r.json()
         if (c.signal.aborted) return
         replace(j.options ?? [])
-        if (initial) set(j.messages ?? [])
+        set(j.messages ?? [])
       } catch {
         if (!c.signal.aborted) set(['Impossibile leggere i limiti locali. Ricarica la pagina.'])
       }
     }
-    void load(true)
+    void load()
     const timer = setInterval(() => void load(), 60000)
     return () => {
       c.abort()
@@ -89,11 +89,13 @@ export function SyncQuotes({
           <p>
             {demo
               ? 'La demo usa solo prezzi di esempio.'
-              : 'Alle 22:00, ora italiana. Configura la fonte in Strumenti e la relativa chiave sul server.'}
+              : selected
+                ? 'Aggiornamento alle 22:00, ora italiana.'
+                : 'Per le quotazioni automatiche seleziona un fornitore in Strumenti e configura la chiave sul server.'}
           </p>
         </div>
         {!demo && (
-          <button disabled={!!busy} onClick={() => run(false)}>
+          <button disabled={!!busy || !selected} onClick={() => run(false)}>
             <RefreshCw />
             {busy === 'refresh' ? 'Aggiornamento…' : 'Aggiorna ora'}
           </button>
@@ -114,7 +116,8 @@ export function SyncQuotes({
               >
                 {options.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {o.symbol} · {o.market} · {o.provider === 'eodhd' ? 'EODHD' : 'Twelve Data'}
+                    {o.holding ? o.holding + ' → ' + o.symbol : o.symbol + ' · ' + o.market} ·{' '}
+                    {o.provider === 'eodhd' ? 'EODHD' : 'Twelve Data'}
                   </option>
                 ))}
               </select>
@@ -123,6 +126,11 @@ export function SyncQuotes({
               {busy === 'test' ? 'Verifica in corso…' : 'Testa quotazione'}
             </button>
           </div>
+          {selected.holding && (
+            <small>
+              Negoziazione {selected.holding} · Quotazione {selected.listing} in euro.
+            </small>
+          )}
           <small>
             {selected.cached
               ? 'Prossimo test gratuito finché il risultato è in memoria.'

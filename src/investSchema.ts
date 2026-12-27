@@ -12,10 +12,11 @@ const decimal = z
   .min(0)
   .max(1e9)
   .refine((v) => units(v) / scale === v)
-const code = z
+export const code = z
   .string()
   .trim()
   .regex(/^[A-Za-z0-9._-]{1,40}$/)
+export const isin = z.string().regex(/^[A-Z]{2}[A-Z0-9]{9}\d$/)
 const holding = { id, portfolio: id, instrument: id }
 
 export const investSchema = z.object({
@@ -24,7 +25,8 @@ export const investSchema = z.object({
     z.object({
       id,
       name,
-      isin: z.string().regex(/^[A-Z]{2}[A-Z0-9]{9}\d$/),
+      isin,
+      quoteMarket: code.optional(),
       ticker: code,
       market: code,
       assetClass: name,
