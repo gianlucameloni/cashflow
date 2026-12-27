@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { blank } from '../src/data'
 import { billing, entries, forecast, records } from '../src/model'
 import { schema, validate } from '../src/schema'
-import { effectiveOccurrence, replaceOccurrence, updateCardTerms } from '../src/financeOps'
+import { firstDebit, effectiveOccurrence, replaceOccurrence, updateCardTerms } from '../src/financeOps'
 import { closing, changesClosedHistory } from '../src/closing'
 import type { Move } from '../src/types'
 
@@ -104,4 +104,17 @@ describe('Decorrenza', () => {
       ['2024-05-31', -40000],
     ])
   })
+})
+
+it.each([
+  ['2026-01-01', 15, '2026-01-15'],
+  ['2026-01-15', 15, '2026-01-15'],
+  ['2026-12-16', 15, '2027-01-15'],
+  ['2024-02-01', 31, '2024-02-29'],
+  ['2026-02-28', 31, '2026-02-28'],
+  ['2026-01-31', 30, '2026-02-28'],
+  ['', 15, ''],
+  ['2026-02-01', 0, ''],
+] as const)('primo addebito dal %s il giorno %i', (start, pay, expected) => {
+  expect(firstDebit(start, pay)).toBe(expected)
 })

@@ -1,13 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { FileUp, PencilLine, Plus, Trash2 } from 'lucide-react'
-import { AccountNotice, Modal, Chart, PrivateInput } from './ui'
+import { Modal, Chart, PrivateInput } from './ui'
 import { money, occurrences, today, uid } from './ledger'
 import { pretty } from './MoveForm'
 import { cashMoves, emptyInvest, gross, type Invest, type Trade, type Instrument, type Plan } from './invest'
 import { validateInvest } from './investSchema'
 import { BrokerImport } from './BrokerImport'
 import { decimal } from './brokerParser'
-import type { Data, Props } from './types'
+import type { Account, Data, Props } from './types'
 import './operations.css'
 
 const titles = {
@@ -33,6 +33,7 @@ const labels = {
   plans: 'Nuovo PAC',
   quotes: 'Nuova quotazione',
 }
+type RelatedChanges = { asset?: string; day?: string; newAccount?: Account }
 type Editor = { key: keyof typeof titles; index?: number; plan?: Plan; due?: string; kind?: Trade['kind'] }
 const swda: Omit<Instrument, 'id'> = {
   name: 'iShares Core MSCI World UCITS ETF',
@@ -61,7 +62,7 @@ function EditorForm({
   data: Data
   date: string
   editor: Editor
-  commit: (next: Invest, asset?: string, day?: string) => void
+  commit: (next: Invest, related?: RelatedChanges) => void
   busy: boolean
   close: () => void
 }) {
@@ -79,9 +80,17 @@ function EditorForm({
   const assets = data.assets.filter((x) => !x.debt)
   const holding = key === 'plans' ? a : t
   const fixed = !!plan || (!!t?.plan && key === 'trades')
+  const available = data.accounts.filter((x) => !x.archived || x.id === p?.account)
+  const banks = available.filter((x) => x.kind !== 'broker')
+  const brokers = available.filter((x) => x.kind === 'broker')
+  const [broker, setBroker] = useState(!banks.length || brokers.some((x) => x.id === p?.account))
+  const [brokerId, setBrokerId] = useState(
+    brokers.find((x) => x.id === p?.account)?.id ?? brokers[0]?.id ?? '',
+  )
   const [issue, warn] = useState('')
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    warn('')
     const form = new FormData(e.currentTarget)
     const get = (k: string) => String(form.get(k) ?? '').trim()
     const amount = (k: string) => Math.round(decimal(get(k) || '0', 2) * 100)
@@ -93,13 +102,24 @@ function EditorForm({
     const updated = <T,>(items: T[], value: T) => (index < 0 ? [...items, value] : items.with(index, value))
     const next = { ...invest }
     switch (key) {
-      case 'portfolios':
-        next.portfolios = updated(invest.portfolios, {
-          id: p?.id ?? uid(),
-          name: get('name'),
-          account: get('account'),
-        })
-        break
+      case 'portfolios': {
+        const name = get('name')
+        const newAccount: Account | undefined =
+          broker && !brokerId
+            ? {
+                id: uid(),
+                kind: 'broker',
+                name,
+                start: get('date'),
+                value: amount('cash'),
+              }
+            : undefined
+        if (newAccount && (!Number.isSafeInteger(newAccount.value) || newAccount.value < 0))
+          return warn('Inserisci un saldo positivo o zero, con al massimo due decimali.')
+        const account = newAccount?.id ?? (broker ? brokerId : get('account'))
+        next.portfolios = updated(invest.portfolios, { id: p?.id ?? uid(), name, account })
+        return commit(next, { newAccount })
+      }
       case 'instruments':
         next.instruments = updated<Instrument>(invest.instruments, {
           id: i?.id ?? uid(),
@@ -154,7 +174,7 @@ function EditorForm({
         })
         break
     }
-    commit(next, get('asset'), day)
+    commit(next, { asset: get('asset'), day })
   }
   const field = (label: string, name: string, value?: string, required = true, type = 'text') => (
     <label>
@@ -186,21 +206,69 @@ function EditorForm({
     <form className="fin-stack" onSubmit={submit}>
       {key === 'portfolios' && (
         <>
-          <p>
-            Collega il conto che rappresenta la liquidità del broker. Registra i versamenti al broker come
-            giroconti.
-          </p>
           {field('Nome', 'name', p?.name ?? (!invest.portfolios.length ? 'Directa' : ''))}
           <label>
-            Conto di liquidità
-            <select name="account" defaultValue={p?.account}>
-              {data.accounts.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
+            Dove si trova la liquidità?
+            <select
+              value={broker ? 'broker' : 'bank'}
+              onChange={(e) => setBroker(e.target.value === 'broker')}
+            >
+              <option value="bank" disabled={!banks.length}>
+                In un conto esistente
+              </option>
+              <option value="broker">Presso il broker</option>
             </select>
           </label>
+          {!broker ? (
+            <>
+              <label>
+                Conto di regolamento
+                <select name="account" defaultValue={p?.account}>
+                  {banks.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <small>
+                Acquisti e vendite passano da questo conto. Il saldo resta fuori dal totale del portafoglio.
+                Se il conto è dedicato al broker, scegli la tipologia «Liquidità broker» in Conti.
+              </small>
+            </>
+          ) : (
+            <>
+              {!!brokers.length && (
+                <label>
+                  Liquidità broker
+                  <select value={brokerId} onChange={(e) => setBrokerId(e.target.value)}>
+                    {brokers.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                    <option value="">Crea un nuovo conto broker</option>
+                  </select>
+                </label>
+              )}
+              {!brokerId && (
+                <>
+                  {num('Saldo iniziale del broker (€)', 'cash', 0)}
+                  {field('Data saldo iniziale', 'date', date, true, 'date')}
+                  <small>
+                    Verrà creato un conto con il nome del portafoglio. Indica solo il denaro già presso il
+                    broker, senza il valore dei titoli. Registra i versamenti successivi come giroconti.
+                  </small>
+                </>
+              )}
+              {brokerId && (
+                <small>
+                  Il saldo del conto broker è già registrato. Nel totale degli investimenti viene incluso una
+                  sola volta.
+                </small>
+              )}
+            </>
+          )}
           {p && <small>Cambiando conto sposterai anche i movimenti storici del portafoglio.</small>}
         </>
       )}
@@ -471,7 +539,7 @@ function DividendChart({ trades }: { trades: Trade[] }) {
   )
 }
 export function Operations(props: Props & { section: string }) {
-  const { section, data, go, save } = props
+  const { section, data, save } = props
   const [editor, edit] = useState<Editor>()
   const [error, warn] = useState('')
   const [limit, more] = useState(40)
@@ -487,9 +555,10 @@ export function Operations(props: Props & { section: string }) {
     edit(next)
   }
   const close = () => show()
-  async function commit(next: Invest, asset?: string, day?: string) {
+  async function commit(next: Invest, { asset, day, newAccount }: RelatedChanges = {}) {
     if (busy) return
-    const issue = validateInvest(next, accounts)
+    const nextAccounts = newAccount ? [...accounts, newAccount] : accounts
+    const issue = validateInvest(next, nextAccounts)
     if (issue) return warn(issue)
     let assets = data.assets
     if (asset && day) {
@@ -514,7 +583,7 @@ export function Operations(props: Props & { section: string }) {
     }
     wait(true)
     try {
-      if (await save({ ...data, assets, invest: next })) close()
+      if (await save({ ...data, accounts: nextAccounts, assets, invest: next })) close()
       else warn('Salvataggio non riuscito. Verifica gli avvisi e riprova.')
     } finally {
       wait(false)
@@ -524,11 +593,10 @@ export function Operations(props: Props & { section: string }) {
     dividends = section === 'dividends'
   const key = opening || dividends ? 'trades' : (section as keyof Invest)
   const needed = key === 'trades' || key === 'plans'
-  const hasAccount = !!accounts.length
   const ready =
-    key === 'portfolios'
-      ? hasAccount
-      : key === 'instruments' || (!!instruments.length && (!needed || !!portfolios.length))
+    key === 'portfolios' ||
+    key === 'instruments' ||
+    (!!instruments.length && (!needed || !!portfolios.length))
   const create = (k: keyof Invest, label = labels[k], kind?: Trade['kind']) => (
     <button className="primary" onClick={() => show({ key: k, kind })}>
       <Plus />
@@ -618,9 +686,16 @@ export function Operations(props: Props & { section: string }) {
       )
   }
   if (key === 'portfolios')
-    portfolios.forEach((p, index) =>
-      lines.push(row(index, p.name, 'Liquidità · ' + accounts.find((a) => a.id === p.account)?.name)),
-    )
+    portfolios.forEach((p, index) => {
+      const account = accounts.find((a) => a.id === p.account)
+      lines.push(
+        row(
+          index,
+          p.name,
+          (account?.kind === 'broker' ? 'Liquidità broker · ' : 'Conto di regolamento · ') + account?.name,
+        ),
+      )
+    })
   if (key === 'instruments')
     instruments.forEach((i, index) =>
       lines.push(row(index, ticker(i.id), i.name + ' · ' + i.isin + ' · ' + providers[i.provider])),
@@ -735,17 +810,12 @@ export function Operations(props: Props & { section: string }) {
       )}
       {!ready && (
         <div className="stack">
-          {!hasAccount && key !== 'quotes' && (
-            <AccountNotice onOpen={() => go('accounts')}>
-              Aggiungi il conto di liquidità del broker per collegare il portafoglio.
-            </AccountNotice>
-          )}
-          {needed && !portfolios.length && hasAccount && (
+          {needed && !portfolios.length && (
             <div className="between">
               Crea il portafoglio e scegli il conto di liquidità.{create('portfolios')}
             </div>
           )}
-          {key !== 'portfolios' && !instruments.length && (
+          {!instruments.length && (
             <div className="between">Aggiungi lo strumento negoziato in euro.{create('instruments')}</div>
           )}
         </div>

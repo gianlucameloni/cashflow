@@ -42,7 +42,7 @@ export const schema = z.object({
       bank: opt,
       iban: opt,
       min: value.optional(),
-      kind: z.enum(['cash', 'current', 'deposit']).optional(),
+      kind: z.enum(['cash', 'current', 'deposit', 'broker']).optional(),
     }),
   ),
   cards: z.array(

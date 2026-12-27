@@ -183,3 +183,37 @@ test('anche una posizione venduta deve restare valorizzabile nello storico', () 
   d.quotes.push({ instrument: 's', date: '2024-02-01', price: 1e9, source: 'test' })
   expect(validateInvest(d, accounts)).toMatch(/limite/)
 })
+
+test('un giroconto al broker sposta liquidità e solo la commissione incide sulla spesa', () => {
+  const invest = sample()
+  const data = schema.parse({
+    ...blank(),
+    invest,
+    accounts: [
+      { ...accounts[0], kind: 'broker', value: 50000 },
+      { id: 'bank', name: 'Corrente', kind: 'current', start, value: 2000000 },
+    ],
+    moves: [
+      {
+        id: 'send',
+        name: 'Versamento',
+        start,
+        kind: 'transfer',
+        account: 'bank',
+        to: 'a',
+        category: '',
+        value: -10000,
+      },
+    ],
+  })
+  validate(data)
+  const row = forecast(data, '2024-01').rows.at(-1)!
+  expect(row.balances).toMatchObject({ bank: 1990000, a: 29100 })
+  expect(wealthAt([], row, [], data.invest).net).toBe(2049850)
+  expect(closing(data, '2024-01').spending).toBe(150)
+  const budget = { id: 'b', category: '', month: '2024-01', value: 5000 }
+  expect(budgetSummary(budget, [budget], records(data, start, start), start)).toMatchObject({
+    spent: 150,
+    remaining: 4850,
+  })
+})

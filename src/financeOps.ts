@@ -1,5 +1,14 @@
 import type { Card, CardTerms, Data, Move } from './types'
-import { cardAt, dateKey, local, occurrences, uid } from './model'
+import { cardAt, dateKey, local, occurrences, onDay, shift, uid } from './model'
+
+// The opening debt can predate the current statement. Suggest the first
+// collection on or after activation, independently of new purchases.
+export function firstDebit(start: string, pay: number) {
+  if (!start || !Number.isInteger(pay) || pay < 1 || pay > 31) return ''
+  const month = start.slice(0, 7)
+  const due = onDay(month, pay)
+  return due >= start ? due : onDay(shift(month, 1), pay)
+}
 
 // Only financial conditions are versioned. Later scheduled changes stay intact.
 export function updateCardTerms(card: Card, next: CardTerms): Card {

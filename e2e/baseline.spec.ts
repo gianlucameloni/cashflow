@@ -73,7 +73,7 @@ test('la procedura salva una volta sola e conserva movimenti e date dei singoli 
   await dialog.getByLabel('Nome', { exact: true }).fill('Carta di prova')
   await dialog.getByLabel('Conto di addebito').selectOption({ label: 'Corrente' })
   await dialog.getByLabel('Debito iniziale (€)').fill('80')
-  await dialog.getByLabel('Addebito debito iniziale').fill('2025-02-15')
+  await expect(dialog.getByLabel('Primo addebito previsto')).toHaveValue('2025-02-15')
   await dialog.getByRole('button', { name: 'Salva carta', exact: true }).click()
   await expect(dialog).toBeHidden()
   for (const name of [
@@ -125,4 +125,25 @@ test('la bozza può essere scartata su schermo stretto senza aggiornare il regis
   await expect(page).toHaveURL(/#home$/)
   expect(archive.version).toBe(0)
   expect(archive.data.accounts).toHaveLength(1)
+})
+
+test('la bozza crea insieme il conto broker e il portafoglio mantenendo il conto corrente', async ({
+  page,
+}) => {
+  const { archive, dialog } = await open(page)
+  await page.getByRole('button', { name: /Passaggio 5/ }).click()
+  await page.getByRole('button', { name: 'Nuovo portafoglio' }).click()
+  await dialog.getByLabel('Dove si trova').selectOption('broker')
+  await expect(dialog.getByLabel('Data saldo iniziale')).toHaveValue('2025-02-14')
+  await dialog.getByLabel('Saldo iniziale del broker').fill('500')
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', { name: /Passaggio 7/ }).click()
+  expect(archive.version).toBe(0)
+  await page.getByRole('button', { name: 'Conferma e salva' }).click()
+  await expect(page).toHaveURL(/#home$/)
+  expect(archive.version).toBe(1)
+  expect(archive.data.accounts).toHaveLength(2)
+  expect(archive.data.accounts[1]).toMatchObject({ start: '2025-02-14', kind: 'broker', value: 50000 })
+  expect(archive.data.invest?.portfolios[0].account).toBe(archive.data.accounts[1].id)
 })

@@ -91,8 +91,33 @@ export function Investments({ data, go }: Props) {
     value = sum(active, (p) => p.value)
   const realized = sum(positions, (p) => p.realized)
   const liquid = forecast(data, now.slice(0, 7), '', true).rows[+now.slice(-2) - 1].balances
-  const accounts = [...new Set(inv.portfolios.filter((p) => !id || p.id === id).map((p) => p.account))]
-  const cash = sum(accounts, (a) => liquid[a] ?? 0)
+  const linked = new Set(inv.portfolios.filter((p) => !id || p.id === id).map((p) => p.account))
+  const accounts = data.accounts.filter((a) => linked.has(a.id))
+  const brokers = accounts.filter((a) => a.kind === 'broker')
+  const banks = accounts.filter((a) => a.kind !== 'broker')
+  const cash = sum(brokers, (a) => liquid[a.id] ?? 0)
+  const totals = (
+    <>
+      {brokers.map((a) => (
+        <div className="fin-between" key={a.id}>
+          <span>Liquidità broker · {a.name}</span>
+          <b className="amount">{money(liquid[a.id] ?? 0)}</b>
+        </div>
+      ))}
+      <div className="fin-between">
+        <b>{id ? 'Totale portafoglio' : 'Totale portafogli'}</b>
+        <b className="amount">{money(cash + value)}</b>
+      </div>
+      {!!brokers.length && (
+        <small>Il totale comprende i titoli e la liquidità di ciascun conto broker una sola volta.</small>
+      )}
+      {banks.map((a) => (
+        <small key={a.id}>
+          Conto di regolamento · {a.name}. Il saldo è escluso dal totale degli investimenti.
+        </small>
+      ))}
+    </>
+  )
   const instrument = (key: string) => inv.instruments.find((i) => i.id === key)!
   const grouping = (field: 'assetClass' | 'region') => {
     const slices = new Map<string, number>()
@@ -137,25 +162,19 @@ export function Investments({ data, go }: Props) {
     )
   }
   if (!positions.length && !id) {
-    const next = !data.accounts.length
-      ? 'accounts'
-      : !inv.portfolios.length
-        ? 'portfolios'
-        : !inv.instruments.length
-          ? 'instruments'
-          : 'trades'
+    const next = !inv.portfolios.length ? 'portfolios' : !inv.instruments.length ? 'instruments' : 'trades'
     return (
       <section className="panel stack">
         <h2>Inizia dal tuo portafoglio</h2>
         <p>
-          Collega il conto che contiene la liquidità del broker, aggiungi lo strumento e registra le quote che
-          possiedi con il prezzo medio di carico.
+          Scegli un conto esistente o indica la liquidità presso il broker. Aggiungi lo strumento e registra
+          le quote che possiedi con il prezzo medio di carico.
         </p>
+        {!!inv.portfolios.length && totals}
         <div className="row">
           <button className="primary" onClick={() => go(next)}>
             {
               {
-                accounts: 'Aggiungi conto',
                 portfolios: 'Crea portafoglio',
                 instruments: 'Aggiungi strumento',
                 trades: 'Registra posizione',
@@ -253,15 +272,7 @@ export function Investments({ data, go }: Props) {
             Per i titoli senza quotazione il patrimonio usa il costo. Il risultato latente è parziale.
           </p>
         )}
-        <div className="between">
-          <span>Liquidità dei conti collegati</span>
-          <b className="amount">{money(cash)}</b>
-        </div>
-        <div className="between">
-          <b>Titoli e liquidità</b>
-          <b className="amount">{money(cash + value)}</b>
-        </div>
-        <small>Include tutto il saldo di ciascun conto collegato, conteggiato una sola volta.</small>
+        {totals}
       </section>
       {!!value && (
         <div className="grid2">
