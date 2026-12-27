@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
+import type { quoteService } from './quotes'
 import type { Data, Props } from './types'
 import { book, emptyInvest } from './invest'
 import { money, today, forecast, pendingEntries } from './model'
 import { sum, offsetDays } from './analytics'
 import { pretty } from './MoveForm'
-import { Chart } from './ui'
+import { Chart, HelpTip } from './ui'
 import './investments.css'
 
 type Snapshot = { data: Data; version: number }
@@ -18,36 +19,66 @@ export function SyncQuotes({
   version: number
   sync: (s: Snapshot) => void
 }) {
-  const [messages, set] = useState<string[]>([]),
-    [busy, wait] = useState(false)
+  type Service = ReturnType<typeof quoteService>
+  const [options, replace] = useState<ReturnType<Service['options']>>([])
+  const [id, choose] = useState('')
+  type Result = Awaited<ReturnType<Service['test']>>
+  const [result, show] = useState<(Result & { symbol: string }) | { error: string }>()
+  const [messages, set] = useState<string[]>([])
+  const [busy, wait] = useState<'test' | 'refresh'>()
+  const selected = options.find((o) => o.id === id) ?? options[0]
+  useEffect(() => show(undefined), [version, demo])
   useEffect(() => {
-    if (demo) return
+    if (demo || busy) return
     const c = new AbortController()
-    fetch('/api/quotes', { signal: c.signal })
-      .then((r) => r.json())
-      .then((j) => set(j.messages ?? []))
-      .catch(() => {})
-    return () => c.abort()
-  }, [demo, version])
-  async function refresh() {
-    wait(true)
+    async function load(initial = false) {
+      try {
+        const r = await fetch('/api/quotes', { signal: c.signal })
+        if (!r.ok) throw Error()
+        const j = await r.json()
+        if (c.signal.aborted) return
+        replace(j.options ?? [])
+        if (initial) set(j.messages ?? [])
+      } catch {
+        if (!c.signal.aborted) set(['Impossibile leggere i limiti locali. Ricarica la pagina.'])
+      }
+    }
+    void load(true)
+    const timer = setInterval(() => void load(), 60000)
+    return () => {
+      c.abort()
+      clearInterval(timer)
+    }
+  }, [demo, version, busy])
+  async function run(test: boolean) {
+    if (busy) return
+    wait(test ? 'test' : 'refresh')
+    show(undefined)
     try {
-      const r = await fetch('/api/quotes', {
+      const r = await fetch(test ? '/api/quotes/test' : '/api/quotes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ version }),
+        body: JSON.stringify({
+          version,
+          instrument: test ? selected.id : undefined,
+          cachedOnly: test && selected.cached,
+        }),
       })
       const j = await r.json()
       if (!r.ok) {
-        set([j.message])
+        show({ error: j.message || 'Richiesta non riuscita.' })
         return
       }
-      sync(j.snapshot)
-      set(j.messages)
+      replace(j.options ?? [])
+      if (test) show({ ...j.result, symbol: selected.symbol })
+      else {
+        sync(j.snapshot)
+        set(j.messages)
+      }
     } catch {
-      set(['Server non raggiungibile. Le quotazioni locali restano disponibili.'])
+      show({ error: 'Server non raggiungibile. Le quotazioni locali restano disponibili.' })
     } finally {
-      wait(false)
+      wait(undefined)
     }
   }
   return (
@@ -62,17 +93,85 @@ export function SyncQuotes({
           </p>
         </div>
         {!demo && (
-          <button disabled={busy} onClick={refresh}>
+          <button disabled={!!busy} onClick={() => run(false)}>
             <RefreshCw />
-            {busy ? 'Aggiornamento…' : 'Aggiorna ora'}
+            {busy === 'refresh' ? 'Aggiornamento…' : 'Aggiorna ora'}
           </button>
         )}
       </div>
-      <div role="status">
-        {messages.map((m, i) => (
-          <div key={i}>{m}</div>
-        ))}
-      </div>
+      {!demo && selected && (
+        <div className="stack separated">
+          <div className="row quote-test">
+            <label>
+              Strumento da testare
+              <select
+                value={selected.id}
+                disabled={!!busy}
+                onChange={(e) => {
+                  choose(e.target.value)
+                  show(undefined)
+                }}
+              >
+                {options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.symbol} · {o.market} · {o.provider === 'eodhd' ? 'EODHD' : 'Twelve Data'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button disabled={!!busy || !!selected.reason} onClick={() => run(true)}>
+              {busy === 'test' ? 'Verifica in corso…' : 'Testa quotazione'}
+            </button>
+          </div>
+          <small>
+            {selected.cached
+              ? 'Prossimo test gratuito finché il risultato è in memoria.'
+              : selected.calls === 1
+                ? 'Al massimo 1 chiamata.'
+                : 'Al massimo 2 chiamate.'}{' '}
+            Il test non salva prezzi. «Aggiorna ora» aggiorna tutti gli strumenti.
+          </small>
+          <small>
+            Quota locale giornaliera · {selected.remaining} di {selected.daily} chiamate rimaste
+            {selected.reserve > 0 && ' · Riservate per le 22:00 fino a ' + selected.reserve}
+            <HelpTip label="Quota delle quotazioni">
+              Cashflow conta solo le proprie richieste, anche quelle fallite. Le altre app che usano la stessa
+              chiave potrebbero ridurre la quota effettiva. Il conteggio giornaliero riparte alle 00:00 UTC.
+              Per 15 minuti puoi riutilizzare i dati della stessa seduta.
+            </HelpTip>
+          </small>
+          {selected.reason && <small>{selected.reason}</small>}
+        </div>
+      )}
+      {!demo && result && (
+        <div role="status" className="between">
+          {'price' in result && result.price !== undefined ? (
+            <span>
+              {result.symbol} · Chiusura del {pretty(result.date)} ·{' '}
+              <b className="amount">{unit(result.price)} €</b>
+            </span>
+          ) : (
+            <span>{result.error}</span>
+          )}
+          {'calls' in result && (
+            <small>
+              {result.calls === 0
+                ? 'Nessuna nuova chiamata'
+                : result.calls === 1
+                  ? '1 chiamata effettuata'
+                  : result.calls + ' chiamate effettuate'}
+            </small>
+          )}
+        </div>
+      )}
+      {!demo && messages.length > 0 && (
+        <div role="status">
+          <small>Ultimo aggiornamento</small>
+          {messages.map((m, i) => (
+            <div key={i}>{m}</div>
+          ))}
+        </div>
+      )}
     </section>
   )
 }

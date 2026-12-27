@@ -59,3 +59,12 @@
     text-align: right;
   }
 }
+
+.row.quote-test {
+  align-items: flex-end;
+}
+.quote-test label,
+.quote-test select {
+  min-width: 0;
+  max-width: 100%;
+}

@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { demo } from '../src/demo'
-import { collectPrices, romeClock } from '../src/quotes'
+import { collectPrices, readSeries, romeClock } from '../src/quotes'
 import { server } from '../src/server'
 import { closing } from '../src/closing'
 import { today } from '../src/ledger'
@@ -15,7 +15,9 @@ function example() {
   d.closings = [closing(d, '2024-10')]
   return d
 }
-const env = { TWELVE_DATA_API_KEY: 'synthetic' }
+function downloadSample(data: ReturnType<typeof example>, get: typeof fetch) {
+  return collectPrices(data, (i) => readSeries(i, '2024-12-04', 'synthetic', get))
+}
 const meta = { currency: 'EUR', mic_code: 'XMIL', symbol: 'SWDA' }
 const mock = (data: unknown) => vi.fn(async () => Response.json(data))
 test('Rome clock waits for 22:00 in both seasons', () => {
@@ -29,7 +31,7 @@ test('only EUR closes on the requested exchange, no overwritten prices or closed
     close: '101.50',
   }))
   const get = mock({ meta, values })
-  const result = await collectPrices(data, '2024-12-04', env, get)
+  const result = await downloadSample(data, get)
   expect(result.quotes).toEqual([
     { instrument: 'swda', date: '2024-12-03', price: 101.5, source: 'Twelve Data' },
   ])
@@ -37,11 +39,9 @@ test('only EUR closes on the requested exchange, no overwritten prices or closed
   expect(url).toContain('mic_code=XMIL')
   expect(url).not.toContain('directa')
   for (const patch of [{ currency: 'USD' }, { mic_code: 'XLON' }, { symbol: 'OTHER' }]) {
-    expect(
-      (await collectPrices(data, '2024-12-04', env, mock({ meta: { ...meta, ...patch }, values }))).quotes,
-    ).toHaveLength(0)
+    expect((await downloadSample(data, mock({ meta: { ...meta, ...patch }, values }))).quotes).toHaveLength(0)
   }
-  expect(await collectPrices(data, '2024-12-04', env, mock({ message: 'synthetic' }))).toMatchObject({
+  expect(await downloadSample(data, mock({ message: 'synthetic' }))).toMatchObject({
     quotes: [],
   })
 })
@@ -52,7 +52,7 @@ test('EODHD verifies the EUR listing by ISIN before requesting closes', async ()
   get.mockResolvedValueOnce(
     Response.json([{ Code: 'SWDA', Exchange: 'MI', Currency: 'EUR', ISIN: 'IE00B4L5Y983' }]),
   )
-  const r = await collectPrices(d, '2024-12-04', { EODHD_API_TOKEN: 'synthetic' }, get)
+  const r = await downloadSample(d, get)
   expect(r.quotes[0].price).toBe(121)
   expect(get).toHaveBeenCalledTimes(2)
 })
