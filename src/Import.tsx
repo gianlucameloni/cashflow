@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { useState, useMemo, useRef } from 'react'
 import { AccountNotice } from './ui'
 import Papa from 'papaparse'
@@ -47,6 +48,7 @@ function download(file: string, type: string, str: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 export function Tools({ data, save, go, showDemo, focusAccount }: Props & { showDemo: () => void }) {
+  const order = useListOrder()
   const [rows, load] = useState<Record<string, string>[]>([])
   const [account, set] = useState(
     data.accounts.find((a) => a.id === focusAccount)?.id || data.accounts[0]?.id || '',
@@ -279,7 +281,7 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
               }}
             >
               {!source && <option value="">Nessun conto disponibile</option>}
-              {[...data.accounts, ...data.cards].map((a) => (
+              {[...order('accounts', data.accounts), ...order('cards', data.cards)].map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>
@@ -390,7 +392,7 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
                           </option>
                         ))}
                         {bank &&
-                          data.accounts
+                          order('accounts', data.accounts)
                             .filter((a) => a.id !== account && a.start <= item.start)
                             .map((a) => (
                               <option key={a.id} value={'transfer:' + a.id}>

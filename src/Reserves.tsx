@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, Plus, Pencil, Trash2 } from 'lucide-react'
 import { DraftActions, Chart, Modal, AccountNotice, PrivateInput } from './ui'
@@ -30,6 +31,7 @@ type Edit = { fund?: Fund; goal?: Goal; mode?: 'add' | 'release' | 'use' }
 
 function Funds({ data, save, go, accounts }: Props & { accounts: Account[] }) {
   const now = today()
+  const order = useListOrder()
   const funds = data.funds ?? []
   const [editing, edit] = useState<Edit>()
   const [error, warn] = useState('')
@@ -147,7 +149,7 @@ function Funds({ data, save, go, accounts }: Props & { accounts: Account[] }) {
           Destina parte del saldo a un obiettivo, ad esempio un fondo di emergenza. La somma resta sul conto e
           riduce la liquidità investibile. Solo le spese registrate consumano il budget.
         </p>
-        {accounts.map((a) => {
+        {order('accounts', accounts).map((a) => {
           const protectedAmount = sum(
             funds.filter((f) => f.account === a.id),
             (f) => fundAt(f, now),
@@ -361,8 +363,8 @@ function Funds({ data, save, go, accounts }: Props & { accounts: Account[] }) {
                 </label>
                 <label>
                   Conto
-                  <select name="account" defaultValue={fund?.account}>
-                    {data.accounts
+                  <select name="account" defaultValue={fund?.account ?? accounts[0]?.id}>
+                    {order('accounts', data.accounts)
                       .filter((a) => accounts.includes(a) || a.id === fund?.account)
                       .map((a) => (
                         <option key={a.id} value={a.id}>
@@ -417,6 +419,7 @@ function Funds({ data, save, go, accounts }: Props & { accounts: Account[] }) {
 function Capacity({ accounts, data, go }: Props & { accounts: Account[] }) {
   const now = today()
   const [days, range] = useState(90)
+  const order = useListOrder()
   const [source, choose] = useState(accounts[0].id)
   const [inputMargin, pad] = useState('0')
   const margin = cents(inputMargin)
@@ -454,7 +457,7 @@ function Capacity({ accounts, data, go }: Props & { accounts: Account[] }) {
           <label>
             Conto per i budget residui
             <select value={source} onChange={(e) => choose(e.target.value)}>
-              {accounts.map((a) => (
+              {order('accounts', accounts).map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>

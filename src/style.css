@@ -1376,3 +1376,32 @@ button.help-trigger {
   border-radius: 50%;
   font-weight: 800;
 }
+
+.account-subtitle {
+  display: block;
+  color: var(--muted);
+}
+label.list-order {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+label.list-order select, .fin-stack label.list-order select {
+  max-width: 100%;
+  width: auto;
+  min-width: 0;
+}
+.list-order-item {
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.list-order-item > span {
+  flex: 1 1 9em;
+  overflow-wrap: anywhere;
+}
+.list-order-item button {
+  min-width: 44px;
+  min-height: 44px;
+}

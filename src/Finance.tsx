@@ -1,8 +1,13 @@
+import { useListOrder } from './ListOrderControl'
 import { useState, type FormEvent, type ComponentProps } from 'react'
 import { bookingDate, stateAt, changeState } from './posting'
-import { Copy, Pause, Pencil, Play, Plus, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Eye, Copy, Pause, Pencil, Play, Plus, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { Data, Move, Props } from './types'
-import { cardDuties, allMoves, cents, money, occurrences, onDay, today } from './model'
+import { Settlement } from './Returns'
+import { StampDetails } from './StampDetails'
+import { plannedYield } from './yields'
+import type { YieldEvent } from './yieldTypes'
+import { unsettledYields, cardDuties, allMoves, cents, money, occurrences, onDay, today } from './model'
 import { DraftActions, AccountNotice, Modal, Month } from './ui'
 import { MoveForm, CashInput, kindNames, pretty, rhythm, statusNames } from './MoveForm'
 import { asSingle, before, categoryNames, renameCategory, replaceOccurrence } from './financeOps'
@@ -34,6 +39,7 @@ const blank = {
   to: '',
   repeat: '',
   basis: '',
+  hideEstimates: false,
 }
 type Edit = Pick<ComponentProps<typeof MoveForm>, 'date' | 'move' | 'duplicate' | 'series' | 'recurring'>
 function Ledger(props: Props) {
@@ -49,12 +55,14 @@ function Ledger(props: Props) {
     to: props.statement?.date ?? '',
   })
   const [edit, setEdit] = useState<Edit>()
+  const [detail, showDetail] = useState<YieldEvent>()
   const [checked, select] = useState<string[]>([])
   const [more, setMore] = useState(false)
   const [editingSelection, editSelection] = useState(false)
   const [busy, setBusy] = useState(false)
   const [take, setTake] = useState(100)
-  const sources = [...data.accounts, ...data.cards]
+  const order = useListOrder()
+  const sources = [...order('accounts', data.accounts), ...order('cards', data.cards)]
   const source = (id: string) => sources.find((a) => a.id === id)?.name
   const names = categoryNames(data)
   const now = today()
@@ -65,9 +73,21 @@ function Ledger(props: Props) {
     select([])
     setTake(100)
   }
+  const duties = recurring ? [] : cardDuties(data, from, to)
+  const estimates = new Map<Move, YieldEvent>()
+  if (!recurring && !filter.basis) {
+    const through = to > '2199-12-31' ? '2199-12-31' : to
+    for (const e of unsettledYields(data, from, through)) estimates.set(plannedYield(e), e)
+  }
+  const debitDates = new Map(duties.map((e) => [e.item, e.pay]))
+  const generated = [...debitDates.keys(), ...estimates.keys()]
+  const categories = [
+    ...new Set([...names, ...generated.map((m) => m.category), filter.category].filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b, 'it'))
   const rows = allMoves(data)
-    .concat(recurring ? [] : cardDuties(data, from, to).map((e) => e.item))
+    .concat(generated)
     .filter((m) => {
+      if (filter.hideEstimates && estimates.has(m)) return false
       if (recurring && !m.frequency) return false
       if (filter.repeat && Boolean(m.frequency) !== (filter.repeat === 'yes')) return false
       if (
@@ -121,14 +141,25 @@ function Ledger(props: Props) {
           const state: keyof typeof statusNames = recurring
             ? (item.status ?? 'confirmed')
             : stateAt(item, date, now)
-          return { date, item, key: item.id + ':' + date, state }
+          const estimate = estimates.get(item)
+          const debit = debitDates.get(item)
+          return {
+            date,
+            item,
+            estimate,
+            debit,
+            key: (estimate ? 'estimate:' : '') + item.id + ':' + date,
+            state,
+          }
         })
-        .filter((row) => !filter.status || row.state === filter.status)
+        .filter((row) => !filter.status || (row.estimate ? 'estimate' : row.state) === filter.status)
     })
     .sort((a, b) => b.date.localeCompare(a.date))
   const visible = rows.slice(0, take)
-  const editable = visible.filter((r) => !r.item.investId && !r.item.automaticStamp)
-  const chosen = rows.filter((r) => !r.item.investId && !r.item.automaticStamp && checked.includes(r.key))
+  const editable = visible.filter((r) => !r.estimate && !r.item.investId && !r.item.automaticStamp)
+  const chosen = rows.filter(
+    (r) => !r.estimate && !r.item.investId && !r.item.automaticStamp && checked.includes(r.key),
+  )
   const canAssign =
     names.length > 0 && chosen.every(({ item: m }) => !m.splits?.length && !m.to && m.kind !== 'adjustment')
   async function bulk(assign: string, change: Move['status']) {
@@ -163,6 +194,27 @@ function Ledger(props: Props) {
   }
   return (
     <div className="fin-stack">
+      {detail &&
+        (detail.date <= now ? (
+          <Settlement data={data} save={save} event={detail} close={() => showDetail(undefined)} />
+        ) : (
+          <Modal title="Dettagli stima" onClose={() => showDetail(undefined)}>
+            <div className="stack">
+              <strong>{detail.name}</strong>
+              <div className="between">
+                <span>
+                  {source(detail.account)} · {pretty(detail.date)}
+                </span>
+                <strong className="amount">{money(detail.sum)}</strong>
+              </div>
+              <StampDetails event={detail} expanded />
+              <p>
+                La stima è inclusa nelle previsioni. Dal {pretty(detail.date)} potrai collegare il movimento
+                importato o registrare l’importo effettivo.
+              </p>
+            </div>
+          </Modal>
+        ))}
       {props.statement && (
         <div>
           <button onClick={() => props.go('reconcile', undefined, props.statement)}>
@@ -227,13 +279,13 @@ function Ledger(props: Props) {
           </label>
           <label className="fin-grow">
             <select
-              disabled={!names.length}
+              disabled={!categories.length}
               aria-label="Categoria"
               value={filter.category}
               onChange={(e) => apply({ category: e.target.value })}
             >
-              <option value="">{names.length ? 'Tutte le categorie' : 'Nessuna categoria'}</option>
-              {names.map((c) => (
+              <option value="">{categories.length ? 'Tutte le categorie' : 'Nessuna categoria'}</option>
+              {categories.map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
@@ -262,7 +314,15 @@ function Ledger(props: Props) {
                 </label>
                 <label className="fin-grow">
                   Intervallo basato su
-                  <select value={filter.basis} onChange={(e) => apply({ basis: e.target.value })}>
+                  <select
+                    value={filter.basis}
+                    onChange={(e) =>
+                      apply({
+                        basis: e.target.value,
+                        status: filter.status === 'estimate' ? '' : filter.status,
+                      })
+                    }
+                  >
                     <option value="">Data operazione</option>
                     <option value="booking">Data contabile</option>
                   </select>
@@ -275,6 +335,21 @@ function Ledger(props: Props) {
                     <option value="no">Una tantum</option>
                   </select>
                 </label>
+                {!filter.basis && (
+                  <label className="fin-check">
+                    <input
+                      type="checkbox"
+                      checked={filter.hideEstimates}
+                      onChange={(e) =>
+                        apply({
+                          hideEstimates: e.target.checked,
+                          status: filter.status === 'estimate' ? '' : filter.status,
+                        })
+                      }
+                    />
+                    Nascondi stime bancarie
+                  </label>
+                )}
               </>
             )}
             <label className="fin-grow">
@@ -291,8 +366,17 @@ function Ledger(props: Props) {
             </label>
             <label className="fin-grow">
               Stato
-              <select value={filter.status} onChange={(e) => apply({ status: e.target.value })}>
+              <select
+                value={filter.status}
+                onChange={(e) =>
+                  apply({
+                    status: e.target.value,
+                    hideEstimates: e.target.value === 'estimate' ? false : filter.hideEstimates,
+                  })
+                }
+              >
                 <option value="">Tutti</option>
+                {!recurring && !filter.basis && <option value="estimate">Stimato</option>}
                 {Object.entries(statusNames).map(([v, n]) => (
                   <option value={v} key={v}>
                     {n}
@@ -327,13 +411,12 @@ function Ledger(props: Props) {
           </p>
         ) : (
           <>
-            {!recurring && (
+            {!recurring && editable.length > 0 && (
               <div className="fin-row">
                 <label className="fin-check">
                   <input
                     type="checkbox"
-                    disabled={!editable.length}
-                    checked={!!editable.length && editable.every((r) => checked.includes(r.key))}
+                    checked={editable.every((r) => checked.includes(r.key))}
                     onChange={(e) => select(e.target.checked ? editable.map((r) => r.key) : [])}
                   />
                   {editable.length === rows.length
@@ -368,15 +451,16 @@ function Ledger(props: Props) {
               />
             )}
             <div className="fin-divider">
-              {visible.map(({ item: m, date, key, state }) => {
+              {visible.map(({ item: m, date, key, state, estimate, debit }) => {
                 const amount = m.to && m.to === filter.source ? -m.value : m.value
                 const cat =
                   m.splits?.map((s) => s.category).join(', ') ||
                   m.category ||
                   (m.to ? 'Giroconto' : 'Rettifica')
                 const color = data.categories.find((c) => c.name === m.category)?.color
-                const status =
-                  m.paused && recurring
+                const status = estimate
+                  ? 'Stimato'
+                  : m.paused && recurring
                     ? 'In pausa'
                     : m.end && m.end < now && recurring
                       ? 'Terminata'
@@ -384,9 +468,17 @@ function Ledger(props: Props) {
                         ? 'Confermato'
                         : statusNames[state]
                 const account = source(m.account) + (m.to ? ' → ' + source(m.to) : '')
+                const open = () => {
+                  if (estimate) showDetail(estimate)
+                  else if (m.automaticStamp) props.go('cards', m.account)
+                  else if (m.investId) props.go(m.frequency ? 'plans' : 'trades')
+                  else setEdit({ date, move: m, series: recurring })
+                }
                 return (
                   <div className="fin-ledger" key={key}>
-                    {m.automaticStamp ? (
+                    {estimate ? (
+                      <span title="Stima da verificare">≈</span>
+                    ) : m.automaticStamp ? (
                       <span title="Calcolato alla chiusura">↗</span>
                     ) : m.investId ? (
                       <span title="Gestito in Investimenti">↗</span>
@@ -404,20 +496,13 @@ function Ledger(props: Props) {
                         />
                       </label>
                     )}
-                    <button
-                      className="fin-action fin-name"
-                      onClick={() =>
-                        m.automaticStamp
-                          ? props.go('cards', m.account)
-                          : m.investId
-                            ? props.go(m.frequency ? 'plans' : 'trades')
-                            : setEdit({ date, move: m, series: recurring })
-                      }
-                    >
+                    <button className="fin-action fin-name" onClick={open}>
                       <strong>{m.name}</strong>
                       <small>
                         {recurring ? rhythm(m) + ' · dal ' : ''}
                         {pretty(date)}
+                        {estimate && date <= now && ' · Da verificare'}
+                        {debit && ' · Addebito ' + pretty(debit)}
                         {!recurring &&
                           date > now &&
                           m.status === 'confirmed' &&
@@ -452,7 +537,7 @@ function Ledger(props: Props) {
                       </small>
                     </span>
                     <div className="fin-row fin-tight fin-opts">
-                      {m.investId || m.automaticStamp ? null : recurring ? (
+                      {estimate || m.investId || m.automaticStamp ? null : recurring ? (
                         <button
                           className="icon"
                           title={m.paused ? 'Riprendi da oggi' : 'Sospendi da oggi'}
@@ -473,16 +558,16 @@ function Ledger(props: Props) {
                       )}
                       <button
                         className="icon"
-                        aria-label={(m.automaticStamp ? 'Gestisci sulla carta · ' : 'Modifica ') + m.name}
-                        onClick={() =>
-                          m.automaticStamp
-                            ? props.go('cards', m.account)
-                            : m.investId
-                              ? props.go(m.frequency ? 'plans' : 'trades')
-                              : setEdit({ date, move: m, series: recurring })
+                        aria-label={
+                          (estimate
+                            ? 'Dettagli stima · '
+                            : m.automaticStamp
+                              ? 'Gestisci sulla carta · '
+                              : 'Modifica ') + m.name
                         }
+                        onClick={open}
                       >
-                        <Pencil size={15} />
+                        {estimate ? <Eye size={15} /> : <Pencil size={15} />}
                       </button>
                     </div>
                   </div>

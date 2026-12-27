@@ -1,3 +1,5 @@
+import { useListOrder } from './ListOrderControl'
+import { accountSubtitle } from './accountOptions'
 import { useState, useMemo } from 'react'
 import { AccountNotice, DraftActions } from './ui'
 import { CashInput, pretty } from './MoveForm'
@@ -28,6 +30,7 @@ function checkBalances(data: Data, date: string) {
 }
 export function Reconciliation({ data, save, go, focusAccount, statement }: Props) {
   const now = today()
+  const order = useListOrder()
   const [selected, select] = useState(statement?.account ?? focusAccount ?? '')
   const [date, day] = useState(statement?.date ?? now)
   const [value, set] = useState(statement?.value ?? '')
@@ -78,7 +81,7 @@ export function Reconciliation({ data, save, go, focusAccount, statement }: Prop
           si aggiornano anche dopo una modifica dello storico.
         </p>
         <div className="grid3">
-          {data.accounts.map((a) => {
+          {order('accounts', data.accounts).map((a) => {
             const check = checks.find((c) => c.account === a.id)
             return (
               <button
@@ -92,6 +95,7 @@ export function Reconciliation({ data, save, go, focusAccount, statement }: Prop
                 }}
               >
                 <b>{a.name}</b>
+                <small>{accountSubtitle(a)}</small>
                 {check ? (
                   <>
                     <small>

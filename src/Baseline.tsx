@@ -1,3 +1,5 @@
+import { useListOrder, DraftListOrder } from './ListOrderControl'
+import { accountSubtitle } from './accountOptions'
 import { useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, PencilLine } from 'lucide-react'
 import type { Data, Props } from './types'
@@ -68,6 +70,7 @@ const amount = (n: number) => <strong className="amount">{money(n)}</strong>
 const reviewIndex = steps.length - 1
 
 function Review({ draft, date, jump }: { draft: Data; date: string; jump: (step: number) => void }) {
+  const order = useListOrder()
   const row = forecast(draft, date.slice(0, 7), '', true).rows[+date.slice(-2) - 1]
   const movements = draft.assets.length
     ? records(draft, '1900-01-01', date).filter((e) => e.item.splits?.some((p) => p.asset))
@@ -78,16 +81,17 @@ function Review({ draft, date, jump }: { draft: Data; date: string; jump: (step:
   const future = draft.accounts.filter((a) => a.start > date)
   const negative = draft.accounts.filter((a) => (row.locked?.[a.id] ?? 0) > 0 && (row.free?.[a.id] ?? 0) < 0)
   const groups: ReactNode[][] = [
-    draft.accounts.map((a) => (
+    order('accounts', draft.accounts).map((a) => (
       <div key={a.id} className="between">
         <div>
           <b>{a.name}</b>
+          <small>{accountSubtitle(a)}</small>
           <small>Saldo iniziale · {pretty(a.start)}</small>
         </div>
         {amount(a.value)}
       </div>
     )),
-    draft.cards.map((c) => (
+    order('cards', draft.cards).map((c) => (
       <div key={c.id} className="between">
         <div>
           <b>{c.name}</b>
@@ -100,7 +104,7 @@ function Review({ draft, date, jump }: { draft: Data; date: string; jump: (step:
         {c.openingDebt ? amount(-c.openingDebt) : <small>Nessun debito iniziale</small>}
       </div>
     )),
-    (draft.locks ?? []).map((l) => (
+    order('locks', draft.locks ?? []).map((l) => (
       <div key={l.id} className="between">
         <div>
           <b>{l.name}</b>
@@ -379,19 +383,21 @@ export function Baseline(props: Props) {
         )}
         <small>Bozza locale · I dati verranno salvati insieme solo alla conferma finale.</small>
       </section>
-      {index > 0 &&
-        !reviewing &&
-        (current.page === 'assets' ? (
-          <>
-            <Operations {...child} section="opening" />
-            <Insights {...child} />
-          </>
-        ) : current.page === 'locks' || current.page === 'rates' ? (
-          <Terms key={current.page} {...child} />
-        ) : (
-          <Finance {...child} />
-        ))}
-      {reviewing && <Review draft={draft} date={date} jump={jump} />}
+      <DraftListOrder data={draft}>
+        {index > 0 &&
+          !reviewing &&
+          (current.page === 'assets' ? (
+            <>
+              <Operations {...child} section="opening" />
+              <Insights {...child} />
+            </>
+          ) : current.page === 'locks' || current.page === 'rates' ? (
+            <Terms key={current.page} {...child} />
+          ) : (
+            <Finance {...child} />
+          ))}
+        {reviewing && <Review draft={draft} date={date} jump={jump} />}
+      </DraftListOrder>
       {error && (
         <div className="alert" role="alert">
           {error}

@@ -1,3 +1,5 @@
+import { OrderControl, useListOrder } from './ListOrderControl'
+import { accountSubtitle } from './accountOptions'
 import { BrandColor } from './BrandColor'
 import { QuotePicker } from './QuotePicker'
 import { listingLabel, type Source } from './listings'
@@ -72,6 +74,7 @@ function EditorForm({
   busy: boolean
   close: () => void
 }) {
+  const order = useListOrder()
   const { key, index = -1, plan, due } = editor
   const p = key === 'portfolios' ? invest.portfolios[index] : undefined
   const i = key === 'instruments' ? invest.instruments[index] : undefined
@@ -278,8 +281,8 @@ function EditorForm({
             <>
               <label>
                 Conto di regolamento
-                <select name="account" defaultValue={p?.account}>
-                  {banks.map((x) => (
+                <select name="account" defaultValue={p?.account ?? banks[0]?.id}>
+                  {order('accounts', banks).map((x) => (
                     <option key={x.id} value={x.id}>
                       {x.name}
                     </option>
@@ -288,16 +291,16 @@ function EditorForm({
               </label>
               <small>
                 Acquisti e vendite passano da questo conto. Il saldo resta fuori dal totale del portafoglio.
-                Se il conto è dedicato al broker, scegli la tipologia «Liquidità broker» in Conti.
+                Se il conto è dedicato al broker, scegli la tipologia «Conto broker» in Conti.
               </small>
             </>
           ) : (
             <>
               {!!brokers.length && (
                 <label>
-                  Liquidità broker
+                  Conto broker
                   <select value={brokerId} onChange={(e) => setBrokerId(e.target.value)}>
-                    {brokers.map((x) => (
+                    {order('accounts', brokers).map((x) => (
                       <option key={x.id} value={x.id}>
                         {x.name}
                       </option>
@@ -417,10 +420,10 @@ function EditorForm({
               <select
                 name="portfolio"
                 disabled={fixed}
-                defaultValue={holding?.portfolio ?? plan?.portfolio}
+                defaultValue={holding?.portfolio ?? plan?.portfolio ?? invest.portfolios[0]?.id}
                 onChange={(e) => select(e.target.value)}
               >
-                {invest.portfolios.map((x) => (
+                {order('portfolios', invest.portfolios).map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name}
                   </option>
@@ -433,9 +436,12 @@ function EditorForm({
             <select
               name="instrument"
               disabled={fixed}
-              defaultValue={key === 'quotes' ? q?.instrument : (holding?.instrument ?? plan?.instrument)}
+              defaultValue={
+                (key === 'quotes' ? q?.instrument : (holding?.instrument ?? plan?.instrument)) ??
+                invest.instruments[0]?.id
+              }
             >
-              {invest.instruments.map((x) => (
+              {order('instruments', invest.instruments).map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.ticker} · {x.market}
                 </option>
@@ -477,8 +483,8 @@ function EditorForm({
               ) : destinations.length ? (
                 <label>
                   Portafoglio di destinazione
-                  <select name="to" defaultValue={t?.to}>
-                    {destinations.map((x) => (
+                  <select name="to" defaultValue={t?.to ?? destinations[0]?.id}>
+                    {order('portfolios', destinations).map((x) => (
                       <option key={x.id} value={x.id}>
                         {x.name}
                       </option>
@@ -592,6 +598,7 @@ function DividendChart({ trades }: { trades: Trade[] }) {
   )
 }
 export function Operations(props: Props & { section: string }) {
+  const order = useListOrder()
   const { section, data, save } = props
   const [editor, edit] = useState<Editor>()
   const [error, warn] = useState('')
@@ -740,21 +747,24 @@ export function Operations(props: Props & { section: string }) {
       )
   }
   if (key === 'portfolios')
-    portfolios.forEach((p, index) => {
+    order('portfolios', portfolios).forEach((p) => {
+      const index = portfolios.indexOf(p)
       const account = accounts.find((a) => a.id === p.account)
       lines.push(
         row(
           index,
           p.name,
-          (account?.kind === 'broker' ? 'Liquidità broker · ' : 'Conto di regolamento · ') + account?.name,
+          account?.kind === 'broker'
+            ? accountSubtitle(account) + (account.name === p.name ? '' : ' · ' + account.name)
+            : 'Conto di regolamento · ' + account?.name,
         ),
       )
     })
   if (key === 'instruments')
-    instruments.forEach((i, index) =>
+    order('instruments', instruments).forEach((i) =>
       lines.push(
         row(
-          index,
+          instruments.indexOf(i),
           ticker(i.id),
           i.name +
             ' · ' +
@@ -847,6 +857,9 @@ export function Operations(props: Props & { section: string }) {
         </h2>
         {ready && (
           <div className="row">
+            {(key === 'portfolios' || key === 'instruments') && (
+              <OrderControl group={key} items={invest[key]} />
+            )}
             {key === 'trades' && !dividends && !opening && (
               <button onClick={() => show({ key: 'csv' })}>
                 <FileUp />

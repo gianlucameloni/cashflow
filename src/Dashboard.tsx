@@ -1,4 +1,5 @@
-import { accountProvider } from './accountOptions'
+import { useListOrder } from './ListOrderControl'
+import { accountSubtitle } from './accountOptions'
 import { brandStyle } from './BrandColor'
 import { liquidityWarnings } from './liquidity'
 import { cashStart, earliest, observedFrom } from './monitoring'
@@ -165,6 +166,7 @@ export function Dashboard({
   showDemo,
   openDay,
 }: Props & { showDemo: () => void; openDay: (date: string) => void }) {
+  const order = useListOrder()
   const { visible, controls } = useWidgets()
   const count = useMemo(() => notificationCenter(data).alerts.length, [data, today()])
   const [range, setRange] = useState(90)
@@ -454,7 +456,7 @@ export function Dashboard({
                 <ArrowRight />
               </button>
             </div>
-            {data.accounts
+            {order('accounts', data.accounts)
               .filter((a) => !a.archived)
               .map((a) => (
                 <button className="lineitem" key={a.id} onClick={() => go('accounts', a.id)}>
@@ -463,7 +465,7 @@ export function Dashboard({
                   </i>
                   <span>
                     {a.name}
-                    {accountProvider(a) && <small>{accountProvider(a)}</small>}
+                    <small>{accountSubtitle(a)}</small>
                     {actual.pending?.[a.id] && (
                       <small>
                         Disponibile <b className="amount">{money(actual.free![a.id])}</b> · Contabile
@@ -479,7 +481,7 @@ export function Dashboard({
                 <ArrowRight />
               </button>
             </div>
-            {data.cards
+            {order('cards', data.cards)
               .filter((c) => !c.archived)
               .map((c) => (
                 <button className="lineitem" key={c.id} onClick={() => go('cards')}>

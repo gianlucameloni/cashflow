@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { fundAt, validateFunds } from './funds'
 import { useContext, useState, type FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
@@ -205,6 +206,7 @@ export function MoveForm(props: FormProps) {
 
 function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { init: Move; scope: Scope }) {
   const { privateMode } = useContext(ScreenContext)
+  const order = useListOrder()
   const [draft, setDraft] = useState(init)
   const [value, setValue] = useState(
     init.value ? euro(init.kind === 'adjustment' ? init.value : Math.abs(init.value)) : '',
@@ -221,10 +223,11 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
   const kind = draft.kind ?? (draft.value > 0 ? 'income' : 'expense')
   const transfer = kind === 'transfer'
   const simple = transfer || kind === 'adjustment'
-  const sources = [...data.accounts, ...(simple || kind === 'income' ? [] : data.cards)].filter(
-    (a) => !a.archived || a.id === move?.account,
-  )
-  const destinations = data.accounts.filter(
+  const sources = [
+    ...order('accounts', data.accounts),
+    ...(simple || kind === 'income' ? [] : order('cards', data.cards)),
+  ].filter((a) => !a.archived || a.id === move?.account)
+  const destinations = order('accounts', data.accounts).filter(
     (a) => a.id !== draft.account && (!a.archived || a.id === move?.to),
   )
   const needsSecondAccount = transfer && !destinations.some((to) => sources.some((from) => from.id !== to.id))

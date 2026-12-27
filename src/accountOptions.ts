@@ -9,8 +9,15 @@ export function accountOptions(data: Data, account: Account) {
   }
 }
 
-export function accountProvider(account: Account) {
-  const name = account.name.trim()
-  const provider = account.bank?.trim()
-  return provider && provider.localeCompare(name, 'it', { sensitivity: 'base' }) !== 0 ? provider : ''
+export const accountTypes = {
+  current: 'Conto corrente',
+  cash: 'Contanti',
+  deposit: 'Conto deposito',
+  broker: 'Conto broker',
+}
+
+export function accountSubtitle(account: Account) {
+  const type = accountTypes[account.kind ?? 'current']
+  const bank = account.bank?.trim()
+  return bank && bank.localeCompare(type, 'it', { sensitivity: 'base' }) !== 0 ? bank + ' · ' + type : type
 }

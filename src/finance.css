@@ -418,6 +418,9 @@ fieldset.fin-fields {
   display: block;
   margin-left: 23px;
 }
+.fin-balance-label .help-trigger {
+  margin-block: -12px;
+}
 .fin-account-title .icon {
   margin-block: -8px;
   flex: none;

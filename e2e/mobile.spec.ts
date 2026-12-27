@@ -346,7 +346,9 @@ test('liquidità presso il broker senza altri conti, riuso senza duplicazioni', 
   })
   await add.tap()
   await dialog.getByLabel('Nome', { exact: true }).fill('Secondo')
-  await expect(dialog.getByLabel('Liquidità broker')).toHaveValue(first.data.accounts[0].id)
+  await expect(dialog.getByRole('combobox', { name: 'Conto broker', exact: true })).toHaveValue(
+    first.data.accounts[0].id,
+  )
   await expect(btn(page, 'Colori dei marchi')).toHaveCount(0)
   await btn(page, 'Salva').tap()
   await expect(dialog).toBeHidden()

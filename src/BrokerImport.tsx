@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { useMemo, useState, useRef } from 'react'
 import { keepMapping, readMapping } from './reconcile'
 import Papa from 'papaparse'
@@ -18,6 +19,7 @@ export function BrokerImport({
   save: (next: Invest) => void
   busy: boolean
 }) {
+  const order = useListOrder()
   const [portfolio, set] = useState(invest.portfolios[0].id)
   const [rows, load] = useState<Record<string, string>[]>([])
   const [mapping, map] = useState(suggestColumns([]))
@@ -86,7 +88,7 @@ export function BrokerImport({
               toggle([])
             }}
           >
-            {invest.portfolios.map((p) => (
+            {order('portfolios', invest.portfolios).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

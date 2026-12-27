@@ -1,7 +1,8 @@
 import { updateById } from './financeOps'
 import { firstPeriod } from './duty'
 import { StampDetails } from './StampDetails'
-import { accountOptions } from './accountOptions'
+import { OrderControl, useListOrder } from './ListOrderControl'
+import { accountOptions, accountSubtitle } from './accountOptions'
 import { useContext, useState, useMemo, type FormEvent, type ReactNode } from 'react'
 import { CalendarDays, LockKeyhole, Plus, Trash2, Pencil } from 'lucide-react'
 import type { Data, Props, Account } from './types'
@@ -69,12 +70,13 @@ function Accounts({
   optional?: boolean
   onChange: (id: string) => void
 }) {
+  const order = useListOrder()
   return (
     <label>
       {label}
       <select required={!optional} value={initial ?? ''} onChange={(e) => onChange(e.target.value)}>
         {optional && <option value="">Stesso conto</option>}
-        {accounts
+        {order('accounts', accounts)
           .filter((a) => a.kind !== 'cash' && (!a.archived || a.id === initial))
           .map((a) => (
             <option key={a.id} value={a.id}>
@@ -1713,6 +1715,12 @@ export function Terms(props: Props) {
   const [editing, edit] = useState<Item>()
   const [exit, withdraw] = useState<Lock>()
   const locks = page === 'locks'
+  const order = useListOrder()
+  const byMaturity = [...(data.locks ?? [])].sort(
+    (a, b) =>
+      Number(b.account === props.focusAccount) - Number(a.account === props.focusAccount) ||
+      a.end.localeCompare(b.end),
+  )
   const valid = data.accounts.filter((a) => a.kind !== 'cash' && !a.archived)
   const eligible = valid.filter((a) => accountOptions(data, a)[locks ? 'locks' : 'rates'])
   const first = eligible.find((a) => a.id === props.focusAccount) ?? eligible[0]
@@ -1748,6 +1756,7 @@ export function Terms(props: Props) {
           </p>
         </div>
         <div className="row">
+          {locks && <OrderControl group="locks" items={byMaturity} />}
           {first ? (
             <button
               className="primary"
@@ -1765,25 +1774,12 @@ export function Terms(props: Props) {
       </section>
       {locks ? (
         <div className="grid2">
-          {[...(data.locks ?? [])]
-            .sort(
-              (a, b) =>
-                Number(b.account === props.focusAccount) - Number(a.account === props.focusAccount) ||
-                a.end.localeCompare(b.end),
-            )
-            .map((item) => (
-              <LockCard
-                key={item.id}
-                item={item}
-                edit={edit}
-                remove={remove}
-                withdraw={withdraw}
-                {...props}
-              />
-            ))}
+          {order('locks', byMaturity).map((item) => (
+            <LockCard key={item.id} item={item} edit={edit} remove={remove} withdraw={withdraw} {...props} />
+          ))}
         </div>
       ) : (
-        [...data.accounts]
+        order('accounts', [...data.accounts])
           .sort((a, b) => Number(b.id === props.focusAccount) - Number(a.id === props.focusAccount))
           .map((a) => {
             const canAddRate = !a.archived && accountOptions(data, a).rates
@@ -1795,13 +1791,8 @@ export function Terms(props: Props) {
                 <div className="between">
                   <h2>{a.name}</h2>
                   <small>
-                    {a.archived
-                      ? 'Archiviato'
-                      : a.kind === 'broker'
-                        ? 'Liquidità broker'
-                        : a.kind === 'deposit'
-                          ? 'Conto deposito'
-                          : 'Conto corrente'}
+                    {accountSubtitle(a)}
+                    {a.archived && ' · Archiviato'}
                   </small>
                 </div>
                 <div className={canAddRate || rates.length ? 'grid2' : 'stack'}>

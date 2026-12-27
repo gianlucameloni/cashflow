@@ -2,13 +2,15 @@ export * from './ledger.js'
 import { rawForecast, records, today } from './ledger.js'
 import { hasYield, monetary, plannedYield, project } from './yields.js'
 import type { Data, Entry } from './types.js'
+export function unsettledYields(data: Data, from: string, to: string) {
+  if (!hasYield(data) || to < from) return []
+  return project(data, to).events.filter((e) => e.date >= from && monetary(e) && !e.matched)
+}
+
 export function entries(data: Data, from: string, to: string): Entry[] {
   const result = records(data, from, to)
-  if (hasYield(data) && to >= from)
-    for (const e of project(data, to).events) {
-      if (e.date >= from && monetary(e) && !e.matched)
-        result.push({ item: plannedYield(e), date: e.date, sum: e.sum, account: e.account })
-    }
+  for (const e of unsettledYields(data, from, to))
+    result.push({ item: plannedYield(e), date: e.date, sum: e.sum, account: e.account })
   return result
 }
 export function forecast(data: Data, month: string, accountId = '', actualOnly = false) {

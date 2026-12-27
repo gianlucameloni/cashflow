@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { useMemo, useState } from 'react'
 import { ArrowRight, ChartNoAxesCombined, TriangleAlert } from 'lucide-react'
 import type { Account, Props } from './types'
@@ -128,6 +129,7 @@ export function Simulator(props: Props) {
 }
 
 function Planner({ data, accounts }: Props & { accounts: Account[] }) {
+  const order = useListOrder()
   const [id, select] = useState(accounts[0].id)
   const account = accounts.find((a) => a.id === id) ?? accounts[0]
   const [mode, choose] = useState('Ordinario')
@@ -192,7 +194,7 @@ function Planner({ data, accounts }: Props & { accounts: Account[] }) {
           <label>
             Conto di partenza
             <select value={account.id} onChange={(e) => select(e.target.value)}>
-              {accounts.map((x) => (
+              {order('accounts', accounts).map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
                 </option>

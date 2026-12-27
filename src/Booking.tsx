@@ -1,3 +1,4 @@
+import { useListOrder } from './ListOrderControl'
 import { DraftActions } from './ui'
 import { useState } from 'react'
 import type { Props, Move } from './types'
@@ -20,7 +21,10 @@ export function Booking({ data, save }: Props) {
   const [id, select] = useState('')
   const [message, tell] = useState('')
   const [busy, wait] = useState(false)
-  const sources = [...data.accounts, ...data.cards].filter((a) => !a.archived)
+  const order = useListOrder()
+  const sources = [...order('accounts', data.accounts), ...order('cards', data.cards)].filter(
+    (a) => !a.archived,
+  )
   const rule = settings.instruments[id] ?? settings.defaults
   function patch(changes: Partial<BookingSettings>) {
     update({ ...settings, ...changes })
