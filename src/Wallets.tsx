@@ -393,8 +393,8 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                       )}
                     </div>
                   )}
-                  {openingAmount > 0 && (
-                    <label className="fin-wide fin-check">
+                  <div className="fin-wide fin-row fin-nowrap">
+                    <label className="fin-check">
                       <input
                         type="checkbox"
                         checked={inCycle}
@@ -402,28 +402,28 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                       />
                       Estratto ancora aperto
                     </label>
-                  )}
+                    <HelpTip label="Debito iniziale">
+                      «Estratto ancora aperto» è preselezionato prima della chiusura del primo estratto. Togli
+                      la spunta se hai già ricevuto il totale da pagare. Il bollo si attiva separatamente. Il
+                      debito iniziale riduce il patrimonio senza consumare il budget del mese.
+                    </HelpTip>
+                  </div>
                   {openingAmount > 0 && cycle && due < cycle.close && (
                     <small className="fin-wide negative" role="alert">
                       La data di addebito precede la chiusura del {pretty(cycle.close)}. Usa la data proposta
                       o indica un estratto già chiuso.
                     </small>
                   )}
-                  <div className="fin-wide fin-row fin-nowrap">
-                    <small>
-                      {!openingAmount
-                        ? 'Indica gli acquisti anteriori all’attivazione ancora da pagare.'
-                        : inCycle
-                          ? 'Inserisci solo le spese precedenti al monitoraggio, al netto dei rimborsi. Verranno sommate ai movimenti del primo estratto.'
-                          : 'Inserisci il totale già dovuto, compreso l’eventuale bollo. I nuovi acquisti vanno in un estratto separato.'}
-                    </small>
-                    <HelpTip label="Debito iniziale">
-                      Se oggi precede la chiusura del primo estratto, trovi la casella già selezionata. Togli
-                      la spunta per un estratto già chiuso. Un totale chiuso da 102 € resta di 102 €. Se il
-                      ciclo è aperto, 100 € di acquisti iniziali e 30 € di rimborsi danno 70 € prima del
-                      bollo. Le spese iniziali riducono il patrimonio senza consumare il budget del mese.
-                    </HelpTip>
-                  </div>
+                  <small className="fin-wide">
+                    {inCycle &&
+                      firstCycle &&
+                      'Chiusura del primo estratto il ' + pretty(firstCycle.close) + '. '}
+                    {!openingAmount
+                      ? 'La scelta vale solo per gli acquisti precedenti all’attivazione ancora da pagare.'
+                      : inCycle
+                        ? 'Inserisci solo le spese precedenti al monitoraggio, al netto dei rimborsi. Verranno sommate ai movimenti del primo estratto.'
+                        : 'Inserisci il totale già dovuto, compreso l’eventuale bollo. I nuovi acquisti vanno in un estratto separato.'}
+                  </small>
                 </>
               )}
               <div className="fin-wide fin-row fin-nowrap">

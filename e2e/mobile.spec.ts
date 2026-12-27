@@ -355,8 +355,11 @@ test('primo addebito aggiornato finché non viene scelta una data manuale', asyn
   await dialog.getByLabel('Nome', { exact: true }).fill('Carta')
   const due = dialog.getByLabel('Primo addebito previsto')
   await expect(due).toHaveCount(0)
-  await dialog.getByLabel('Debito iniziale (€)').fill('500')
   const openCycle = dialog.getByLabel('Estratto ancora aperto')
+  await expect(openCycle).toBeChecked()
+  await expect(dialog.getByLabel('Imposta di bollo sull’estratto conto')).not.toBeChecked()
+  await expect(dialog).toContainText('Chiusura del primo estratto il 31/08/2026')
+  await dialog.getByLabel('Debito iniziale (€)').fill('500')
   await expect(openCycle).toBeChecked()
   await expect(due).toHaveValue('2026-09-15')
   await dialog.getByLabel('Giorno di chiusura').fill('15')
@@ -515,4 +518,62 @@ test('il patrimonio distingue capitale vincolato e libero sul singolo conto', as
   await expect(split).toContainText('50,00')
   await split.getByRole('button', { name: 'Guida · Saldo di Riserva' }).tap()
   await expect(split.getByRole('tooltip')).toBeInViewport({ ratio: 1 })
+})
+
+test('suggerimenti di movimento, selezione touch, ricerca da tastiera e categorie libere', async ({
+  archive,
+  page,
+}) => {
+  const d = sample()
+  d.moves[0].merchant = 'Bottega di prova'
+  await archive.write(d)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await visit(page, archive, 'accounts', date)
+  await btn(page, 'Movimento').first().tap()
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Importo (€)').fill('10')
+  await form.getByLabel('Descrizione').fill('Cena di prova')
+  const category = form.getByLabel('Categoria', { exact: true })
+  const menu = form.getByRole('listbox')
+  await category.tap()
+  await expect(menu).toBeVisible()
+  expect(Math.abs((await category.boundingBox())!.width - (await menu.boundingBox())!.width)).toBeLessThan(2)
+  await menu.getByRole('option', { name: 'Casa' }).tap()
+  await expect(category).toHaveValue('Casa')
+  await category.tap()
+  await expect(menu.getByRole('option', { selected: true })).toHaveText('Casa')
+  await category.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(form).toBeVisible()
+  await category.fill('imenta')
+  await expect(menu.getByRole('option')).toHaveText(['Alimentari'])
+  await category.press('ArrowDown')
+  await category.press('Enter')
+  await expect(category).toHaveValue('Alimentari')
+  const merchant = form.getByLabel('Esercente o beneficiario')
+  await merchant.tap()
+  await menu.getByRole('option', { name: 'Bottega di prova' }).tap()
+  await expect(merchant).toHaveValue('Bottega di prova')
+  await form.getByRole('button', { name: 'Dividi tra categorie' }).tap()
+  const second = form.getByLabel('Categoria 2')
+  await second.tap()
+  await menu.getByRole('option', { name: 'Casa' }).tap()
+  await expect(second).toHaveValue('Casa')
+  await second.fill('Spese condivise')
+  await expect(menu).toBeHidden()
+  await form.getByLabel('Quota (€)').first().fill('6')
+  await form.getByLabel('Quota (€)').last().fill('4')
+  await btn(page, 'Salva movimento').tap()
+  await expect(form).toBeHidden()
+  const stored = (await archive.read()).data.moves.find((m) => m.name === 'Cena di prova')
+  expect(stored).toMatchObject({
+    merchant: 'Bottega di prova',
+    value: -1000,
+    splits: [
+      { category: 'Alimentari', value: -600 },
+      { category: 'Spese condivise', value: -400 },
+    ],
+  })
+  expect(errors).toEqual([])
 })

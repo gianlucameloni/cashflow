@@ -136,3 +136,81 @@ test('propone il ciclo aperto per una carta preesistente e rispetta la scelta sa
   await correct()
   await expect(check).not.toBeChecked()
 })
+
+test('la decorrenza già presente apre una correzione con anteprima e conserva le condizioni salvate', async ({
+  archive,
+  page,
+}) => {
+  const duty = {
+    id: 'd',
+    account: 'a',
+    start,
+    interval: 12,
+    kind: 'percent' as const,
+    base: 'closing' as const,
+    value: 0.2,
+    fee: 125,
+  }
+  await archive.write({
+    ...blank(),
+    accounts: [
+      { id: 'a', name: 'Deposito', start, value: 100000 },
+      { id: 'b', name: 'Corrente', start, value: 200000 },
+    ],
+    duties: [duty],
+  })
+  await visit(page, archive, 'rates', start)
+  const form = page.getByRole('dialog')
+  const create = page.getByRole('button', { name: 'Nuovo profilo di bollo' }).first()
+  await create.click()
+  const edit = form.getByRole('button', { name: 'Modifica profilo esistente' })
+  await expect(form.getByRole('status')).toContainText('Deposito ha già un profilo di bollo dal 27/12/2026')
+  await expect(form.getByText('Salva profilo')).toHaveCount(0)
+  const account = form.getByRole('combobox', { name: 'Conto', exact: true })
+  await account.selectOption('b')
+  await expect(edit).toHaveCount(0)
+  await expect(form.getByText('Salva profilo')).toBeVisible()
+  await account.selectOption('a')
+  const date = form.getByLabel('Decorrenza', { exact: true })
+  await date.fill('2026-12-28')
+  await expect(edit).toHaveCount(0)
+  await date.fill(start)
+  await edit.click()
+  await expect(form.getByLabel('Come vuoi applicare la modifica?')).toHaveValue('original')
+  await form.getByText('Intero periodo dal 01/01/2026').click()
+  await form.getByText('Annulla').click()
+  expect((await archive.read()).data.duties).toEqual([duty])
+  await create.click()
+  await edit.click()
+  await form.getByText('Intero periodo dal 01/01/2026').click()
+  await form.getByText('Anteprima modifica').click()
+  await expect(form).toContainText('365/365 giorni')
+  expect((await archive.read()).data.duties).toEqual([duty])
+  await form.getByText('Conferma modifica').click()
+  await expect(form).toBeHidden()
+  expect((await archive.read()).data.duties).toEqual([{ ...duty, firstPeriodStart: '2026-01-01' }])
+})
+
+test('la spunta visibile senza debito non abilita il bollo né crea un addebito', async ({
+  archive,
+  page,
+}) => {
+  await archive.write({ ...blank(), accounts: [{ id: 'a', name: 'Conto', start, value: 100000 }] })
+  await visit(page, archive, 'cards', start)
+  await page.getByRole('button', { name: 'Nuova carta' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Nome', { exact: true }).fill('Prova')
+  const check = form.getByLabel('Estratto ancora aperto')
+  await expect(check).toBeChecked()
+  await check.uncheck()
+  await form.getByLabel('Debito iniziale (€)').fill('100')
+  await expect(check).not.toBeChecked()
+  await form.getByLabel('Debito iniziale (€)').fill('0')
+  await check.check()
+  await expect(form.getByLabel('Primo addebito previsto')).toHaveCount(0)
+  await form.getByRole('button', { name: 'Salva carta' }).click()
+  await expect(form).toBeHidden()
+  const saved = (await archive.read()).data.cards[0]
+  for (const key of ['openingDebt', 'openingDue', 'openingInCycle', 'stamp'])
+    expect(saved).not.toHaveProperty(key)
+})

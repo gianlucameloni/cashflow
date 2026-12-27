@@ -338,7 +338,7 @@ export function Investments({ data, go }: Props) {
           </div>
         ))}
       </div>
-      <section className="panel stack">
+      <section className="panel stack inv-positions">
         <div className="between">
           <h2>Posizioni al {pretty(now)}</h2>
           <button onClick={() => go('performance')}>
@@ -353,7 +353,7 @@ export function Investments({ data, go }: Props) {
           )?.source
           return (
             <div key={p.portfolio + ':' + p.instrument} className="inv-position">
-              <div>
+              <div className="inv-security">
                 <h3>
                   {i.ticker} · {i.market}
                 </h3>
@@ -362,25 +362,29 @@ export function Investments({ data, go }: Props) {
                 </small>
               </div>
               <div>
-                <small>Quote · PMC</small>
+                <small>Quote × PMC</small>
                 <b className="amount">
                   {unit(p.quantity)} × {unit(p.cost / 100 / p.quantity)} €
                 </b>
               </div>
               <div>
-                <small>
-                  {p.quoteDate
-                    ? (source === 'manual' ? 'Manuale' : source) + ' · ' + pretty(p.quoteDate)
-                    : 'Senza prezzo di mercato'}
-                </small>
+                <small>Prezzo</small>
                 <b className="amount">{p.quoteDate ? unit(p.price) + ' €' : 'Al costo'}</b>
-                {p.quoteDate && p.quoteDate < offsetDays(now, -5) && <small>Prezzo da verificare</small>}
               </div>
               <div>
-                <small>Valore · Risultato</small>
+                <small>Valore</small>
                 <b className="amount">{money(p.value)}</b>
-                <small className="amount">{p.quoteDate ? signed(p.value - p.cost) : '—'}</small>
               </div>
+              <div>
+                <small>Risultato</small>
+                <b className="amount">{p.quoteDate ? signed(p.value - p.cost) : '—'}</b>
+              </div>
+              <small className="inv-source">
+                {p.quoteDate
+                  ? pretty(p.quoteDate) + ' · ' + (source === 'manual' ? 'Manuale' : source)
+                  : 'Senza prezzo di mercato'}
+                {p.quoteDate && p.quoteDate < offsetDays(now, -5) && ' · Prezzo da verificare'}
+              </small>
             </div>
           )
         })}

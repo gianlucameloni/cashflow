@@ -2,6 +2,7 @@ import { fundAt, validateFunds } from './funds'
 import { useContext, useState, type FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Props, Move, Frequency } from './types'
+import { SuggestionField } from './SuggestionField'
 import { Timing } from './Booking'
 import { bookingDate, ruleFor, stateAt, changeState } from './posting'
 import {
@@ -553,35 +554,21 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
         {!simple && (
           <>
             {!split && (
-              <label>
-                Categoria
-                <input
-                  list="move-categories"
-                  value={draft.category}
-                  placeholder={rule?.category || 'Altro'}
-                  onChange={(e) => patch({ category: e.target.value })}
-                />
-              </label>
-            )}
-            <label>
-              Esercente o beneficiario
-              <input
-                list="move-merchants"
-                value={draft.merchant ?? ''}
-                placeholder={rule?.merchant ?? 'Facoltativo'}
-                onChange={(e) => patch({ merchant: e.target.value })}
+              <SuggestionField
+                label="Categoria"
+                options={categories}
+                value={draft.category}
+                placeholder={rule?.category || 'Altro'}
+                onChange={(category) => patch({ category })}
               />
-            </label>
-            <datalist id="move-categories">
-              {categories.map((c) => (
-                <option value={c} key={c} />
-              ))}
-            </datalist>
-            <datalist id="move-merchants">
-              {[...new Set(data.moves.map((m) => m.merchant).filter(Boolean))].map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
+            )}
+            <SuggestionField
+              label="Esercente o beneficiario"
+              options={[...new Set(data.moves.flatMap((m) => (m.merchant ? [m.merchant] : [])))]}
+              value={draft.merchant ?? ''}
+              placeholder={rule?.merchant ?? 'Facoltativo'}
+              onChange={(merchant) => patch({ merchant })}
+            />
             {kind === 'expense' && (
               <label>
                 Tipo di spesa
@@ -687,17 +674,13 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
           <div className="fin-wide fin-stack">
             {parts.map((p, i) => (
               <div key={i} className="fin-splits">
-                <label>
-                  Categoria {i + 1}
-                  <input
-                    required
-                    list="move-categories"
-                    value={p.category}
-                    onChange={(e) =>
-                      setParts(parts.map((s, j) => (j === i ? { ...s, category: e.target.value } : s)))
-                    }
-                  />
-                </label>
+                <SuggestionField
+                  label={'Categoria ' + (i + 1)}
+                  required
+                  options={categories}
+                  value={p.category}
+                  onChange={(category) => setParts(parts.map((s, j) => (j === i ? { ...s, category } : s)))}
+                />
                 <label>
                   Quota (€)
                   <CashInput

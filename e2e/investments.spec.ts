@@ -69,3 +69,37 @@ test('il conto di regolamento resta fuori dal totale dei titoli anche con un bro
       .locator('strong.amount'),
   ).toHaveText(/20.500,00/)
 })
+
+test('posizioni con fonte lunga, prezzi e risultati allineati anche con quotazioni da verificare', async ({
+  page,
+}) => {
+  const date = '2026-12-27'
+  const data = demo('2026-12')
+  const inv = data.invest!
+  const source = 'EODHD · TEST.AS · Amsterdam (XAMS)'
+  inv.trades = [{ ...inv.trades[0], date: '2026-12-01', quantity: 125, price: 82.5 }]
+  inv.quotes = [{ instrument: inv.trades[0].instrument, date: '2026-12-10', source, price: 103.75 }]
+  await page.clock.setFixedTime(new Date(date + 'T12:00:00Z'))
+  await page.route('**/api', (route) => route.fulfill({ json: { version: 0, data } }))
+  await page.goto('/#investments')
+  const row = page.locator('.inv-position').first()
+  await expect(row).toContainText('10/12/2026 · ' + source + ' · Prezzo da verificare')
+  const numbers = row.locator('b.amount')
+  await expect(numbers).toHaveCount(4)
+  await expect(numbers.nth(1)).toContainText('103,75')
+  await expect(numbers.nth(2)).toContainText('12.968,75')
+  await expect(numbers.nth(3)).toContainText('+2656,25')
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [1440, 1010, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 })
+    const [cost, price, value, result] = await numbers.evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().top)),
+    )
+    expect(cost).toBe(price)
+    expect(value).toBe(result)
+    if (width > 900) expect(value).toBe(cost)
+    expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+  await page.addStyleTag({ content: 'html { font-size: 200% }' })
+  expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+})
