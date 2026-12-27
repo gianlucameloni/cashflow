@@ -142,6 +142,9 @@ export function PrivateInput(props: ComponentPropsWithoutRef<'input'>) {
   )
 }
 
+// Button-based controls can edit a draft without a native change event.
+export const MarkDraftChanged = createContext<() => void>(() => {})
+
 export function Modal({
   sheet = false,
   title,
@@ -207,7 +210,13 @@ export function Modal({
               {error}
             </div>
           )}
-          {children}
+          <MarkDraftChanged.Provider
+            value={() => {
+              changed.current = true
+            }}
+          >
+            {children}
+          </MarkDraftChanged.Provider>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

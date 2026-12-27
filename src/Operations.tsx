@@ -1,3 +1,4 @@
+import { BrandColor } from './BrandColor'
 import { QuotePicker } from './QuotePicker'
 import { listingLabel, type Source } from './listings'
 import { earliest } from './monitoring'
@@ -106,6 +107,8 @@ function EditorForm({
   const available = data.accounts.filter((x) => !x.archived || x.id === p?.account)
   const banks = available.filter((x) => x.kind !== 'broker')
   const brokers = available.filter((x) => x.kind === 'broker')
+  const [brokerColor, setBrokerColor] = useState<string>()
+  const [portfolioName, setPortfolioName] = useState(p?.name ?? (!invest.portfolios.length ? 'Directa' : ''))
   const [broker, setBroker] = useState(!banks.length || brokers.some((x) => x.id === p?.account))
   const [brokerId, setBrokerId] = useState(
     brokers.find((x) => x.id === p?.account)?.id ?? brokers[0]?.id ?? '',
@@ -132,6 +135,7 @@ function EditorForm({
             ? {
                 id: uid(),
                 kind: 'broker',
+                color: brokerColor,
                 name,
                 start: get('date'),
                 value: amount('cash'),
@@ -247,7 +251,15 @@ function EditorForm({
     <form className="fin-stack" onSubmit={submit}>
       {key === 'portfolios' && (
         <>
-          {field('Nome', 'name', p?.name ?? (!invest.portfolios.length ? 'Directa' : ''))}
+          <label>
+            Nome
+            <input
+              required
+              name="name"
+              value={portfolioName}
+              onChange={(e) => setPortfolioName(e.target.value)}
+            />
+          </label>
           <label>
             Dove si trova la liquidità?
             <select
@@ -294,6 +306,12 @@ function EditorForm({
               )}
               {!brokerId && (
                 <>
+                  <BrandColor
+                    color={brokerColor}
+                    hints={[portfolioName]}
+                    group="Broker"
+                    set={setBrokerColor}
+                  />
                   {num('Saldo iniziale del broker (€)', 'cash', 0)}
                   {field('Data saldo iniziale', 'date', date, true, 'date')}
                   <small>

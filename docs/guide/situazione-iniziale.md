@@ -16,6 +16,12 @@ I grafici della liquidità partono dalla più recente tra la data del primo sald
 6. **Ricorrenze**. Parti dalla prima operazione che il saldo iniziale non comprende. Verifica gli importi previsti prima della conferma.
 7. **Riepilogo**. Controlla il patrimonio di fine giornata, la parte libera dei saldi, i debiti e gli interessi in attesa di liquidazione. Sono inclusi i movimenti confermati del giorno. I saldi iniziali non generano entrate. I conti con data iniziale successiva sono elencati separatamente.
 
+## Colori di conti e carte
+
+Quando crei o modifichi un conto o una carta, Cashflow suggerisce i colori in base a nome, banca o circuito. Puoi scegliere il colore anche quando crei un nuovo conto broker dal portafoglio. Se usi un conto esistente, puoi modificarne il colore in **Conti**.
+
+Tocca **Usa** accanto al marchio oppure apri **Colori dei marchi** per cercare un nome o una sigla, per esempio Amex. Alcuni marchi hanno più varianti. Le tonalità sono indicative e la ricerca avviene sul dispositivo. Il colore cambia solo quando lo scegli. Il riquadro accanto al pulsante apre il selettore manuale e sopra trovi i valori RGB. Salva per confermare oppure chiudi il modulo per scartare le modifiche.
+
 ## Esempio
 
 Al 1° gennaio hai 15.000 € sul conto corrente e 50.000 € sul deposito, di cui 40.000 € vincolati dal 1° luglio precedente. Sulla carta devi ancora pagare 500 € il 15 gennaio. Senza altri movimenti, beni o debiti hai 65.000 € sui conti, 25.000 € liberi e un patrimonio netto di 64.500 €. Dopo l’addebito restano 64.500 € sui conti e 24.500 € liberi. Il patrimonio resta invariato. Il pagamento compare nel calendario e non consuma il budget di gennaio.

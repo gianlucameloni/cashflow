@@ -1,6 +1,7 @@
+import { BrandColor, brandStyle, defaultColor } from './BrandColor'
 import { liquidityWarnings, freeAt } from './liquidity'
 import { accountOptions } from './accountOptions'
-import { useEffect, useRef, useState, type FormEvent, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Nfc, CreditCard, Landmark, Pencil, Plus, Scale, Wallet } from 'lucide-react'
 import type { Account, Bill, Card, Data, Move, Props } from './types'
 import {
@@ -31,7 +32,6 @@ const accountTypes = {
   broker: 'Liquidità broker',
 }
 type WalletProps = Props & { item: Account | Card; close: () => void }
-const style = (color?: string) => ({ '--card-color': color ?? '#137f7b' }) as CSSProperties
 
 function ChangePreview({
   data,
@@ -247,14 +247,12 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
               placeholder={card ? 'Es. Visa Gold' : 'Es. Conto principale'}
             />
           </label>
-          <label>
-            Colore
-            <input
-              type="color"
-              value={form.color ?? '#137f7b'}
-              onChange={(e) => patch({ color: e.target.value })}
-            />
-          </label>
+          <BrandColor
+            color={form.color}
+            hints={[form.name, (card ? form.circuit : form.bank) ?? '']}
+            group={card ? 'Carte e pagamenti' : form.kind === 'broker' ? 'Broker' : 'Banche'}
+            set={(color) => patch({ color })}
+          />
           {'limit' in form ? (
             <>
               {editing && original && (
@@ -795,7 +793,7 @@ export function Wallets(props: Props) {
   function create() {
     if (cards && !firstBank) return go('accounts')
     const start = props.baselineDate ?? (month === now.slice(0, 7) ? now : month + '-01')
-    const base = { name: '', id: uid(), start, color: '#137f7b' }
+    const base = { name: '', id: uid(), start, color: defaultColor }
     setEdit(
       cards
         ? {
@@ -896,7 +894,7 @@ export function Wallets(props: Props) {
                 ref={a.id === props.focusAccount ? target : undefined}
               >
                 <div className="fin-stack">
-                  <div className="fin-personal-card" style={style(a.color)}>
+                  <div className="fin-personal-card" style={brandStyle(a.color)}>
                     <div className="fin-between">
                       <strong className="fin-truncate">{a.name}</strong>
                       <Nfc size={23} />
@@ -1018,7 +1016,7 @@ export function Wallets(props: Props) {
               ref={a.id === props.focusAccount ? target : undefined}
             >
               <div className="fin-row fin-nowrap">
-                <div className="fin-bank-icon" style={style(a.color)}>
+                <div className="fin-bank-icon" style={brandStyle(a.color)}>
                   {a.kind === 'cash' ? <Wallet size={20} /> : <Landmark size={20} />}
                 </div>
                 <div style={{ minWidth: 0 }}>
