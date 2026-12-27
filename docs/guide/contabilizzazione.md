@@ -23,3 +23,13 @@ Senza modifiche, i nuovi movimenti di oggi sono già contabilizzati. Puoi attiva
 - **Giroconto singolo**. Se l’accredito è successivo all’addebito, indica entrambe le date. Il denaro in transito resta nel patrimonio e diventa disponibile a destinazione all’arrivo.
 - **Conto deposito**. Se lo svincolo viene accreditato su un altro conto puoi aggiungere i giorni di trasferimento dopo la liberazione del capitale.
 - **Investimenti**. Per un eseguito puoi indicare una data di regolamento successiva. Le quote cambiano alla data dell’operazione e il saldo del conto associato cambia al regolamento.
+
+## Bollo sull’estratto della carta
+
+Apri **Carte di credito**, modifica la carta e scegli la decorrenza. Attiva **Imposta di bollo sull’estratto conto** solo se il tuo emittente te la addebita. L’opzione è disattivata per impostazione iniziale. Verifica le condizioni contrattuali. Per una carta emessa dalla stessa banca del conto di addebito il bollo può essere già assorbito da quello del conto.
+
+La proposta italiana è di 2 € per estratto superiore a 77,47 € ([risposta 67/2021 dell’Agenzia delle Entrate](https://www.dirittobancario.it/wp-content/uploads/sites/default/files/allegati/risposta_ae_01_febbraio_2021_n._67.pdf), [foglio informativo Nexi](https://www.nexi.it/content/dam/nexi/download/trasparenza/carte-pagamento/consumer-carte-di-credito/id-carte-credito-privati-fi-nexi.pdf)). Puoi modificare soglia e importo. Cashflow confronta la soglia con il saldo a debito del singolo estratto, al netto dei rimborsi e prima del bollo. A 77,47 € il bollo è zero. A 77,48 € il totale diventa 79,48 €.
+
+Valgono le condizioni alla data di chiusura. Il bollo previsto impegna il budget e alla chiusura viene conteggiato nella categoria **Imposte** se le operazioni confermate superano la soglia. Il conto paga un solo addebito alla scadenza. Inserisci il debito iniziale comprensivo di eventuali bolli già addebitati.
+
+Se importi anche il bollo, controlla il movimento sulla carta. Cashflow riconosce diciture come **Imposta di bollo** e **Bollo estratto conto**. Per descrizioni diverse seleziona **Bollo già addebitato per questo estratto conto** nel movimento. Puoi anche deselezionare la casella per correggere un riconoscimento errato. Il movimento deve appartenere allo stesso estratto.

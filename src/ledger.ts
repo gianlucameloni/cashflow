@@ -57,7 +57,14 @@ export function occurrences(item: Move, from: string, to: string, limit = Infini
 export function cardAt(card: Card, date: string): Card {
   const term = card.changes?.findLast((c) => c.start <= date)
   if (!term) return card
-  return { ...card, account: term.account, close: term.close, pay: term.pay, limit: term.limit }
+  return {
+    ...card,
+    account: term.account,
+    close: term.close,
+    pay: term.pay,
+    limit: term.limit,
+    stamp: term.stamp,
+  }
 }
 
 export function billing(card: Card, date: string) {
@@ -103,10 +110,107 @@ function expand(data: Data, item: Move, from: string, to: string): Entry[] {
 export function allMoves(data: Data) {
   return data.invest ? data.moves.concat(cashMoves(data.invest)) : data.moves
 }
+function addCardLine(
+  data: Data,
+  statements: Map<string, Bill>,
+  original: Card,
+  entry: Entry,
+  posting: string,
+  now: string,
+) {
+  const { item, date, sum } = entry
+  const card = entry.card!
+  const { close } = cardCycle(original, item, date),
+    id = statementId(original, date, close)
+  const bill: Bill = statements.get(id) ?? {
+    id,
+    card,
+    close,
+    date: entry.pay!,
+    sum: 0,
+    lines: [],
+    paid: data.payments[id]?.paid ?? entry.pay! <= now,
+  }
+  if (posting > bill.date) {
+    bill.date = posting
+    bill.paid = posting <= now && (data.payments[id]?.paid ?? true)
+  }
+  bill.lines.push(entry)
+  bill.sum += sum
+  statements.set(id, bill)
+}
+
+export function isStatementDuty(item: Move) {
+  return (
+    item.statementDuty ??
+    /^(?:imposta (?:di )?)?bollo(?: (?:su )?(?:estratto conto|carta))?$/i.test(item.name.trim())
+  )
+}
+
+// The stamp belongs to the statement at close, irrespective of the purchase or debit date.
+function statementDuty(original: Card, bill: Bill, now: string): Entry | undefined {
+  const stamp = cardAt(original, bill.close).stamp
+  if (!stamp || !bill.lines.length) return
+  const alreadyCharged = (entry: Entry) => entry.sum < 0 && isStatementDuty(entry.item)
+  const confirmed = bill.lines.filter((line) => stateAt(line.item, line.date, now) === 'confirmed')
+  // An unconfirmed refund must not remove a duty already incurred on a closed statement.
+  const incurred =
+    bill.close <= now &&
+    !confirmed.some(alreadyCharged) &&
+    confirmed.reduce((sum, line) => sum - line.sum, 0) > stamp.threshold
+  if (!incurred && (-bill.sum <= stamp.threshold || bill.lines.some(alreadyCharged))) return
+  const item: Move = {
+    id: 'stamp:' + bill.id,
+    automaticStamp: true,
+    name: 'Imposta di bollo estratto conto',
+    category: 'Imposte',
+    kind: 'expense',
+    account: original.id,
+    start: bill.close,
+    value: -stamp.amount,
+    status: incurred ? 'confirmed' : 'planned',
+  }
+  return {
+    item,
+    date: bill.close,
+    sum: item.value,
+    card: bill.card,
+    account: bill.card.account,
+    pay: bill.date,
+  }
+}
+
+// A report may start on the closing day, after most of the purchases in the cycle.
+export function cardDuties(data: Data, from: string, to: string): Entry[] {
+  const cards = new Map(
+    data.cards.filter((c) => c.stamp || c.changes?.some((t) => t.stamp)).map((c) => [c.id, c]),
+  )
+  if (!cards.size || from > to) return []
+  const statements = new Map<string, Bill>()
+  const now = today()
+  const previous = shift(from.slice(0, 7), -1) + '-01'
+  for (const item of data.moves) {
+    const card = cards.get(item.account)
+    if (!card) continue
+    for (const entry of expand(data, item, item.posting?.byBooking ? item.start : previous, to)) {
+      const posting = bookingDate(item, entry.date)
+      if (posting) addCardLine(data, statements, card, entry, posting, now)
+    }
+  }
+  const duties: Entry[] = []
+  for (const bill of statements.values()) {
+    if (bill.close < from || bill.close > to) continue
+    const duty = statementDuty(cards.get(bill.card.id)!, bill, now)
+    if (duty) duties.push(duty)
+  }
+  return duties
+}
+
 export function records(data: Data, from: string, to: string): Entry[] {
   return allMoves(data)
     .filter((m) => !m.to && m.kind !== 'adjustment')
     .flatMap((m) => expand(data, m, from, to))
+    .concat(cardDuties(data, from, to))
 }
 
 // Each event posts a signed amount to its instrument and the opposite to its counterpart.
@@ -213,7 +317,7 @@ export function rawForecast(
   for (const item of allMoves(data)) {
     if (actualOnly && item.status === 'planned') continue
     for (const entry of expand(data, item, item.start, actualOnly && to > now ? now : to)) {
-      const { date, sum, card, account, pay } = entry
+      const { date, sum, card, account } = entry
       if (!card) {
         const due = bookingDate(item, date)
         const arrival = due && (item.posting?.arrival ?? due)
@@ -248,28 +352,18 @@ export function rawForecast(
       if (date < from) debt -= sum
       else index.get(date)!.purchases.push(entry)
       if ((actualOnly && unsettled) || !posting) continue
-      const { close } = cardCycle(cardsById.get(card.id)!, item, date),
-        id = statementId(cardsById.get(card.id)!, date, close)
-      const bill: Bill = statements.get(id) ?? {
-        id,
-        card,
-        close,
-        date: pay!,
-        sum: 0,
-        lines: [],
-        paid: data.payments[id]?.paid ?? pay! <= now,
-      }
-      if (posting > bill.date) {
-        bill.date = posting
-        bill.paid = posting <= now && (data.payments[id]?.paid ?? true)
-      }
-      bill.lines.push(entry)
-      bill.sum += sum
-      statements.set(id, bill)
+      addCardLine(data, statements, cardsById.get(card.id)!, entry, posting, now)
     }
   }
   const bills = [...statements.values()].sort((a, b) => a.close.localeCompare(b.close))
   for (const bill of bills) {
+    const duty = statementDuty(cardsById.get(bill.card.id)!, bill, now)
+    if (duty && (!actualOnly || duty.date <= now)) {
+      bill.lines.push(duty)
+      bill.sum += duty.sum
+      if (duty.date < from) debt -= duty.sum
+      else index.get(duty.date)?.purchases.push(duty)
+    }
     bill.lines.sort((a, b) => a.date.localeCompare(b.date))
     if (!actualOnly || bill.paid)
       book({

@@ -36,7 +36,7 @@ const steps = [
     page: 'locks',
     short: 'Vincoli',
     title: 'Depositi e vincoli esistenti',
-    help: 'Il conto deposito va inserito tra i conti. Per un vincolo già attivo indica le date del contratto, il capitale residuo e gli interessi precedenti. Il capitale resta incluso nel conto.',
+    help: 'Il conto deposito va inserito tra i conti. Per un vincolo già attivo indica le date del contratto, il capitale residuo e gli interessi precedenti. Il saldo iniziale comprende la parte libera e quella vincolata. Registrare un vincolo riduce la parte libera senza aumentare il saldo.',
   },
   {
     page: 'rates',
@@ -106,7 +106,9 @@ function Review({ draft, date, jump }: { draft: Data; date: string; jump: (step:
           <small>
             {instruments.get(l.account)} · {pretty(l.start)} – {pretty(l.end)}
           </small>
-          {l.opening && <small>Capitale residuo al {pretty(l.opening.date)}</small>}
+          {l.opening && (
+            <small>Capitale ancora vincolato al {pretty(l.opening.date)} (esclusi gli interessi)</small>
+          )}
         </div>
         {amount(l.opening ? openingState(l).original : l.value)}
       </div>
@@ -191,7 +193,7 @@ function Review({ draft, date, jump }: { draft: Data; date: string; jump: (step:
           {(
             [
               ['Saldo dei conti', row.total],
-              ['Capitale vincolato', Object.values(row.locked ?? {}).reduce((n, x) => n + x, 0)],
+              ['Di cui ancora vincolati', Object.values(row.locked ?? {}).reduce((n, x) => n + x, 0)],
               ['Liquidità libera', available],
               ['Debito carte', row.cardDebt],
               ['Interessi netti da liquidare', row.accrued ?? 0],

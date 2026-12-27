@@ -13,8 +13,17 @@ export type Account = {
   archived?: boolean
   kind?: 'current' | 'cash' | 'deposit' | 'broker'
 }
-export type CardTerms = { start: string; account: string; close: number; pay: number; limit: number }
+export type CardStamp = { threshold: number; amount: number }
+export type CardTerms = {
+  stamp?: CardStamp
+  start: string
+  account: string
+  close: number
+  pay: number
+  limit: number
+}
 export type Card = {
+  stamp?: CardStamp
   openingDebt?: number
   openingDue?: string
   changes?: CardTerms[]
@@ -32,6 +41,8 @@ export type Card = {
 }
 export type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly'
 export type Move = {
+  automaticStamp?: boolean
+  statementDuty?: boolean
   investId?: string
   id: string
   name: string

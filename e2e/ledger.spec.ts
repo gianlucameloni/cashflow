@@ -461,3 +461,39 @@ test('CSV di febbraio riconcilia la spesa di gennaio già contabilizzata automat
   await expect(action).toHaveValue('skip')
   await expect(page.getByText(/Possibile duplicato/).first()).toBeVisible()
 })
+
+test('bollo per carta, guida da tastiera e voce unica nell’estratto', async ({ page, archive }) => {
+  const d = initial()
+  await archive.write({
+    ...d,
+    cards: [{ id: 'cc', name: 'Carta uno', start, account: 'bank', pay: 15, close: 31, limit: 100000 }],
+    moves: [{ ...groceries, account: 'cc', value: -8000 }],
+  })
+  await visit(page, archive, 'cards')
+  await page.getByLabel('Modifica Carta uno').click()
+  const form = page.getByRole('dialog')
+  const toggle = form.getByLabel('Imposta di bollo sull’estratto conto')
+  await expect(toggle).not.toBeChecked()
+  await form.getByRole('button', { name: 'Guida · Bollo della carta' }).press('Enter')
+  await expect(form.getByRole('tooltip')).toContainText('77,47')
+  await page.keyboard.press('Escape')
+  await expect(form.getByRole('tooltip')).toBeHidden()
+  await toggle.check()
+  await expect(form.getByLabel('Solo oltre (€)')).toHaveValue('77,47')
+  await expect(form.getByLabel('Bollo (€)')).toHaveValue('2,00')
+  await form.getByText('Salva carta', { exact: true }).click()
+  await expect(form).toBeHidden()
+  await page.reload()
+  await page
+    .getByRole('button', { name: /Chiusura / })
+    .first()
+    .click()
+  await expect(form).toContainText('82,00')
+  await expect(form.getByText('Imposta di bollo estratto conto', { exact: false })).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await page.locator('[data-page=moves]').first().click()
+  await expect(
+    page.locator('.fin-ledger').filter({ hasText: 'Imposta di bollo estratto conto' }),
+  ).toHaveCount(1)
+  expect((await archive.read()).data.moves).toHaveLength(1)
+})

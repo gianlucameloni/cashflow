@@ -1234,3 +1234,32 @@ body:has(.modal) .error {
     width: 20px;
   }
 }
+button.help-trigger {
+  min-width: 44px;
+  min-height: 44px;
+  flex: none;
+  vertical-align: middle;
+}
+.help-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(320px, calc(100vw - 24px));
+  max-height: 70dvh;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 6px 24px #0003;
+  font: 400 1rem/1.5 Inter, system-ui, sans-serif;
+  text-align: left;
+}
+.account-breakdown {
+  margin: 4px 0 0 8px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  font-size: 0.93em;
+}

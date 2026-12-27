@@ -19,7 +19,7 @@ import {
 } from './model'
 import { bankReference } from './reconcile'
 import { firstDebit, updateCardTerms } from './financeOps'
-import { Modal, Month, PrivateInput } from './ui'
+import { HelpTip, Modal, Month, PrivateInput } from './ui'
 import { CashInput, MoveForm, euro, pretty } from './MoveForm'
 
 const accountTypes = {
@@ -49,18 +49,22 @@ function ChangePreview({
     until,
   )
   const end = original.changes?.find((t) => t.start > effective)?.start
-  const relevant = purchases.filter((p) => !end || p.date < end)
+  const relevant = purchases.filter((p) => !p.item.automaticStamp && (!end || p.date < end))
   const sample = relevant[0]?.date ?? effective
   const describe = (c: Card) => {
     const terms = cardAt(c, sample)
     const cycle = relevant.length ? cardCycle(c, relevant[0].item, sample) : billing(c, sample)
     const payment = data.payments[statementId(c, sample, cycle.close)]
+    const stamp = cardAt(c, cycle.close).stamp
     return (
       data.accounts.find((a) => a.id === terms.account)?.name +
       ' · ' +
       pretty(payment?.date ?? cycle.pay) +
       ' · plafond ' +
-      money(terms.limit)
+      money(terms.limit) +
+      (stamp
+        ? ' · bollo ' + money(stamp.amount) + ' oltre ' + money(stamp.threshold)
+        : ' · senza bollo automatico')
     )
   }
   return (
@@ -87,6 +91,11 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
   const [customDue, setDue] = useState(original?.openingDue)
   const initial = original ? cardAt(original, defaultDate) : item
   const [form, setForm] = useState(initial)
+  const initialStamp = 'limit' in initial ? initial.stamp : undefined
+  const [stampEnabled, enableStamp] = useState(!!initialStamp)
+  const [stampAmount, setStampAmount] = useState(euro(initialStamp?.amount ?? 200))
+  const [threshold, setThreshold] = useState(euro(initialStamp?.threshold ?? 7747))
+  const stamp = stampEnabled ? { amount: cents(stampAmount), threshold: cents(threshold) } : undefined
   const [value, setValue] = useState(euro('limit' in initial ? initial.limit : initial.value))
   const [min, setMin] = useState('min' in item && item.min != null ? euro(item.min) : '')
   const [busy, setBusy] = useState(false)
@@ -112,7 +121,14 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
     card && original && from
       ? updateCardTerms(
           { ...original, start: form.start },
-          { start: from, account: form.account, limit: cents(value), close: form.close, pay: form.pay },
+          {
+            start: from,
+            account: form.account,
+            limit: cents(value),
+            close: form.close,
+            pay: form.pay,
+            stamp,
+          },
         )
       : undefined
   function selectDate(date: string) {
@@ -120,6 +136,9 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
     if (!original || !date) return
     const current = cardAt(original, date)
     setValue(euro(current.limit))
+    enableStamp(!!current.stamp)
+    setStampAmount(euro(current.stamp?.amount ?? 200))
+    setThreshold(euro(current.stamp?.threshold ?? 7747))
     patch({ start: original.start, account: current.account, pay: current.pay, close: current.close })
   }
   async function commit(remove = false) {
@@ -128,6 +147,8 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
     if (!remove && (!name || !value || (card && cents(value) <= 0)))
       return setError('Verifica il nome e l’importo.')
     if (!remove && card && original) {
+      if (stamp && (!(stamp.amount > 0) || !(stamp.threshold >= 0)))
+        return setError('Verifica l’importo del bollo e la soglia.')
       if (!terms || from < form.start) return setError('Verifica la decorrenza delle condizioni.')
       if ((original.changes ?? []).some((t) => t.start <= form.start))
         return setError('La carta deve essere attiva prima della prima variazione.')
@@ -235,7 +256,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                     </label>
                   )}
                   <small className="fin-wide">
-                    Scegli la decorrenza prima di modificare conto, chiusura, addebito o plafond. Per
+                    Scegli la decorrenza prima di modificare conto, chiusura, addebito, plafond o bollo. Per
                     correggere il debito iniziale scegli la data di attivazione.
                   </small>
                 </>
@@ -340,9 +361,46 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                       )}
                     </div>
                   )}
+                  <div className="fin-wide fin-row fin-nowrap">
+                    <small>
+                      Indica solo gli acquisti anteriori all’attivazione ancora da pagare. Il debito riduce il
+                      patrimonio da quella data e il conto alla scadenza, senza creare nuove spese.
+                    </small>
+                    <HelpTip label="Debito iniziale">
+                      Se devi ancora pagare un estratto di 102 € con bollo incluso, inserisci 102 €. Cashflow
+                      non aggiunge il bollo al debito iniziale.
+                    </HelpTip>
+                  </div>
+                </>
+              )}
+              <div className="fin-wide fin-row fin-nowrap">
+                <label className="fin-check">
+                  <input
+                    type="checkbox"
+                    checked={stampEnabled}
+                    onChange={(e) => enableStamp(e.target.checked)}
+                  />
+                  Imposta di bollo sull’estratto conto
+                </label>
+                <HelpTip label="Bollo della carta">
+                  Con la soglia italiana di 77,47 €, un estratto di 77,47 € non genera bollo. Su 80 € il
+                  totale diventa 82 € se l’emittente ti addebita 2 €. Controlla le condizioni della tua carta.
+                </HelpTip>
+              </div>
+              {stampEnabled && (
+                <>
+                  <label>
+                    Bollo (€)
+                    <CashInput value={stampAmount} set={setStampAmount} />
+                  </label>
+                  <label>
+                    Solo oltre (€)
+                    <CashInput value={threshold} set={setThreshold} />
+                  </label>
                   <small className="fin-wide">
-                    Indica solo gli acquisti anteriori all’attivazione ancora da pagare. Il debito riduce il
-                    patrimonio da quella data e il conto alla scadenza, senza creare nuove spese.
+                    Attiva solo se l’emittente ti addebita il bollo. Alla chiusura si considera il totale a
+                    debito al netto dei rimborsi, prima del bollo. Il debito iniziale è escluso. Se hai già
+                    registrato il bollo, contrassegna il movimento della carta.
                   </small>
                 </>
               )}
@@ -388,9 +446,19 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                   onChange={(e) => patch({ start: e.target.value })}
                 />
               </label>
-              <span className="fin-wide fin-sub">
-                Inserisci il saldo di inizio giornata, prima dei movimenti di questa data.
-              </span>
+              <div className="fin-wide fin-row fin-nowrap">
+                <span className="fin-sub">
+                  Inserisci il saldo di inizio giornata, prima dei movimenti di questa data.
+                  {form.kind !== 'cash' &&
+                    ' Somma il denaro libero e quello ancora vincolato. Se il saldo della banca li comprende entrambi, riportalo senza aggiungere altro.'}
+                </span>
+                {form.kind !== 'cash' && (
+                  <HelpTip label="Saldo iniziale">
+                    Se hai 3.000 € vincolati e 100 € liberi, inserisci 3.100 €. Registra poi il vincolo di
+                    3.000 € senza creare un altro versamento.
+                  </HelpTip>
+                )}
+              </div>
               <label>
                 Soglia minima (€)
                 <CashInput value={min} set={setMin} optional negative placeholder="Facoltativa" />
@@ -568,6 +636,7 @@ function Statement({ bill, props, close }: { bill: Bill; props: Props; close: ()
                 <br />
                 <small className="fin-sub">
                   {pretty(date)} · {item.category}
+                  {item.automaticStamp && ' · Calcolato alla chiusura'}
                   {date > today() || item.status === 'planned' ? ' · Previsto' : ''}
                 </small>
               </span>
@@ -790,6 +859,12 @@ export function Wallets(props: Props) {
                   </div>
                   <div className="fin-sub">
                     {bank?.name} · Chiusura il {active.close} · Addebito il {active.pay}
+                    {active.stamp && (
+                      <span className="amount">
+                        {' '}
+                        · Bollo {money(active.stamp.amount)} oltre {money(active.stamp.threshold)}
+                      </span>
+                    )}
                     {a.archived ? ' · Archiviata' : ''}
                   </div>
                   {!!a.changes?.length && (
@@ -799,7 +874,12 @@ export function Wallets(props: Props) {
                         <p key={t.start}>
                           Dal {pretty(t.start)} · {data.accounts.find((x) => x.id === t.account)?.name} ·
                           chiusura {t.close}, addebito {t.pay} ·{' '}
-                          <span className="amount">{money(t.limit)}</span>
+                          <span className="amount">
+                            {money(t.limit)}
+                            {t.stamp
+                              ? ' · bollo ' + money(t.stamp.amount) + ' oltre ' + money(t.stamp.threshold)
+                              : ' · senza bollo automatico'}
+                          </span>
                         </p>
                       ))}
                     </details>

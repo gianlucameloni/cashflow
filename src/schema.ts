@@ -15,6 +15,7 @@ const day = z.int().min(1).max(31),
 const color = z.string().regex(/^#[0-9a-f]{6}$/i),
   opt = text.optional(),
   flag = z.boolean().optional()
+const stamp = z.object({ threshold: positive, amount: positive.min(1) }).optional()
 const base = { id, name, start: date, color: color.optional(), archived: flag }
 const delay = z.int().min(0).max(365)
 const initial = z.enum(['pending', 'confirmed'])
@@ -73,12 +74,13 @@ export const schema = z.object({
       close: day,
       pay: day,
       limit: positive,
+      stamp,
       last4: opt,
       circuit: opt,
       openingDebt: positive.optional(),
       openingDue: date.optional(),
       changes: z
-        .array(z.object({ start: date, account: id, close: day, pay: day, limit: positive }))
+        .array(z.object({ start: date, account: id, close: day, pay: day, limit: positive, stamp }))
         .optional(),
     }),
   ),
@@ -95,6 +97,7 @@ export const schema = z.object({
       notes: opt,
       to: id.optional(),
       kind: z.enum(['income', 'expense', 'refund', 'transfer', 'adjustment']).optional(),
+      statementDuty: flag,
       cost: z.enum(['fixed', 'variable', 'optional']).optional(),
       status: z.enum(['planned', 'confirmed', 'cancelled', 'pending']).optional(),
       posting: z
