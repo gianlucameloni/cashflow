@@ -59,6 +59,8 @@ export const schema = z.object({
       ...base,
       value,
       bank: opt,
+      allowRates: z.boolean().optional(),
+      allowLocks: z.boolean().optional(),
       iban: opt,
       min: value.optional(),
       kind: z.enum(['cash', 'current', 'deposit', 'broker']).optional(),

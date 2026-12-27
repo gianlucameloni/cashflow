@@ -453,3 +453,25 @@ test('personalizzazione per conto e giroconto con due date', async ({ archive, p
     'In transito fino al 17/08/2026',
   )
 })
+
+test('conto con nome lungo, modifica delle caratteristiche e ricarica', async ({ page, archive }) => {
+  const d = sample()
+  const name = 'Conto per le spese della casa e le utenze domestiche'
+  d.accounts[0].name = name
+  await archive.write(d)
+  await visit(page, archive, 'accounts', date)
+  const edit = btn(page, 'Modifica ' + name)
+  await expect(edit).toBeInViewport({ ratio: 1 })
+  await edit.tap()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Vincoli').tap()
+  await btn(page, 'Salva conto').tap()
+  await expect(btn(page, 'Vincoli')).toBeVisible()
+  await page.reload()
+  await expect(btn(page, 'Vincoli')).toBeVisible()
+  await expect(btn(page, 'Remunerazione')).toHaveCount(0)
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+  await expect(edit).toBeInViewport({ ratio: 1 })
+  await edit.tap()
+  await expect(dialog.getByLabel('Vincoli')).toBeChecked()
+})

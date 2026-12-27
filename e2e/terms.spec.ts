@@ -61,3 +61,49 @@ test('crea un vincolo e simula uno svincolo parziale con preavviso e residuo min
   await expect(lock).toContainText(available)
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390)
 })
+
+test('opzioni indipendenti per conto, con storico e destinazioni sempre accessibili', async ({ page }) => {
+  const open = (id: string) => page.locator('[data-page=' + id + ']').click()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const card = (name: string) =>
+    page.locator('.fin-bank-grid > section').filter({ has: page.getByRole('heading', { name, exact: true }) })
+  const dialog = page.getByRole('dialog')
+  await open('accounts')
+  const bank = card('Conto principale')
+  const home = card('Spese di casa')
+  const reserve = card('Fondo riserva')
+  await expect(bank).toContainText('Remunerazione')
+  await expect(bank).not.toContainText('Vincoli')
+  await expect(reserve).toContainText('Vincoli')
+  await expect(reserve).not.toContainText('Remunerazione')
+  await expect(home).not.toContainText(/Remunerazione|Vincoli/)
+  await home.locator('.fin-account-title button').press('Enter')
+  await dialog.getByLabel('Remunerazione').check()
+  await dialog.getByLabel('Vincoli').check()
+  await button('Salva conto').click()
+  await expect(home).toContainText('Remunerazione')
+  await expect(home).toContainText('Vincoli')
+  await open('locks')
+  await button('Nuovo vincolo').click()
+  await expect(dialog.getByRole('combobox', { name: 'Conto', exact: true }).locator('option')).toHaveText([
+    'Fondo riserva',
+    'Spese di casa',
+  ])
+  await expect(dialog.getByLabel('Destinazione del capitale').locator('option')).toContainText([
+    'Conto principale',
+  ])
+  await page.keyboard.press('Escape')
+  await open('accounts')
+  await button('Modifica Conto principale').click()
+  await dialog.getByLabel('Remunerazione').uncheck()
+  await button('Salva conto').click()
+  await expect(bank).not.toContainText('Remunerazione')
+  await open('rates')
+  const history = page.locator('section').filter({ hasText: 'Conto principale' })
+  await expect(history).toContainText('2,5%')
+  await expect(history.getByText('Profilo di bollo')).toBeVisible()
+  await button('Nuovo tasso').click()
+  await expect(dialog.getByRole('combobox', { name: 'Conto', exact: true }).locator('option')).toHaveText([
+    'Spese di casa',
+  ])
+})

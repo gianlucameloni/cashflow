@@ -1,3 +1,4 @@
+import { accountOptions } from './accountOptions'
 import { useEffect, useRef, useState, type FormEvent, type CSSProperties } from 'react'
 import { Check, Nfc, CreditCard, Landmark, Pencil, Plus, Scale, Wallet } from 'lucide-react'
 import type { Account, Bill, Card, Data, Move, Props } from './types'
@@ -95,7 +96,10 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
   const proposed = card ? firstDebit(form.start, form.pay) : ''
   const due = customDue ?? proposed
   const editing = [...data.accounts, ...data.cards].some((a) => a.id === item.id)
+  const hasTerms = [...(data.rates ?? []), ...(data.locks ?? [])].some((t) => t.account === item.id)
   const linked =
+    hasTerms ||
+    data.duties?.some((t) => t.account === item.id) ||
     data.reconciliations?.some((r) => r.account === item.id) ||
     data.invest?.portfolios.some((p) => p.account === item.id) ||
     data.moves.some((m) => m.account === item.id || m.to === item.id) ||
@@ -400,6 +404,35 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                   onChange={(e) => patch({ iban: e.target.value.toUpperCase() })}
                 />
               </label>
+              {form.kind !== 'cash' && (
+                <fieldset className="fin-wide fin-options">
+                  <legend>Caratteristiche del conto</legend>
+                  <label className="fin-check">
+                    <input
+                      type="checkbox"
+                      checked={accountOptions(data, form).rates}
+                      onChange={(e) => patch({ allowRates: e.target.checked })}
+                    />
+                    Remunerazione
+                  </label>
+                  <small className="fin-sub">Il conto riconosce interessi sul saldo libero.</small>
+                  <label className="fin-check">
+                    <input
+                      type="checkbox"
+                      checked={accountOptions(data, form).locks}
+                      onChange={(e) => patch({ allowLocks: e.target.checked })}
+                    />
+                    Vincoli
+                  </label>
+                  <small className="fin-sub">Puoi vincolare una parte del saldo.</small>
+                  {hasTerms && (
+                    <p className="fin-sub">
+                      Se disattivi un’opzione, i tassi e i vincoli già inseriti restano nei calcoli e puoi
+                      ancora modificarli.
+                    </p>
+                  )}
+                </fieldset>
+              )}
             </>
           )}
           {editing && (
@@ -668,6 +701,16 @@ export function Wallets(props: Props) {
         {visible.map((a) => {
           const linked = data.cards.filter((c) => cardAt(c, now).account === a.id)
           const events = plan.rows.flatMap((r) => r.events.filter((e) => e.account === a.id))
+          const editButton = (
+            <button
+              className="icon"
+              aria-label={'Modifica ' + a.name}
+              title="Modifica"
+              onClick={() => setEdit(a)}
+            >
+              <Pencil size={16} />
+            </button>
+          )
           const action = (
             <div className="fin-row">
               {!a.archived && (
@@ -682,14 +725,7 @@ export function Wallets(props: Props) {
                   Rettifica saldo…
                 </button>
               )}
-              <button
-                className="icon"
-                aria-label={'Modifica ' + a.name}
-                title="Modifica"
-                onClick={() => setEdit(a)}
-              >
-                <Pencil size={16} />
-              </button>
+              {'limit' in a && editButton}
             </div>
           )
           if ('limit' in a) {
@@ -811,9 +847,10 @@ export function Wallets(props: Props) {
           const low = plan.rows.find(
             (r) => r.date >= a.start && (r.free?.[a.id] ?? r.balances[a.id]) < (a.min ?? 0),
           )
+          const options = accountOptions(data, a)
           return (
             <section
-              className="panel fin-stack"
+              className="panel fin-stack fin-account"
               key={a.id}
               tabIndex={-1}
               ref={a.id === props.focusAccount ? target : undefined}
@@ -823,7 +860,12 @@ export function Wallets(props: Props) {
                   {a.kind === 'cash' ? <Wallet size={20} /> : <Landmark size={20} />}
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <h3 className="fin-truncate">{a.name}</h3>
+                  <div className="fin-row fin-nowrap fin-tight fin-account-title">
+                    <h3 className="fin-truncate" title={a.name}>
+                      {a.name}
+                    </h3>
+                    {editButton}
+                  </div>
                   <span className="fin-sub">
                     {a.bank || accountTypes[a.kind ?? 'current']}
                     {a.archived ? ' · Archiviato' : ''}
@@ -860,10 +902,10 @@ export function Wallets(props: Props) {
                   <strong className="amount">{money(actual.free![a.id])}</strong>
                 </div>
               ) : null}
-              {a.kind !== 'cash' && (
+              {(options.rates || options.locks) && (
                 <div className="fin-row">
-                  <button onClick={() => go('rates', a.id)}>Remunerazione</button>
-                  <button onClick={() => go('locks', a.id)}>Vincoli</button>
+                  {options.rates && <button onClick={() => go('rates', a.id)}>Remunerazione</button>}
+                  {options.locks && <button onClick={() => go('locks', a.id)}>Vincoli</button>}
                 </div>
               )}
               {low && (

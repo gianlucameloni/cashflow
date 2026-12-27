@@ -39,3 +39,34 @@ test('confronta il rendimento prima di salvare una revisione a data specifica', 
   await expect(page.locator('.cf-lock')).toContainText('4,25%')
   await expect(page.locator('.cf-lock')).toContainText('3,5%')
 })
+
+test('la durata calcola la scadenza prima dei dati iniziali e consente una data manuale', async ({
+  page,
+}) => {
+  await page.locator('[data-page=locks]').click()
+  await page.getByRole('button', { name: 'Nuovo vincolo' }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Vincolo già attivo al saldo iniziale').check()
+  const start = form.getByLabel('Decorrenza', { exact: true })
+  const duration = form.getByRole('combobox', { name: 'Durata', exact: true })
+  const end = form.getByLabel('Scadenza', { exact: true })
+  await expect(duration).toBeVisible()
+  await start.fill('2024-02-29')
+  await duration.selectOption({ label: '48 mesi' })
+  await expect(end).toHaveValue('2028-02-29')
+  await duration.selectOption({ label: '60 mesi' })
+  await expect(end).toHaveValue('2029-02-28')
+  await start.fill('2024-05-31')
+  await expect(end).toHaveValue('2029-05-31')
+  await end.fill('2029-06-02')
+  await expect(duration).toHaveValue('')
+  await start.fill('2024-05-30')
+  await expect(end).toHaveValue('2029-06-02')
+  const positions = await Promise.all(
+    [start, duration, end, form.getByLabel('Capitale residuo nominale')].map(
+      async (field) => (await field.boundingBox())!.y,
+    ),
+  )
+  expect(positions).toEqual([...positions].sort((a, b) => a - b))
+})

@@ -421,3 +421,27 @@ fieldset.fin-fields {
   min-height: 44px;
   gap: 10px;
 }
+.fin-options {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.fin-options legend {
+  font-weight: 600;
+}
+.fin-options .fin-check {
+  min-height: 44px;
+}
+.fin-options small {
+  display: block;
+  margin-left: 23px;
+}
+.fin-account-title .icon {
+  margin-block: -8px;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+.fin-account {
+  grid-template-columns: minmax(0, 1fr);
+}
