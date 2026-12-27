@@ -1,6 +1,6 @@
-import { useContext, useId, useState, type CSSProperties } from 'react'
+import { useId, useState, type CSSProperties } from 'react'
 import { Check, Palette } from 'lucide-react'
-import { MarkDraftChanged, Modal } from './ui'
+import { Modal } from './ui'
 import { brandGroups, foreground, rgb, searchBrands, suggestBrands, type BrandGroup } from './brandColors'
 import './brandColor.css'
 
@@ -38,12 +38,8 @@ export function BrandColor({
         ...groups.map((g) => ({ group: g, items: searchBrands(g, query).filter((b) => !first.includes(b)) })),
       ]
     : []
-  const markChanged = useContext(MarkDraftChanged)
   function select(hex: string) {
-    if (hex !== current) {
-      markChanged()
-      set(hex)
-    }
+    if (hex !== current) set(hex)
     show(false)
   }
   const current = color.toLowerCase()

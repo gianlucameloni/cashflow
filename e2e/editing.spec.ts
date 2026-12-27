@@ -1,0 +1,107 @@
+import { expect } from '@playwright/test'
+import { test, visit } from './archive'
+import { blank } from '../src/data'
+import { closing } from '../src/closing'
+import { budgetSummary } from '../src/analytics'
+import { entries, forecast } from '../src/model'
+import type { Data } from '../src/types'
+
+const start = '2026-01-01'
+const names = ['Zeta', 'Alfa', 'Beta']
+function sample(): Data {
+  return {
+    ...blank(),
+    accounts: names.map((name, i) => ({
+      id: 'a' + i,
+      name: 'Conto ' + name,
+      start,
+      value: 100000 * (1 + i),
+      color: '#123456',
+    })),
+    cards: names.map((name, i) => ({
+      id: 'c' + i,
+      name: 'Carta ' + name,
+      start,
+      account: 'a0',
+      limit: 200000,
+      close: 31,
+      pay: 15,
+      color: '#123456',
+    })),
+    moves: [{ id: 'm', name: 'Cena', category: 'Cena', account: 'c0', start, value: -4000 }],
+    budgets: [{ id: 'b', month: '2026-01', category: 'Cena', value: 10000 }],
+  }
+}
+
+function totals(data: Data) {
+  const lines = entries(data, start, '2026-01-31')
+  return {
+    january: closing(data, '2026-01'),
+    budget: budgetSummary(data.budgets[0], data.budgets, lines, '2026-01-31'),
+    cash: forecast(data, '2026-02').rows[14].balances,
+  }
+}
+
+test.use({
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  timezoneId: 'Europe/Rome',
+  reducedMotion: 'reduce',
+})
+
+test('salvare il colore conserva ordine, conto proposto e importi', async ({ archive, page }) => {
+  const data = sample()
+  await archive.write(data)
+  await visit(page, archive, 'accounts')
+  const dialog = page.getByRole('dialog')
+  const pending = dialog.getByText('Modifiche non salvate')
+  for (const name of ['Conto', 'Carta']) {
+    if (name === 'Carta') await page.goto(archive.url + '/#cards')
+    const edits = page.locator('.fin-bank-grid button[aria-label^="Modifica "]')
+    await page.getByRole('button', { name: 'Modifica ' + name + ' Zeta' }).tap()
+    await expect(pending).toBeHidden()
+    const field = dialog.getByLabel('Colore', { exact: true })
+    await field.fill('#007755')
+    await expect(pending).toBeInViewport({ ratio: 1 })
+    await field.fill('#123456')
+    await expect(pending).toBeHidden()
+    await field.fill('#007755')
+    const button = dialog.getByRole('button', { name: 'Salva ' + name.toLowerCase() })
+    await expect(button).toBeInViewport({ ratio: 1 })
+    await button.tap()
+    await expect(dialog).toBeHidden()
+    await page.reload()
+    await expect(edits).toHaveCount(names.length)
+    expect(await edits.evaluateAll((es) => es.map((e) => e.ariaLabel))).toEqual(
+      names.map((n) => 'Modifica ' + name + ' ' + n),
+    )
+  }
+  await page.getByRole('button', { name: 'Nuova carta' }).tap()
+  await expect(dialog.getByLabel('Conto di addebito')).toHaveValue('a0')
+  const saved = (await archive.read()).data
+  expect(saved.accounts[0].color).toBe('#007755')
+  expect(saved.cards[0].color).toBe('#007755')
+  expect(totals(saved)).toEqual(totals(data))
+})
+
+test('istituto distinto dal titolo in Conti e Dashboard, broker modificabile', async ({ page, archive }) => {
+  const data = sample()
+  data.accounts[0].kind = 'broker'
+  data.accounts[1].bank = 'Istituto prova'
+  data.accounts[2].bank = '  CONTO BETA  '
+  await archive.write(data)
+  await visit(page, archive, 'accounts')
+  const subtitles = page.locator('.fin-account-title + .fin-sub')
+  await expect(subtitles).toHaveText(['Istituto prova'])
+  await page.getByRole('button', { name: 'Modifica Conto Zeta' }).tap()
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Broker', { exact: true }).fill('Broker prova')
+  await form.getByRole('button', { name: 'Salva conto' }).tap()
+  await expect(subtitles).toHaveText(['Broker prova', 'Istituto prova'])
+  await page.getByRole('button', { name: 'Dashboard', exact: true }).tap()
+  await expect(page.locator('.lineitem:has(.brand-tile) span small')).toHaveText([
+    'Broker prova',
+    'Istituto prova',
+  ])
+  await expect(page.locator('.chart canvas').first()).toBeVisible()
+})

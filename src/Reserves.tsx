@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, Plus, Pencil, Trash2 } from 'lucide-react'
-import { Chart, Modal, AccountNotice, PrivateInput } from './ui'
+import { DraftActions, Chart, Modal, AccountNotice, PrivateInput } from './ui'
 import { chartText } from './ReportChart'
 import { today, money, cents, records, uid, forecast } from './model'
 import { pretty } from './MoveForm'
@@ -398,18 +398,15 @@ function Funds({ data, save, go, accounts }: Props & { accounts: Account[] }) {
                 </small>
               </>
             )}
-            {error && (
-              <p role="alert" className="negative">
-                {error}
-              </p>
-            )}
-            <button
-              type="submit"
-              className="primary"
-              disabled={busy || (mode === 'use' && !movements.length)}
-            >
-              {mode ? 'Conferma' : 'Salva fondo'}
-            </button>
+            <DraftActions error={error}>
+              <button
+                type="submit"
+                className="primary"
+                disabled={busy || (mode === 'use' && !movements.length)}
+              >
+                {mode ? 'Conferma' : 'Salva fondo'}
+              </button>
+            </DraftActions>
           </form>
         </Modal>
       )}

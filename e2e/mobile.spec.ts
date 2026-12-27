@@ -166,6 +166,7 @@ test('rete interrotta: errore nel modulo e nuovo tentativo senza duplicati', asy
   await expect(error).toContainText('Archivio non raggiungibile')
   await expect(error).toBeInViewport()
   await expect(dialog.getByLabel('Importo (€)')).toHaveValue('24,90')
+  await expect(dialog.getByText('Modifiche non salvate')).toBeInViewport()
   await context.setOffline(false)
   await btn(page, 'Salva movimento').tap()
   await expect(dialog).toBeHidden()
@@ -325,6 +326,7 @@ test('liquidità presso il broker senza altri conti, riuso senza duplicazioni', 
   await btn(page, 'Annulla').tap()
   expect((await archive.read()).data.accounts).toHaveLength(0)
   await add.tap()
+  await dialog.getByLabel('Broker (facoltativo)').fill('Broker di prova')
   await btn(page, 'Usa Directa').tap()
   await dialog.getByLabel('Saldo iniziale del broker').fill('-1')
   await btn(page, 'Salva').tap()
@@ -340,6 +342,7 @@ test('liquidità presso il broker senza altri conti, riuso senza duplicazioni', 
     start: date,
     value: 50025,
     color: '#111625',
+    bank: 'Broker di prova',
   })
   await add.tap()
   await dialog.getByLabel('Nome', { exact: true }).fill('Secondo')
@@ -401,8 +404,10 @@ test('contabilizzazione del weekend, verifica automatica e ritorno in attesa sen
   await page.getByLabel('Contabilizza automaticamente').check()
   await page.getByLabel('Conteggio').selectOption('week')
   await page.getByLabel('Avvisa dopo').fill('1')
+  await expect(page.getByText('Modifiche non salvate')).toBeVisible()
   await btn(page, 'Salva preferenze').tap()
   await expect(page.getByText('Preferenze salvate.')).toBeVisible()
+  await expect(page.getByText('Modifiche non salvate')).toBeHidden()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(384)
   await btn(page, 'Nuovo movimento').tap()
   const modal = page.getByRole('dialog')

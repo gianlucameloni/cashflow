@@ -1,10 +1,11 @@
+import { updateById } from './financeOps'
 import { cashStart, wealthStart } from './monitoring'
 import { book } from './invest'
 import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, CalendarCheck, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Asset, Data, Entry, Props } from './types'
 import { cents, entries, forecast, money, occurrences, today, uid } from './model'
-import { HelpTip, Chart, Modal, Month, PrivateInput } from './ui'
+import { DraftActions, HelpTip, Chart, Modal, Month, PrivateInput } from './ui'
 import {
   budgetIncome,
   budgetSummary,
@@ -366,8 +367,7 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
               e.preventDefault()
               if (items.some((b) => b.id !== draft.id && b.category === draft.category))
                 return message('Esiste già un budget per questa categoria.')
-              if (await save({ ...data, budgets: [...data.budgets.filter((x) => x.id !== draft.id), draft] }))
-                update()
+              if (await save({ ...data, budgets: updateById(data.budgets, draft) })) update()
             }}
           >
             {!categories.length && (
@@ -429,12 +429,9 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
               />
               Aggiungi il residuo positivo del periodo precedente
             </label>
-            {error && (
-              <p role="alert" className="negative">
-                {error}
-              </p>
-            )}
-            <button className="primary">Salva budget</button>
+            <DraftActions error={error}>
+              <button className="primary">Salva budget</button>
+            </DraftActions>
           </form>
         </Modal>
       )}
@@ -510,8 +507,7 @@ function Goals({ data, save, go }: Props) {
                 target: cents(String(f.get('target'))),
                 saved: cents(String(f.get('saved'))),
               }
-              if (await save({ ...data, goals: [...data.goals.filter((x) => x.id !== goal.id), goal] }))
-                set(undefined)
+              if (await save({ ...data, goals: updateById(data.goals, goal) })) set(undefined)
             }}
           >
             <label>
@@ -524,7 +520,9 @@ function Goals({ data, save, go }: Props) {
               Scadenza
               <input name="date" type="date" defaultValue={draft.date} required />
             </label>
-            <button className="primary">Salva obiettivo</button>
+            <DraftActions>
+              <button className="primary">Salva obiettivo</button>
+            </DraftActions>
           </form>
         </Modal>
       )}
@@ -890,8 +888,7 @@ function Wealth({ data, save, page, baselineDate }: Props) {
                 ...draft,
                 history: [...draft.history].sort((a, b) => a.date.localeCompare(b.date)),
               }
-              if (await save({ ...data, assets: [...data.assets.filter((a) => a.id !== draft.id), next] }))
-                edit()
+              if (await save({ ...data, assets: updateById(data.assets, next) })) edit()
             }}
           >
             <label>
@@ -961,12 +958,9 @@ function Wealth({ data, save, page, baselineDate }: Props) {
               <Plus size={16} />
               Valutazione
             </button>
-            {error && (
-              <p role="alert" className="negative">
-                {error}
-              </p>
-            )}
-            <button className="primary">Salva</button>
+            <DraftActions error={error}>
+              <button className="primary">Salva</button>
+            </DraftActions>
           </form>
         </Modal>
       )}

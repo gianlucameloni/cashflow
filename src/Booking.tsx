@@ -1,3 +1,4 @@
+import { DraftActions } from './ui'
 import { useState } from 'react'
 import type { Props, Move } from './types'
 import { today } from './model'
@@ -12,9 +13,10 @@ import {
 const pretty = (date: string) => date.split('-').reverse().join('/')
 
 export function Booking({ data, save }: Props) {
-  const [settings, update] = useState<BookingSettings>(
+  const [saved, markSaved] = useState<BookingSettings>(
     data.booking ?? { defaults: immediate, instruments: {} },
   )
+  const [settings, update] = useState<BookingSettings>(saved)
   const [id, select] = useState('')
   const [message, tell] = useState('')
   const [busy, wait] = useState(false)
@@ -39,7 +41,10 @@ export function Booking({ data, save }: Props) {
       onSubmit={async (e) => {
         e.preventDefault()
         wait(true)
-        if (await save({ ...data, booking: settings })) tell('Preferenze salvate.')
+        if (await save({ ...data, booking: settings })) {
+          markSaved(settings)
+          tell('Preferenze salvate.')
+        }
         wait(false)
       }}
     >
@@ -160,12 +165,12 @@ export function Booking({ data, save }: Props) {
           </label>
         )}
       </fieldset>
-      <div className="fin-row">
+      <DraftActions pending={JSON.stringify(settings) !== JSON.stringify(saved)}>
         <button className="primary" disabled={busy}>
           Salva preferenze
         </button>
         <span role="status">{message}</span>
-      </div>
+      </DraftActions>
     </form>
   )
 }

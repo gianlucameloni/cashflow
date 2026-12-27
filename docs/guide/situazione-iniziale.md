@@ -16,6 +16,14 @@ I grafici della liquidità partono dalla più recente tra la data del primo sald
 6. **Ricorrenze**. Parti dalla prima operazione che il saldo iniziale non comprende. Verifica gli importi previsti prima della conferma.
 7. **Riepilogo**. Controlla il patrimonio di fine giornata, la parte libera dei saldi, i debiti e gli interessi in attesa di liquidazione. Sono inclusi i movimenti confermati del giorno. I saldi iniziali non generano entrate. I conti con data iniziale successiva sono elencati separatamente.
 
+## Ordine e salvataggio
+
+Conti e carte conservano la posizione che hanno in archivio, anche quando cambi nome o colore. I nuovi elementi vanno in fondo. Le viste ordinate per data o categoria continuano a seguire quel criterio.
+
+La barra in fondo al modulo segnala **Modifiche non salvate**. Usa **Salva** per applicarle. Se il modulo propone **Anteprima modifica**, controlla gli effetti e scegli **Conferma modifica**. Nella situazione iniziale questi passaggi aggiornano la bozza. Per registrarla in archivio scegli **Conferma e salva** nel riepilogo.
+
+In **Conti** e nella **Dashboard** il sottotitolo mostra la banca o il broker se hai compilato il campo e il nome è diverso dal titolo del conto. Trovi la tipologia aprendo la modifica del conto.
+
 ## Colori di conti e carte
 
 Quando crei o modifichi un conto o una carta, Cashflow suggerisce i colori in base a nome, banca o circuito. Puoi scegliere il colore anche quando crei un nuovo conto broker dal portafoglio. Se usi un conto esistente, puoi modificarne il colore in **Conti**.

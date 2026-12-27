@@ -1,6 +1,6 @@
 import { BrandColor, brandStyle, defaultColor } from './BrandColor'
 import { liquidityWarnings, freeAt } from './liquidity'
-import { accountOptions } from './accountOptions'
+import { accountOptions, accountProvider } from './accountOptions'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Nfc, CreditCard, Landmark, Pencil, Plus, Scale, Wallet } from 'lucide-react'
 import type { Account, Bill, Card, Data, Move, Props } from './types'
@@ -21,8 +21,8 @@ import {
   uid,
 } from './model'
 import { bankReference } from './reconcile'
-import { firstDebit, updateCardTerms } from './financeOps'
-import { HelpTip, Modal, Month, PrivateInput } from './ui'
+import { firstDebit, updateById, updateCardTerms } from './financeOps'
+import { DraftActions, HelpTip, Modal, Month, PrivateInput } from './ui'
 import { CashInput, MoveForm, euro, pretty } from './MoveForm'
 
 const accountTypes = {
@@ -191,9 +191,11 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
         return
     }
     const payments = { ...data.payments }
-    const accounts = data.accounts.filter((a) => a.id !== item.id)
-    const cards = data.cards.filter((c) => c.id !== item.id)
-    if (!remove) {
+    let { accounts, cards } = data
+    if (remove) {
+      if ('limit' in item) cards = updateById(cards, item, true)
+      else accounts = updateById(accounts, item, true)
+    } else {
       if ('limit' in form && terms) {
         const openingDebt = baseEditable ? cents(opening) || undefined : original?.openingDebt
         const openingDue = baseEditable ? (openingDebt ? due : undefined) : original?.openingDue
@@ -205,7 +207,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
             !!openingInCycle !== !!original.openingInCycle)
         )
           delete payments[original.id + ':' + original.start + ':opening']
-        cards.push({
+        cards = updateById(cards, {
           ...terms,
           name,
           color: form.color,
@@ -217,7 +219,12 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
           openingInCycle,
         })
       } else if ('value' in form)
-        accounts.push({ ...form, name, value: cents(value), min: min ? cents(min) : undefined })
+        accounts = updateById(accounts, {
+          ...form,
+          name,
+          value: cents(value),
+          min: min ? cents(min) : undefined,
+        })
     }
     setBusy(true)
     if (await save({ ...data, accounts, cards, payments })) close()
@@ -496,7 +503,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
                 </select>
               </label>
               <label>
-                Banca
+                {form.kind === 'broker' ? 'Broker' : 'Banca'}
                 <input value={form.bank ?? ''} onChange={(e) => patch({ bank: e.target.value })} />
               </label>
               <label>
@@ -585,12 +592,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
             </span>
           )}
         </div>
-        {error && (
-          <div role="alert" className="negative">
-            {error}
-          </div>
-        )}
-        <div className="fin-between">
+        <DraftActions error={error}>
           {editing && !linked ? (
             <button className="danger" type="button" disabled={busy} onClick={() => void commit(true)}>
               Elimina
@@ -603,7 +605,7 @@ function WalletEditor({ item, data, save, close }: WalletProps) {
           <button className="primary" disabled={busy}>
             {card ? 'Salva carta' : 'Salva conto'}
           </button>
-        </div>
+        </DraftActions>
       </form>
     </Modal>
   )
@@ -662,7 +664,9 @@ function Reconcile({ item, data, save, close }: WalletProps) {
           Il saldo indicato verrà salvato fra i confronti. Verifica prima i movimenti mancanti. La rettifica
           aggiorna il saldo e resta nel registro, senza incidere sulle statistiche di spesa.
         </span>
-        <button className="primary">{diff === 0 ? 'Saldo verificato' : 'Registra rettifica'}</button>
+        <DraftActions>
+          <button className="primary">{diff === 0 ? 'Saldo verificato' : 'Registra rettifica'}</button>
+        </DraftActions>
       </form>
     </Modal>
   )
@@ -744,7 +748,7 @@ function Statement({ bill, props, close }: { bill: Bill; props: Props; close: ()
             Di norma l’addebito risulta pagato alla scadenza. Se salvi una modifica, conferma manualmente il
             pagamento dopo l’addebito.
           </span>
-          <div className="fin-between">
+          <DraftActions>
             {data.payments[bill.id] && (
               <button disabled={busy} type="button" onClick={(e) => void update(e, true)}>
                 Ripristina automatismo
@@ -753,7 +757,7 @@ function Statement({ bill, props, close }: { bill: Bill; props: Props; close: ()
             <button className="primary" disabled={busy}>
               Salva addebito
             </button>
-          </div>
+          </DraftActions>
         </form>
       </div>
     </Modal>
@@ -839,6 +843,8 @@ export function Wallets(props: Props) {
       )}
       <div className="fin-bank-grid">
         {visible.map((a) => {
+          const subtitle =
+            'limit' in a ? '' : [accountProvider(a), a.archived && 'Archiviato'].filter(Boolean).join(' · ')
           const linked = data.cards.filter((c) => cardAt(c, now).account === a.id)
           const events = plan.rows.flatMap((r) => r.events.filter((e) => e.account === a.id))
           const editButton = (
@@ -1026,10 +1032,7 @@ export function Wallets(props: Props) {
                     </h3>
                     {editButton}
                   </div>
-                  <span className="fin-sub">
-                    {a.bank || accountTypes[a.kind ?? 'current']}
-                    {a.archived ? ' · Archiviato' : ''}
-                  </span>
+                  {subtitle && <span className="fin-sub">{subtitle}</span>}
                 </div>
               </div>
               <div>

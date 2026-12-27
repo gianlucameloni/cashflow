@@ -1,3 +1,4 @@
+import { accountProvider } from './accountOptions'
 import { brandStyle } from './BrandColor'
 import { liquidityWarnings } from './liquidity'
 import { cashStart, earliest, observedFrom } from './monitoring'
@@ -462,7 +463,7 @@ export function Dashboard({
                   </i>
                   <span>
                     {a.name}
-                    <small>{a.bank}</small>
+                    {accountProvider(a) && <small>{accountProvider(a)}</small>}
                     {actual.pending?.[a.id] && (
                       <small>
                         Disponibile <b className="amount">{money(actual.free![a.id])}</b> · Contabile

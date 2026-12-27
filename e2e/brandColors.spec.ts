@@ -85,7 +85,10 @@ test('carta, ricerca locale e variante, chiusura da tastiera e salvataggio', asy
   expect(data.accounts).toEqual([account])
 })
 
-test('Indietro chiude la palette e protegge anche una modifica del solo colore', async ({ archive, page }) => {
+test('Indietro chiude la palette e protegge anche una modifica del solo colore', async ({
+  archive,
+  page,
+}) => {
   await visit(page, archive, 'accounts')
   await page.getByRole('button', { name: 'Modifica Conto prova' }).tap()
   const form = page.getByRole('dialog', { name: 'Modifica conto' })
@@ -94,6 +97,7 @@ test('Indietro chiude la palette e protegge anche una modifica del solo colore',
   await page.getByRole('searchbox').fill('Amex')
   await page.goBack()
   await expect(form.getByLabel('Colore', { exact: true })).toHaveValue(account.color)
+  await expect(form.getByText('Modifiche non salvate')).toBeHidden()
   await open.tap()
   await page.getByRole('searchbox').fill('Amex')
   await page.getByRole('button', { name: /American Express · RGB/ }).tap()
@@ -101,6 +105,7 @@ test('Indietro chiude la palette e protegge anche una modifica del solo colore',
   page.once('dialog', (d) => d.dismiss())
   await page.goBack()
   await expect(form.getByLabel('Colore', { exact: true })).toHaveValue('#006fcf')
+  await expect(form.getByText('Modifiche non salvate')).toBeInViewport()
   expect((await archive.read()).data.accounts).toEqual([account])
   await form.getByRole('button', { name: 'Salva conto' }).tap()
   await expect(form).toBeHidden()

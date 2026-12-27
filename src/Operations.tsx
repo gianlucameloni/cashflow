@@ -4,7 +4,7 @@ import { listingLabel, type Source } from './listings'
 import { earliest } from './monitoring'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { FileUp, PencilLine, Plus, Trash2 } from 'lucide-react'
-import { Modal, Chart, PrivateInput } from './ui'
+import { DraftActions, Modal, Chart, PrivateInput } from './ui'
 import { money, occurrences, today, uid } from './ledger'
 import { pretty } from './MoveForm'
 import { cashMoves, emptyInvest, gross, type Invest, type Trade, type Instrument, type Plan } from './invest'
@@ -107,6 +107,7 @@ function EditorForm({
   const available = data.accounts.filter((x) => !x.archived || x.id === p?.account)
   const banks = available.filter((x) => x.kind !== 'broker')
   const brokers = available.filter((x) => x.kind === 'broker')
+  const [brokerName, setBrokerName] = useState('')
   const [brokerColor, setBrokerColor] = useState<string>()
   const [portfolioName, setPortfolioName] = useState(p?.name ?? (!invest.portfolios.length ? 'Directa' : ''))
   const [broker, setBroker] = useState(!banks.length || brokers.some((x) => x.id === p?.account))
@@ -135,6 +136,7 @@ function EditorForm({
             ? {
                 id: uid(),
                 kind: 'broker',
+                bank: brokerName.trim() || undefined,
                 color: brokerColor,
                 name,
                 start: get('date'),
@@ -306,9 +308,13 @@ function EditorForm({
               )}
               {!brokerId && (
                 <>
+                  <label>
+                    Broker (facoltativo)
+                    <input value={brokerName} onChange={(e) => setBrokerName(e.target.value)} />
+                  </label>
                   <BrandColor
                     color={brokerColor}
-                    hints={[portfolioName]}
+                    hints={[portfolioName, brokerName]}
                     group="Broker"
                     set={setBrokerColor}
                   />
@@ -524,19 +530,14 @@ function EditorForm({
           )}
         </>
       )}
-      {issue && (
-        <p className="negative" role="alert">
-          {issue}
-        </p>
-      )}
-      <div className="between">
+      <DraftActions error={issue}>
         <button type="button" onClick={close}>
           Annulla
         </button>
         <button className="primary" disabled={busy || needsTest}>
           Salva
         </button>
-      </div>
+      </DraftActions>
     </form>
   )
 }

@@ -16,7 +16,7 @@ import {
   today,
   uid,
 } from './model'
-import { HelpTip, Modal, PrivateInput, ScreenContext } from './ui'
+import { DraftActions, HelpTip, Modal, PrivateInput, ScreenContext } from './ui'
 import {
   addCategories,
   asSingle,
@@ -910,12 +910,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
           </div>
         </details>
       </div>
-      {error && (
-        <div role="alert" className="negative">
-          {error}
-        </div>
-      )}
-      <div className="fin-between fin-footer">
+      <DraftActions error={error}>
         {move ? (
           <button type="button" className="danger" disabled={busy} onClick={remove}>
             {scope === 'one' ? 'Salta' : 'Elimina'}
@@ -928,7 +923,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
         <button className="primary" disabled={busy || blocked}>
           Salva movimento
         </button>
-      </div>
+      </DraftActions>
     </form>
   )
 }
