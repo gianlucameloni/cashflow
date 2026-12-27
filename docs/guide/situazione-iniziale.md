@@ -20,9 +20,19 @@ I grafici della liquidità partono dalla più recente tra la data del primo sald
 
 In **Conti**, **Carte di credito**, **Portafogli**, **Strumenti** e **Vincoli**, quando ci sono almeno due elementi puoi scegliere **Ordina per**. L’ordine iniziale segue l’archivio. I vincoli partono dalle scadenze più vicine, con precedenza al conto selezionato.
 
-Scegli **Manuale**, usa le frecce e premi **Salva ordine**. Con **Riordina** puoi cambiare la sequenza. I nuovi elementi vanno in fondo nell’ordine manuale e in quello di archivio. Il browser ricorda la scelta per ciascun elenco, separatamente dalla demo. La Dashboard e i selettori seguono le preferenze. Il conto proposto per i nuovi movimenti rimane invariato.
+Il menu **Ordina per** cambia subito il criterio principale. La freccia accanto al menu inverte solo quel criterio. Gli elementi fissati restano in alto e quelli senza un valore vanno in fondo a parità dei criteri precedenti. Uno zero è un valore valido.
 
-I criteri con la freccia verso il basso mostrano prima i valori più alti. Gli importi seguono i dati di oggi. La liquidità libera esclude vincoli e uscite in attesa. Il valore dei titoli esclude il denaro del broker. Per le carte puoi scegliere il prossimo addebito previsto, con le carte senza addebiti in fondo.
+Per mettere prima i conti correnti e mostrare per primo quello con più denaro disponibile, apri **Personalizza**.
+
+1. Scegli **Tipologia** e **Personalizzato**. Usa le frecce per portare **Conto corrente** in cima e sistemare gli altri tipi. Puoi scegliere una priorità anche per categorie come l’istituto, il circuito o la classe di attività.
+2. Premi **Aggiungi criterio**, scegli **Liquidità libera** e **Decrescente**. Puoi aggiungere un terzo criterio da usare in caso di parità.
+3. Se vuoi sezioni espandibili con il subtotale dei saldi contabili di oggi, seleziona **Raggruppa per tipologia**. Questa opzione è disponibile in Conti con Tipologia come primo criterio.
+4. Controlla l’anteprima. Usa la puntina per fissare uno o più elementi in alto e le frecce per riordinarli. Con i gruppi attivi, questi conti rientrano solo nel subtotale **In evidenza**.
+5. Premi **Salva ordine**. **Annulla** scarta la bozza. **Ripristina predefinito** seguito da **Salva ordine** cancella le preferenze di quell’elenco, incluse le puntine.
+
+Per decidere ogni posizione, scegli **Manuale**, usa le frecce e premi **Salva ordine**. Con **Riordina** puoi cambiare la sequenza. I nuovi elementi vanno in fondo nell’ordine manuale e in quello di archivio. Con i criteri automatici entrano direttamente nella posizione prevista. Il browser ricorda le preferenze per ciascun elenco, separatamente dalla demo. Dashboard e selettori seguono l’ordine scelto. Il conto proposto per i nuovi movimenti rimane invariato.
+
+Gli importi seguono i dati di oggi. La liquidità libera esclude vincoli e uscite in attesa. Il capitale residuo del vincolo esclude gli interessi e diminuisce alla data effettiva di svincolo. Il plafond disponibile tiene conto anche degli acquisti in attesa. Per i portafogli, il valore dei titoli esclude il denaro del broker. **Liquidità broker** usa il saldo del conto broker collegato, anche quando lo condividono più portafogli. I portafogli collegati a un conto corrente non hanno un valore per questo criterio.
 
 La barra in fondo al modulo segnala **Modifiche non salvate**. Usa **Salva** per applicarle. Se il modulo propone **Anteprima modifica**, controlla gli effetti e scegli **Conferma modifica**. Nella situazione iniziale questi passaggi aggiornano la bozza. Per registrarla in archivio scegli **Conferma e salva** nel riepilogo.
 

@@ -42,6 +42,28 @@ export function freeYield(term: Rate, balance: number) {
   }
   return { annual, eligible }
 }
+export const historical = (item: Lock, e: Exit) =>
+  !!item.opening && offsetDays(e.date, item.notice) < item.opening.date
+export const remaining = (item: Lock, asOf?: string) =>
+  (item.opening?.remaining ?? item.value) -
+  (item.exits ?? []).reduce(
+    (s, e) =>
+      s +
+      ((asOf && offsetDays(e.date, item.notice) > asOf) ||
+      (item.opening?.remaining != null && historical(item, e))
+        ? 0
+        : e.value),
+    0,
+  )
+
+export function renewedAt(item: Lock, now: string) {
+  // The renewal limit is the last permitted start, not a maturity date.
+  const span = Date.parse(item.end) - Date.parse(item.start)
+  const latestStart =
+    Date.parse(item.start) + Math.floor((Date.parse(now) - Date.parse(item.start)) / span) * span
+  return item.renew && now >= item.end && (!item.renewUntil || latestStart <= Date.parse(item.renewUntil))
+}
+
 export function lockAt(lock: Lock, date: string): Lock {
   const change = lock.changes?.reduce<NonNullable<Lock['changes']>[number] | undefined>(
     (current, next) => (next.date <= date && (!current || current.date < next.date) ? next : current),
