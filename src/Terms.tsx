@@ -10,7 +10,16 @@ import { money, today, onDay, shift, uid } from './model'
 import { offsetDays } from './analytics'
 import { DraftActions, HelpTip, Modal, Chart, PrivateInput, ScreenContext } from './ui'
 import type { RateBase, Rate, Lock, Duty, Exit } from './yieldTypes'
-import { exitQuote, project, monetary, lockAt, openingState } from './yields'
+import {
+  historical,
+  remaining,
+  renewedAt,
+  exitQuote,
+  project,
+  monetary,
+  lockAt,
+  openingState,
+} from './yields'
 import { validateYields } from './yieldSchema'
 import './terms.css'
 
@@ -97,14 +106,6 @@ const cycle = (n: number) =>
   ] ?? 'Ogni ' + n + ' mesi'
 const releaseNames = { none: 'Non svincolabile', partial: 'Anche parziale', full: 'Solo totale' }
 const pendingNames = { keep: 'Conservati', lose: 'Persi', reprice: 'Ricalcolati al tasso di svincolo' }
-const historical = (item: Lock, e: Exit) =>
-  !!item.opening && offsetDays(e.date, item.notice) < item.opening.date
-const remaining = (item: Lock) =>
-  (item.opening?.remaining ?? item.value) -
-  (item.exits ?? []).reduce(
-    (s, e) => s + (item.opening?.remaining != null && historical(item, e) ? 0 : e.value),
-    0,
-  )
 const firstDate = (account: Account, day = today()) => (account.start > day ? account.start : day)
 const presets = {
   fixed: { kind: 'fixed', base: 'average', value: 3420, threshold: 500000 },
@@ -1580,12 +1581,7 @@ function LockCard({
   const released = (item.exits ?? [])
     .filter((e) => offsetDays(e.date, item.notice) <= now)
     .reduce((s, e) => s + e.value, 0)
-  // The renewal limit is the last permitted start, not a maturity date.
-  const span = Date.parse(item.end) - Date.parse(item.start)
-  const latestStart =
-    Date.parse(item.start) + Math.floor((Date.parse(now) - Date.parse(item.start)) / span) * span
-  const renewed =
-    item.renew && now >= item.end && (!item.renewUntil || latestStart <= Date.parse(item.renewUntil))
+  const renewed = renewedAt(item, now)
   const status =
     now < item.start
       ? 'In programma'

@@ -128,12 +128,12 @@ test('ordine manuale e alfabetico persistono per elenco senza cambiare il conto 
   const order = page.getByRole('combobox', { name: 'Ordina per' })
   const dialog = page.getByRole('dialog')
   const titles = page.locator('.fin-account-title h3')
-  await order.selectOption('az')
+  await order.selectOption('name')
   await expect(titles).toHaveText(['Conto Alfa', 'Conto Beta', 'Conto Zeta'])
   await order.selectOption('manual')
   await dialog.getByLabel('Sposta su Conto Zeta').tap()
   await dialog.getByText('Annulla').tap()
-  await expect(order).toHaveValue('az')
+  await expect(order).toHaveValue('name')
   await order.selectOption('manual')
   await dialog.getByLabel('Sposta su Conto Zeta').tap()
   await dialog.getByText('Salva ordine').tap()
@@ -141,7 +141,8 @@ test('ordine manuale e alfabetico persistono per elenco senza cambiare il conto 
   await expect(titles).toHaveText(['Conto Alfa', 'Conto Zeta', 'Conto Beta'])
   await page.goto(archive.url + '/#cards')
   await expect(order).toHaveValue('archive')
-  await order.selectOption('za')
+  await order.selectOption('name')
+  await page.getByRole('button', { name: /Inverti ordine/ }).tap()
   await page.getByText('Nuova carta', { exact: true }).tap()
   const picker = dialog.getByLabel('Conto di addebito')
   await expect(picker.locator('option')).toHaveText(['Conto Alfa', 'Conto Zeta', 'Conto Beta'])
@@ -177,7 +178,7 @@ test('modifica il portafoglio scelto dopo il riordino senza spostare i collegame
   }
   await archive.write(data)
   await visit(page, archive, 'portfolios')
-  await page.getByRole('combobox', { name: 'Ordina per' }).selectOption('az')
+  await page.getByRole('combobox', { name: 'Ordina per' }).selectOption('name')
   await expect(page.locator('.broker-desc strong')).toHaveText(['Alfa', 'Zeta'])
   await page.getByRole('button', { name: 'Modifica Alfa' }).tap()
   const dialog = page.getByRole('dialog')
@@ -188,5 +189,112 @@ test('modifica il portafoglio scelto dopo il riordino senza spostare i collegame
   expect((await archive.read()).data.invest?.portfolios).toEqual([
     data.invest.portfolios[0],
     { ...data.invest.portfolios[1], name: 'Beta' },
+  ])
+})
+
+test('priorità delle tipologie, tre criteri, conti fissati e subtotali separati', async ({
+  archive,
+  page,
+}) => {
+  const data = sample()
+  data.accounts[1].kind = 'deposit'
+  data.accounts.push({ ...data.accounts[0], name: 'Conto Delta', id: 'd', value: 400000 })
+  data.accounts.push({ ...data.accounts[0], name: 'Conto Gamma', id: 'g', value: 300000 })
+  await archive.write(data)
+  const before = await archive.read()
+  await visit(page, archive, 'accounts')
+  const dialog = page.getByRole('dialog')
+  const open = page.getByRole('button', { name: /Personalizza/ })
+  const titles = page.locator('.fin-account-title h3')
+  await open.tap()
+  await dialog.getByLabel('Criterio 1').selectOption('kind')
+  await dialog.getByLabel('Direzione 1').selectOption('custom')
+  await dialog.getByLabel('Sposta su Conto deposito').tap()
+  await dialog.getByLabel('Raggruppa per tipologia').check()
+  const add = dialog.getByText('Aggiungi criterio')
+  await add.tap()
+  await dialog.getByLabel('Criterio 2', { exact: true }).selectOption('free')
+  await add.tap()
+  await dialog.getByLabel('Direzione 3').selectOption('desc')
+  await expect(add).toHaveCount(0)
+  await dialog.getByLabel('Fissa in alto Conto Zeta').tap()
+  const expected = ['Conto Zeta', 'Conto Alfa', 'Conto Delta', 'Conto Gamma', 'Conto Beta']
+  await expect(dialog.locator('.list-order-item > span').filter({ hasText: /Conto [A-Z]/ })).toHaveText(
+    expected.map((x, i) => i + 1 + '. ' + x),
+  )
+  await dialog.getByText('Salva ordine').tap()
+  await page.reload()
+  await expect(titles).toHaveText(expected)
+  const groups = page.locator('.wallet-group')
+  await expect(groups).toHaveCount(3)
+  await expect(groups.first().locator(':scope > summary')).toContainText('In evidenza')
+  await expect(groups.locator('summary .amount')).toHaveText([/1000,00/, /2000,00/, /10.000,00/])
+  await groups.last().locator(':scope > summary').tap()
+  await expect(titles.last()).toBeHidden()
+  await groups.last().locator(':scope > summary').tap()
+  await page.getByLabel('Nascondi importi').tap()
+  expect(
+    await groups
+      .first()
+      .locator('.amount')
+      .first()
+      .evaluate((el) => getComputedStyle(el).filter),
+  ).toContain('blur')
+  await page.getByLabel('Nascondi importi').tap()
+  await page.getByRole('button', { name: /Inverti ordine/ }).tap()
+  await expect(titles).toHaveText([expected[0], ...expected.slice(2), expected[1]])
+  await page.getByRole('button', { name: /Inverti ordine/ }).tap()
+  await open.tap()
+  await dialog.getByText('Ripristina predefinito').tap()
+  await dialog.getByText('Annulla').tap()
+  await expect(titles).toHaveText(expected)
+  await page.goto(archive.url + '/#home')
+  await expect(
+    page
+      .locator('.lineitem')
+      .filter({ hasText: /Conto [A-Z]/ })
+      .first(),
+  ).toContainText('Conto Zeta')
+  await page.goto(archive.url + '/#accounts')
+  await open.tap()
+  await dialog.getByText('Ripristina predefinito').tap()
+  await dialog.getByText('Salva ordine').tap()
+  await expect(groups).toHaveCount(0)
+  await expect(titles).toHaveText(data.accounts.map((a) => a.name))
+  expect(await archive.read()).toEqual(before)
+})
+
+test('ordine precedente, più elementi fissati e inversione da tastiera', async ({ archive, page }) => {
+  await archive.write(sample())
+  await visit(page, archive, 'cards')
+  await page.evaluate(() =>
+    localStorage.setItem('list-order', JSON.stringify({ cards: { by: 'za' }, accounts: { by: 'az' } })),
+  )
+  await page.reload()
+  const cards = page.locator('.fin-personal-card .fin-truncate')
+  await expect(cards).toHaveText(['Carta Zeta', 'Carta Beta', 'Carta Alfa'])
+  await page.getByRole('button', { name: /Inverti ordine/ }).press('Enter')
+  await expect(cards).toHaveText(['Carta Alfa', 'Carta Beta', 'Carta Zeta'])
+  const open = page.getByRole('button', { name: /Personalizza/ })
+  await open.press('Enter')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Fissa in alto Carta Beta').press('Enter')
+  await dialog.getByLabel('Fissa in alto Carta Zeta').press('Enter')
+  await dialog.getByLabel('Sposta su Carta Zeta').press('Enter')
+  await dialog.getByText('Salva ordine').press('Enter')
+  await expect(open).toBeFocused()
+  await page.reload()
+  await expect(cards).toHaveText(['Carta Zeta', 'Carta Beta', 'Carta Alfa'])
+  await open.press('Enter')
+  await dialog.getByLabel('Sblocca Carta Beta').press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(cards).toHaveText(['Carta Zeta', 'Carta Beta', 'Carta Alfa'])
+  await page.getByRole('button', { name: 'Nuova carta' }).tap()
+  await expect(dialog.getByLabel('Conto di addebito')).toHaveValue('a0')
+  await expect(dialog.getByLabel('Conto di addebito').locator('option')).toHaveText([
+    'Conto Alfa',
+    'Conto Beta',
+    'Conto Zeta',
   ])
 })

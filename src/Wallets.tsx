@@ -1,9 +1,9 @@
 import { BrandColor, brandStyle, defaultColor } from './BrandColor'
 import { liquidityWarnings, freeAt } from './liquidity'
-import { OrderControl, useListOrder } from './ListOrderControl'
+import { OrderControl, useAccountGrouping, useListOrder } from './ListOrderControl'
 import { cardUsage } from './listOrder'
 import { accountOptions, accountTypes, accountSubtitle } from './accountOptions'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Check, Nfc, CreditCard, Landmark, Pencil, Plus, Scale, Wallet } from 'lucide-react'
 import type { Account, Bill, Card, Data, Move, Props } from './types'
 import {
@@ -761,6 +761,55 @@ function Statement({ bill, props, close }: { bill: Bill; props: Props; close: ()
   )
 }
 
+const groupNames = {
+  current: 'Conti correnti',
+  deposit: 'Conti deposito',
+  cash: 'Contanti',
+  broker: 'Conti broker',
+  pinned: 'In evidenza',
+}
+
+function WalletGrid({
+  items,
+  balances,
+  children,
+}: {
+  items: (Account | Card)[]
+  balances: Record<string, number>
+  children: (item: Account | Card) => ReactNode
+}) {
+  const pins = useAccountGrouping()
+  if (!pins || !items.length || 'limit' in items[0])
+    return <div className="fin-bank-grid">{items.map(children)}</div>
+  const groups = new Map<keyof typeof groupNames, Account[]>()
+  for (const a of items) {
+    if ('limit' in a) continue
+    const key = pins.has(a.id) ? 'pinned' : (a.kind ?? 'current')
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key)!.push(a)
+  }
+  return (
+    <>
+      {Array.from(groups, ([key, list]) => (
+        <details key={key} className="wallet-group" open>
+          <summary>
+            <span>
+              {groupNames[key]} <span className="badge">{list.length}</span>
+            </span>
+            <span className="wallet-total">
+              Saldo contabile oggi{' '}
+              <strong className="amount">
+                {money(list.reduce((sum, a) => sum + (balances[a.id] ?? 0), 0))}
+              </strong>
+            </span>
+          </summary>
+          <div className="fin-bank-grid">{list.map(children)}</div>
+        </details>
+      ))}
+    </>
+  )
+}
+
 export function Wallets(props: Props) {
   const { data, page, month, setMonth, go } = props
   const cards = page === 'cards'
@@ -774,6 +823,8 @@ export function Wallets(props: Props) {
   )
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
+      const group = target.current?.closest('details')
+      if (group) group.open = true
       target.current?.scrollIntoView({ block: 'center' })
       target.current?.focus({ preventScroll: true })
     })
@@ -814,7 +865,7 @@ export function Wallets(props: Props) {
       <div className="fin-between">
         <Month month={month} setMonth={setMonth} />
         <div className="fin-row">
-          <OrderControl group={cards ? 'cards' : 'accounts'} items={all} />
+          <OrderControl group={cards ? 'cards' : 'accounts'} items={cards ? data.cards : data.accounts} />
           {all.some((a) => a.archived) && (
             <label className="fin-check">
               <input type="checkbox" checked={showArchived} onChange={(e) => setArchived(e.target.checked)} />
@@ -840,8 +891,8 @@ export function Wallets(props: Props) {
           </p>
         </div>
       )}
-      <div className="fin-bank-grid">
-        {visible.map((a) => {
+      <WalletGrid items={visible} balances={actual.balances}>
+        {(a) => {
           const subtitle =
             'limit' in a ? '' : [accountSubtitle(a), a.archived && 'Archiviato'].filter(Boolean).join(' · ')
           const linked = data.cards.filter((c) => cardAt(c, now).account === a.id)
@@ -1142,8 +1193,8 @@ export function Wallets(props: Props) {
               </details>
             </section>
           )
-        })}
-      </div>
+        }}
+      </WalletGrid>
       {edit && <WalletEditor {...props} item={edit} close={() => setEdit(undefined)} />}
       {check && <Reconcile {...props} item={check} close={() => setCheck(undefined)} />}
       {source && (
