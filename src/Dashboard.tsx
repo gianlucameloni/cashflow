@@ -1,3 +1,4 @@
+import { brandStyle } from './BrandColor'
 import { liquidityWarnings } from './liquidity'
 import { cashStart, earliest, observedFrom } from './monitoring'
 import { pendingEntries } from './model'
@@ -456,7 +457,7 @@ export function Dashboard({
               .filter((a) => !a.archived)
               .map((a) => (
                 <button className="lineitem" key={a.id} onClick={() => go('accounts', a.id)}>
-                  <i className="tile" style={{ color: a.color, background: a.color + '18' }}>
+                  <i className="tile brand-tile" style={brandStyle(a.color)}>
                     <Landmark />
                   </i>
                   <span>

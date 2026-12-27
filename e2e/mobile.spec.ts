@@ -325,6 +325,7 @@ test('liquidità presso il broker senza altri conti, riuso senza duplicazioni', 
   await btn(page, 'Annulla').tap()
   expect((await archive.read()).data.accounts).toHaveLength(0)
   await add.tap()
+  await btn(page, 'Usa Directa').tap()
   await dialog.getByLabel('Saldo iniziale del broker').fill('-1')
   await btn(page, 'Salva').tap()
   await expect(dialog.getByRole('alert')).toBeVisible()
@@ -333,10 +334,17 @@ test('liquidità presso il broker senza altri conti, riuso senza duplicazioni', 
   await expect(dialog).toBeHidden()
   const first = await archive.read()
   expect(first.version).toBe(1)
-  expect(first.data.accounts[0]).toMatchObject({ name: 'Directa', kind: 'broker', start: date, value: 50025 })
+  expect(first.data.accounts[0]).toMatchObject({
+    name: 'Directa',
+    kind: 'broker',
+    start: date,
+    value: 50025,
+    color: '#111625',
+  })
   await add.tap()
   await dialog.getByLabel('Nome', { exact: true }).fill('Secondo')
   await expect(dialog.getByLabel('Liquidità broker')).toHaveValue(first.data.accounts[0].id)
+  await expect(btn(page, 'Colori dei marchi')).toHaveCount(0)
   await btn(page, 'Salva').tap()
   await expect(dialog).toBeHidden()
   const { data } = await archive.read()

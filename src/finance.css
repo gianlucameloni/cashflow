@@ -110,7 +110,7 @@
   isolation: isolate;
   overflow: hidden;
   border-radius: 17px;
-  color: #fff;
+  color: var(--card-ink);
   padding: 21px;
   display: flex;
   flex-direction: column;
@@ -119,9 +119,9 @@
   gap: 16px;
   background: linear-gradient(
     133deg,
-    color-mix(in srgb, var(--card-color), #111b27 48%) 5%,
-    color-mix(in srgb, var(--card-color), #111b27 28%) 69%,
-    color-mix(in srgb, var(--card-color), #111b27 72%)
+    color-mix(in srgb, var(--card-color), var(--card-tint) 24%) 5%,
+    var(--card-color) 69%,
+    color-mix(in srgb, var(--card-color), var(--card-tint) 46%)
   );
 }
 .fin-personal-card::before {
@@ -136,7 +136,7 @@
     circle at center,
     transparent 0px,
     transparent 7px,
-    #ffffff30 7.3px,
+    color-mix(in srgb, var(--card-tint) 18%, transparent) 7.3px,
     transparent 8px
   );
   transform: skewX(-20deg);
@@ -154,6 +154,7 @@
 }
 .fin-meter > div {
   height: 100%;
+  box-shadow: inset 0 0 0 1px var(--muted);
   border-radius: 12px;
 }
 .fin-card-chip {
@@ -175,8 +176,6 @@
   width: 40px;
   height: 40px;
   flex: none;
-  background: color-mix(in srgb, var(--card-color) 13%, transparent);
-  color: color-mix(in srgb, var(--card-color) 75%, currentColor);
   border-radius: 12px;
   display: grid;
   place-items: center;
