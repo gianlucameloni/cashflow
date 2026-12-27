@@ -1,6 +1,7 @@
 import { installArchive, preMigration, revisionSQL } from './archive.js'
 import { installAlerts } from './dispatch.js'
-import { collectPrices, romeClock } from './quotes.js'
+import { quotaSQL } from './quoteQuota.js'
+import { quoteService, romeClock } from './quotes.js'
 import Fastify from 'fastify'
 import serve from '@fastify/static'
 import { DatabaseSync } from 'node:sqlite'
@@ -39,6 +40,7 @@ export async function server(dir: string, staticFiles = true) {
   const migrations = [
     'CREATE TABLE budget (id INTEGER PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL)',
     revisionSQL,
+    quotaSQL,
   ]
   const revision = Number(sql.prepare('PRAGMA user_version').get()!.user_version)
   if (revision > migrations.length) throw Error('Database più recente di questa versione')
@@ -101,17 +103,25 @@ export async function server(dir: string, staticFiles = true) {
       return reply.code(409).send({ message: 'Dati modificati in un’altra scheda. Ricarica la pagina.' })
     return updated
   })
+  const prices = quoteService(sql)
+  let pending: Set<string> | undefined
   let running = false
   let lastRun = ''
   let lastMessages: string[] = []
-  async function refresh(version?: number) {
+  async function refresh(version?: number, through = romeClock().through) {
     if (running) throw Error('Aggiornamento in corso. Riprova tra poco.')
     running = true
     try {
       const current = (await db.select().from(budget).get())!
       if (version !== undefined && current.version !== version)
         throw Error('Archivio modificato. Ricarica la pagina.')
-      const { quotes, messages } = await collectPrices(current.data, romeClock().through)
+      const automatic = version === undefined
+      const { quotes, messages, retry } = await prices.refresh(
+        current.data,
+        through,
+        automatic ? pending : undefined,
+      )
+      if (automatic) pending = retry
       lastMessages = messages
       if (!quotes.length) return { snapshot: current, messages }
       const inv = current.data.invest!
@@ -130,12 +140,40 @@ export async function server(dir: string, staticFiles = true) {
       running = false
     }
   }
-  app.get('/api/quotes', async () => ({ messages: lastMessages }))
+  app.get('/api/quotes', async () => {
+    const current = (await db.select().from(budget).get())!
+    return { messages: lastMessages, options: prices.options(current.data) }
+  })
+  app.post('/api/quotes/test', async (req, reply) => {
+    const input = z
+      .object({
+        version: z.int().nonnegative(),
+        instrument: z.string().min(1).max(100),
+        cachedOnly: z.boolean().optional(),
+      })
+      .safeParse(req.body)
+    if (!input.success) return reply.code(400).send({ message: 'Scegli uno strumento valido.' })
+    if (running) return reply.code(409).send({ message: 'Aggiornamento in corso. Riprova tra poco.' })
+    running = true
+    try {
+      const current = (await db.select().from(budget).get())!
+      if (current.version !== input.data.version)
+        return reply.code(409).send({ message: 'Archivio modificato. Ricarica la pagina.' })
+      const i = current.data.invest?.instruments.find((x) => x.id === input.data.instrument)
+      if (!i || i.provider === 'manual')
+        return reply.code(400).send({ message: 'Configura la fonte in Strumenti.' })
+      const result = await prices.test(current.data, i, input.data.cachedOnly)
+      return { result, options: prices.options(current.data) }
+    } finally {
+      running = false
+    }
+  })
   app.post('/api/quotes', async (req, reply) => {
     const input = z.object({ version: z.int().nonnegative() }).safeParse(req.body)
     if (!input.success) return reply.code(400).send({ message: 'Versione mancante' })
     try {
-      return await refresh(input.data.version)
+      const result = await refresh(input.data.version)
+      return { ...result, options: prices.options(result.snapshot.data) }
     } catch (e) {
       return reply
         .code(409)
@@ -145,11 +183,13 @@ export async function server(dir: string, staticFiles = true) {
   if (staticFiles && (process.env.TWELVE_DATA_API_KEY || process.env.EODHD_API_TOKEN)) {
     const tick = async () => {
       const { through } = romeClock()
-      if (running || lastRun === through) return
+      if (running || (lastRun === through && !pending?.size)) return
+      if (lastRun !== through) pending = undefined
       lastRun = through
       try {
-        await refresh()
+        await refresh(undefined, through)
       } catch {
+        pending = undefined
         lastMessages = ['Aggiornamento automatico non riuscito. Riprova da Quotazioni.']
       }
     }

@@ -28,7 +28,20 @@ EODHD_API_TOKEN: "${EODHD_API_TOKEN:-}"
 - [Twelve Data](https://twelvedata.com/markets/351157/etf/mta/swda) elenca SWDA sul mercato XMIL. Inserisci `SWDA`. Cashflow verifica simbolo, mercato e valuta della serie giornaliera.
 - [EODHD](https://eodhd.com/financial-apis/search-api-for-stocks-etfs-mutual-funds) richiede due richieste per strumento, ricerca per ISIN e prezzi. Per Milano prova `SWDA.MI`. La ricerca deve restituire lo stesso ISIN, ticker, mercato e valuta EUR. I mercati configurati sono XMIL, XETR, XAMS, XPAR e XBRU.
 
-In **Strumenti** seleziona il fornitore. In **Quotazioni → Aggiorna ora** verifica la risposta prima di fare affidamento sull’automatismo. La disponibilità dipende dal catalogo e dall’abbonamento. La presenza in catalogo da sola non garantisce accesso API gratuito. Puoi lasciare la fonte manuale. Non sono necessarie credenziali Directa.
+In **Strumenti** seleziona il fornitore e salva. In **Quotazioni** scegli lo strumento e premi **Testa quotazione**. Controlla la data dell’ultima chiusura disponibile e il prezzo in euro. Il test lascia invariati i prezzi salvati e il patrimonio. Per registrare i dati premi **Aggiorna ora**, che riguarda tutti gli strumenti con una fonte automatica.
+
+Il test e gli aggiornamenti condividono i risultati validi per 15 minuti, finché la data di chiusura richiesta resta la stessa e il server rimane attivo. Un test ripetuto in questo intervallo usa zero chiamate. Altrimenti Twelve Data richiede una chiamata, EODHD fino a due. Se la ricerca per ISIN fallisce, Cashflow si ferma alla prima. Dopo un errore attendi almeno un minuto.
+
+La quota locale comprende i tentativi inviati da questo server, anche se falliti. Il contatore sopravvive al riavvio e riparte a mezzanotte UTC. Le richieste di altri servizi che usano la stessa chiave possono ridurre la disponibilità effettiva. Cashflow tiene da parte le chiamate per il passaggio delle 22 quando ricade nella stessa giornata UTC. Se mancano chiamate per completare uno strumento, evita di iniziare. Per il limite al minuto, il ciclo automatico riprende gli strumenti rimasti al passaggio successivo.
+
+I valori iniziali seguono i piani gratuiti. Se il tuo piano è diverso, configura sul server i relativi limiti interi positivi e ricrea il container.
+
+| Fornitore | Chiamate al giorno | Chiamate in 60 secondi |
+| --- | --- | --- |
+| [EODHD](https://eodhd.com/pricing) | `EODHD_DAILY_LIMIT` = 20 | `EODHD_MINUTE_LIMIT` = 20 |
+| [Twelve Data](https://twelvedata.com/pricing) | `TWELVE_DATA_DAILY_LIMIT` = 800 | `TWELVE_DATA_MINUTE_LIMIT` = 8 |
+
+La disponibilità dipende dal catalogo e dall’abbonamento. La presenza in catalogo da sola non garantisce accesso API gratuito. Puoi lasciare la fonte manuale. Non sono necessarie credenziali Directa.
 
 Il server prova all’avvio e alle 22 ora italiana, con recupero degli ultimi 364 giorni. Prima delle 22 considera solo le sedute fino a ieri. Salva il prezzo di chiusura non rettificato, salta date già presenti e mesi protetti. Per correggere una quotazione esistente intervieni manualmente. In caso di errore conserva i dati locali. Una scheda aperta prima dell’aggiornamento potrebbe dover essere ricaricata. La demo usa prezzi simulati.
 

@@ -73,3 +73,45 @@ test('Directa da smartphone, SWDA iniziale, anteprima CSV e conferma della rata'
   await expect(page.getByRole('button', { name: 'Conferma rata' })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
+
+test('testa la chiusura senza salvare, mostra costo e riusa i dati recenti', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const data = blank()
+  let attempts = 0
+  let writes = 0
+  const option = { id: 'fund', symbol: 'SWDA.MI', market: 'XMIL', provider: 'eodhd', reserve: 2, daily: 20 }
+  const options = () => [
+    { ...option, remaining: attempts ? 18 : 20, calls: attempts ? 0 : 2, cached: attempts > 0 },
+  ]
+  await page.route('**/api', (route) => {
+    if (route.request().method() === 'PUT') writes++
+    return route.fulfill({ json: { version: 7, data } })
+  })
+  await page.route('**/api/quotes', (route) => route.fulfill({ json: { messages: [], options: options() } }))
+  await page.route('**/api/quotes/test', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      version: 7,
+      instrument: 'fund',
+      cachedOnly: attempts > 0,
+    })
+    attempts++
+    await route.fulfill({
+      json: {
+        options: options(),
+        result: { date: '2026-03-19', price: 105.321, calls: attempts === 1 ? 2 : 0 },
+      },
+    })
+  })
+  await page.goto('/#quotes')
+  const button = page.getByRole('button', { name: 'Testa quotazione' })
+  await expect(page.getByText(/Al massimo 2 chiamate/)).toBeVisible()
+  await button.click()
+  await expect(page.getByText(/Chiusura del 19\/03\/2026/)).toContainText('105,321 €')
+  await expect(page.getByText(/18 di 20 chiamate/)).toBeVisible()
+  await expect(page.getByText(/Prossimo test gratuito/)).toBeVisible()
+  await button.click()
+  await expect(page.getByText('Nessuna nuova chiamata')).toBeVisible()
+  expect(attempts).toBe(2)
+  expect(writes).toBe(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
