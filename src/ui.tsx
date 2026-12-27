@@ -3,19 +3,70 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type ComponentPropsWithoutRef,
   type ReactNode,
 } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { ChevronLeft, ChevronRight, Eye, EyeOff, X } from 'lucide-react'
+import { CircleHelp, ChevronLeft, ChevronRight, Eye, EyeOff, X } from 'lucide-react'
 import { shift, local } from './model'
 import type { ECharts } from 'echarts'
 export const labelDate = (
   date: string,
   opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' },
 ) => local(date).toLocaleDateString('it-IT', opts)
+export function HelpTip({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  const tip = useRef<HTMLSpanElement>(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const position = () => {
+      const anchor = button.current?.getBoundingClientRect()
+      const box = tip.current
+      if (!anchor || !box) return
+      const above = anchor.top - box.offsetHeight - 4
+      const below = anchor.bottom + 4
+      box.style.left = Math.max(12, Math.min(anchor.left, innerWidth - box.offsetWidth - 12)) + 'px'
+      box.style.top = Math.max(8, below + box.offsetHeight < innerHeight ? below : above) + 'px'
+    }
+    position()
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+    return () => {
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
+    }
+  }, [open])
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="icon help-trigger"
+        aria-label={'Guida · ' + label}
+        aria-describedby={id}
+        popoverTarget={id}
+      >
+        <CircleHelp />
+      </button>
+      <span
+        id={id}
+        ref={tip}
+        role="tooltip"
+        popover="auto"
+        className="help-tip"
+        onToggle={(e) => setOpen(e.newState === 'open')}
+      >
+        {children}
+      </span>
+    </>
+  )
+}
+
 export function AccountNotice({ children, onOpen }: { children: ReactNode; onOpen: () => void }) {
   return (
     <div className="account-notice between">
@@ -113,8 +164,8 @@ export function Modal({
     function handlePickerEscape(event: KeyboardEvent) {
       if (
         event.key === 'Escape' &&
-        CSS.supports('selector(select:open)') &&
-        document.querySelector('.modal select:open')
+        (document.querySelector('.modal .help-tip:popover-open') ||
+          (CSS.supports('selector(select:open)') && document.querySelector('.modal select:open')))
       ) {
         event.stopPropagation()
       }

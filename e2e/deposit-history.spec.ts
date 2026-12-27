@@ -14,6 +14,7 @@ test('inserisce un vincolo precedente al saldo e corregge il maturato', async ({
   await form.getByLabel('Vincolo già attivo al saldo iniziale').check()
   await form.getByLabel('Nome del vincolo').fill('Preesistente')
   await form.getByLabel('Capitale originario').fill('2000')
+  await form.getByText('Rettifica importi calcolati').click()
   await form.getByLabel('Capitale residuo nominale').fill('1250')
   await form.getByLabel('Tasso annuo lordo').fill('3')
   await form.getByLabel('Interessi lordi maturati e non liquidati').fill('10.85')
@@ -64,9 +65,14 @@ test('la durata calcola la scadenza prima dei dati iniziali e consente una data 
   await start.fill('2024-05-30')
   await expect(end).toHaveValue('2029-06-02')
   const positions = await Promise.all(
-    [start, duration, end, form.getByLabel('Capitale residuo nominale')].map(
-      async (field) => (await field.boundingBox())!.y,
-    ),
+    [
+      start,
+      duration,
+      end,
+      form.getByLabel('Tasso annuo lordo'),
+      form.getByText(/Situazione all’apertura/),
+      form.getByLabel('Note contrattuali'),
+    ].map(async (field) => (await field.boundingBox())!.y),
   )
   expect(positions).toEqual([...positions].sort((a, b) => a - b))
 })

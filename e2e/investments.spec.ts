@@ -56,4 +56,16 @@ test('il conto di regolamento resta fuori dal totale dei titoli anche con un bro
   await expect(page.getByText('Conto di regolamento · Corrente', { exact: false })).toBeVisible()
   await page.getByLabel('Portafoglio', { exact: true }).selectOption('b1')
   await expect(total).toContainText('500,00')
+  await page.goto('/#wealth')
+  const securities = page.locator('section').filter({ hasText: 'Titoli inclusi nelle attività' })
+  await expect(securities).toContainText(inv.portfolios[0].name)
+  await expect(securities).toContainText('Al costo')
+  await expect(securities.locator('strong.amount')).toHaveText(/5[.]?000,00/)
+  await expect(page.locator('.cf-metric').filter({ hasText: 'Patrimonio netto' })).toContainText('25.500,00')
+  await expect(
+    page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: 'Conti e carte' }) })
+      .locator('strong.amount'),
+  ).toHaveText(/20.500,00/)
 })

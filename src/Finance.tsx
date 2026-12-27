@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ComponentProps } from 'react'
 import { bookingDate, stateAt, changeState } from './posting'
 import { Copy, Pause, Pencil, Play, Plus, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { Data, Move, Props } from './types'
-import { allMoves, cents, money, occurrences, onDay, today } from './model'
+import { cardDuties, allMoves, cents, money, occurrences, onDay, today } from './model'
 import { AccountNotice, Modal, Month } from './ui'
 import { MoveForm, CashInput, kindNames, pretty, rhythm, statusNames } from './MoveForm'
 import { asSingle, before, categoryNames, renameCategory, replaceOccurrence } from './financeOps'
@@ -66,6 +66,7 @@ function Ledger(props: Props) {
     setTake(100)
   }
   const rows = allMoves(data)
+    .concat(recurring ? [] : cardDuties(data, from, to).map((e) => e.item))
     .filter((m) => {
       if (recurring && !m.frequency) return false
       if (filter.repeat && Boolean(m.frequency) !== (filter.repeat === 'yes')) return false
@@ -126,8 +127,8 @@ function Ledger(props: Props) {
     })
     .sort((a, b) => b.date.localeCompare(a.date))
   const visible = rows.slice(0, take)
-  const editable = visible.filter((r) => !r.item.investId)
-  const chosen = rows.filter((r) => !r.item.investId && checked.includes(r.key))
+  const editable = visible.filter((r) => !r.item.investId && !r.item.automaticStamp)
+  const chosen = rows.filter((r) => !r.item.investId && !r.item.automaticStamp && checked.includes(r.key))
   const canAssign =
     names.length > 0 && chosen.every(({ item: m }) => !m.splits?.length && !m.to && m.kind !== 'adjustment')
   async function bulk(assign: string, change: Move['status']) {
@@ -385,7 +386,9 @@ function Ledger(props: Props) {
                 const account = source(m.account) + (m.to ? ' → ' + source(m.to) : '')
                 return (
                   <div className="fin-ledger" key={key}>
-                    {m.investId ? (
+                    {m.automaticStamp ? (
+                      <span title="Calcolato alla chiusura">↗</span>
+                    ) : m.investId ? (
                       <span title="Gestito in Investimenti">↗</span>
                     ) : recurring ? (
                       <Repeat2 size={16} />
@@ -404,9 +407,11 @@ function Ledger(props: Props) {
                     <button
                       className="fin-action fin-name"
                       onClick={() =>
-                        m.investId
-                          ? props.go(m.frequency ? 'plans' : 'trades')
-                          : setEdit({ date, move: m, series: recurring })
+                        m.automaticStamp
+                          ? props.go('cards', m.account)
+                          : m.investId
+                            ? props.go(m.frequency ? 'plans' : 'trades')
+                            : setEdit({ date, move: m, series: recurring })
                       }
                     >
                       <strong>{m.name}</strong>
@@ -447,7 +452,7 @@ function Ledger(props: Props) {
                       </small>
                     </span>
                     <div className="fin-row fin-tight fin-opts">
-                      {m.investId ? null : recurring ? (
+                      {m.investId || m.automaticStamp ? null : recurring ? (
                         <button
                           className="icon"
                           title={m.paused ? 'Riprendi da oggi' : 'Sospendi da oggi'}
@@ -468,11 +473,13 @@ function Ledger(props: Props) {
                       )}
                       <button
                         className="icon"
-                        aria-label={'Modifica ' + m.name}
+                        aria-label={(m.automaticStamp ? 'Gestisci sulla carta · ' : 'Modifica ') + m.name}
                         onClick={() =>
-                          m.investId
-                            ? props.go(m.frequency ? 'plans' : 'trades')
-                            : setEdit({ date, move: m, series: recurring })
+                          m.automaticStamp
+                            ? props.go('cards', m.account)
+                            : m.investId
+                              ? props.go(m.frequency ? 'plans' : 'trades')
+                              : setEdit({ date, move: m, series: recurring })
                         }
                       >
                         <Pencil size={15} />

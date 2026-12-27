@@ -475,3 +475,36 @@ test('conto con nome lungo, modifica delle caratteristiche e ricarica', async ({
   await edit.tap()
   await expect(dialog.getByLabel('Vincoli')).toBeChecked()
 })
+
+test('il patrimonio distingue capitale vincolato e libero sul singolo conto', async ({ page, archive }) => {
+  const d = blank()
+  d.accounts = [{ id: 'deposit', name: 'Riserva', start: '2026-08-01', value: 105000 }]
+  d.locks = [
+    {
+      id: 'term',
+      account: 'deposit',
+      name: 'Vincolo di prova',
+      value: 100000,
+      rate: 3,
+      tax: 26,
+      basis: 365,
+      start: '2026-01-01',
+      end: '2027-01-01',
+      interval: 0,
+      notice: 0,
+      release: 'partial',
+      paid: 'keep',
+      pending: 'keep',
+      opening: { date: '2026-08-01' },
+    },
+  ]
+  await archive.write(d)
+  await visit(page, archive, 'wealth', date)
+  const panel = page.locator('section').filter({ hasText: 'Conti e carte' })
+  const split = panel.locator('.account-breakdown')
+  await expect(panel).toContainText(/1[.]?050,00/)
+  await expect(split).toContainText(/1[.]?000,00/)
+  await expect(split).toContainText('50,00')
+  await split.getByRole('button', { name: 'Guida · Saldo di Riserva' }).tap()
+  await expect(split.getByRole('tooltip')).toBeInViewport({ ratio: 1 })
+})

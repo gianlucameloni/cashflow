@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, CalendarCheck, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Asset, Data, Entry, Props } from './types'
 import { cents, entries, forecast, money, occurrences, today, uid } from './model'
-import { Chart, Modal, Month, PrivateInput } from './ui'
+import { HelpTip, Chart, Modal, Month, PrivateInput } from './ui'
 import {
   budgetSummary,
   matches,
@@ -508,6 +508,7 @@ function Wealth({ data, save, page, baselineDate }: Props) {
     [duration, dateKey, data, capital],
   )
   const latest = series.at(-1)!
+  const positions = data.invest ? book(data.invest, dateKey).filter((p) => p.quantity > 0) : []
   const delta = latest.net - series.at(-2)!.net
   const yearAgo = useMemo(() => {
     const month = offsetMonth(dateKey, -12)
@@ -588,12 +589,6 @@ function Wealth({ data, save, page, baselineDate }: Props) {
           detail="Esclusi immobili, veicoli e beni materiali"
         />
       </div>
-      {data.invest && (
-        <div className="panel between">
-          <span>Titoli inclusi nelle attività</span>
-          <b className="amount">{money(sum(book(data.invest, dateKey), (p) => p.value))}</b>
-        </div>
-      )}
       {page === 'wealth' && (
         <section className="panel stack">
           <div className="between">
@@ -662,12 +657,40 @@ function Wealth({ data, save, page, baselineDate }: Props) {
         </div>
         {data.accounts
           .filter((a) => a.start <= dateKey)
-          .map((a) => (
-            <div className="between" key={a.id}>
-              <span>{a.name}</span>
-              <b className="amount">{money(latest.row.balances[a.id])}</b>
-            </div>
-          ))}
+          .map((a) => {
+            const locked = latest.row.locked?.[a.id] ?? 0
+            return (
+              <div key={a.id}>
+                <div className="between">
+                  <span>{a.name}</span>
+                  <b className="amount">{money(latest.row.balances[a.id])}</b>
+                </div>
+                {locked > 0 && (
+                  <div className="account-breakdown">
+                    <div className="between">
+                      <span>
+                        Di cui vincolati{' '}
+                        <HelpTip label={'Saldo di ' + a.name}>
+                          Il saldo comprende già il capitale vincolato. Con 1.000 € vincolati e 50 € liberi,
+                          il conto vale 1.050 € nel patrimonio.
+                        </HelpTip>
+                      </span>
+                      <span className="amount">{money(locked)}</span>
+                    </div>
+                    {!!latest.row.pending?.[a.id]?.outgoing && (
+                      <div className="between">
+                        In attesa di addebito{' '}
+                        <span className="amount">{money(latest.row.pending[a.id].outgoing)}</span>
+                      </div>
+                    )}
+                    <div className="between">
+                      Liberi <span className="amount">{money(latest.row.free![a.id])}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })}
         <div className="between">
           <span>Saldo carte da regolare</span>
           <b className="amount">{money(-latest.row.cardDebt)}</b>
@@ -687,12 +710,6 @@ function Wealth({ data, save, page, baselineDate }: Props) {
             Regolamenti da incassare <b className="amount">{money(latest.row.receivable)}</b>
           </div>
         )}
-        {!!latest.row.locked && (
-          <div className="between">
-            <span>Capitale vincolato incluso nei saldi</span>
-            <b className="amount">{money(Object.values(latest.row.locked).reduce((n, x) => n + x, 0))}</b>
-          </div>
-        )}
         <small className="muted amount">
           Autonomia sulla liquidità libera al netto delle carte ·{' '}
           {spending > 0
@@ -702,6 +719,42 @@ function Wealth({ data, save, page, baselineDate }: Props) {
           (spesa media dei tre mesi precedenti)
         </small>
       </section>
+      {data.invest && data.invest.portfolios.length > 0 && (
+        <section className="panel stack">
+          <div className="between">
+            <h2>Titoli inclusi nelle attività</h2>
+            <strong className="amount">{money(sum(positions, (p) => p.value))}</strong>
+          </div>
+          {data.invest.portfolios.map((portfolio) => {
+            const holdings = positions.filter((p) => p.portfolio === portfolio.id)
+            if (!holdings.length) return null
+            const missing = holdings.filter((p) => !p.quoteDate)
+            return (
+              <div key={portfolio.id} className="between">
+                <div>
+                  <b>{portfolio.name}</b>
+                  <div className="muted">
+                    {missing.length === holdings.length
+                      ? 'Al costo · Nessuna quotazione disponibile'
+                      : missing.length
+                        ? 'Al costo per i titoli senza quotazione'
+                        : 'Ultime quotazioni disponibili'}
+                  </div>
+                </div>
+                <span className="amount">{money(sum(holdings, (p) => p.value))}</span>
+              </div>
+            )
+          })}
+          {!positions.length && <small>Nessun titolo in portafoglio alla data selezionata.</small>}
+          <div className="row">
+            <small>La liquidità del broker è già in «Conti e carte».</small>
+            <HelpTip label="Titoli e liquidità">
+              Se il portafoglio vale 1.050 € di cui 50 € in contanti, qui trovi 1.000 € in titoli. In assenza
+              di quotazioni Cashflow usa il costo di acquisto.
+            </HelpTip>
+          </div>
+        </section>
+      )}
       <div className="grid2">
         {[false, true].map((debt) => (
           <section className="panel stack" key={String(debt)}>

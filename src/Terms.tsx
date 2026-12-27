@@ -4,7 +4,7 @@ import { CalendarDays, LockKeyhole, Plus, Trash2, Pencil } from 'lucide-react'
 import type { Data, Props, Account } from './types'
 import { money, today, onDay, shift, uid } from './model'
 import { offsetDays } from './analytics'
-import { Modal, Chart, PrivateInput, ScreenContext } from './ui'
+import { HelpTip, Modal, Chart, PrivateInput, ScreenContext } from './ui'
 import type { RateBase, Rate, Lock, Duty, Exit } from './yieldTypes'
 import { exitQuote, project, monetary, lockAt, openingState } from './yields'
 import { validateYields } from './yieldSchema'
@@ -596,97 +596,17 @@ function OpeningFields({ item, patch }: { item: Lock; patch: (s: Partial<Lock>) 
   const estimate = valid ? openingState(item) : undefined
   return (
     <section className="cf-details stack">
-      <h3>Situazione all’apertura del {date(o.date)}</h3>
+      <div className="between">
+        <h3>Situazione all’apertura del {date(o.date)}</h3>
+        <HelpTip label="Situazione all’apertura">
+          Se hai vincolato 2.000 € e ne hai già svincolati 500 €, il capitale residuo è 1.500 €. Le cedole
+          sono gli interessi netti già pagati. Il maturato lordo è ancora da liquidare.
+        </HelpTip>
+      </div>
       <small>
-        Il saldo iniziale del conto deve comprendere il capitale ancora vincolato e le cedole incassate. Le
-        operazioni precedenti non generano nuovi movimenti.
+        Controlla la stima con i dati della banca. Le cedole già incassate sono indicate per memoria e non
+        generano nuovi movimenti.
       </small>
-      <Fields>
-        <Num
-          unit="€"
-          optional
-          min={0.01}
-          label="Capitale residuo nominale"
-          value={o.remaining}
-          set={(n) => set({ remaining: Number.isNaN(n) ? undefined : n })}
-        />
-        <label>
-          Ultima liquidazione effettuata
-          <input
-            type="date"
-            min={item.start}
-            max={last}
-            value={o.lastPaid ?? ''}
-            onChange={(e) => set({ lastPaid: e.target.value || undefined })}
-          />
-        </label>
-        <Num
-          unit="€"
-          optional
-          label="Cedole nette già incassate"
-          value={o.paid}
-          set={(n) => set({ paid: Number.isNaN(n) ? undefined : n })}
-        />
-        {item.interval !== -1 && (
-          <Num
-            unit="€"
-            optional
-            label="Interessi lordi maturati e non liquidati"
-            value={o.gross}
-            set={(n) => set({ gross: Number.isNaN(n) ? undefined : n })}
-          />
-        )}
-      </Fields>
-      <small>
-        Riporta gli importi riferiti al capitale residuo fino al {date(last)} incluso. Lascia vuoti i dati da
-        stimare secondo il contratto. Zero sostituisce la stima.
-      </small>
-      <details>
-        <summary>Svincoli precedenti ({prior.length})</summary>
-        {prior.map((e) => (
-          <div key={e.date} className="between">
-            <span>
-              {date(offsetDays(e.date, item.notice))} · {amount(e.value)}
-            </span>
-            <button
-              type="button"
-              className="icon danger"
-              aria-label="Rimuovi svincolo precedente"
-              onClick={() => exits(prior.filter((x) => x !== e))}
-            >
-              <Trash2 />
-            </button>
-          </div>
-        ))}
-        <Fields>
-          <label>
-            Data effettiva di svincolo
-            <input type="date" value={when} onChange={(e) => select(e.target.value)} />
-          </label>
-          <Num label="Importo svincolato" optional unit="€" value={value || undefined} set={setValue} />
-        </Fields>
-        <button
-          type="button"
-          disabled={
-            !value ||
-            !when ||
-            when > last ||
-            when <= item.start ||
-            offsetDays(when, -item.notice) < item.start ||
-            prior.some((e) => offsetDays(e.date, item.notice) === when)
-          }
-          onClick={() => {
-            exits([...prior, { date: offsetDays(when, -item.notice), value }])
-            setValue(0)
-          }}
-        >
-          Aggiungi svincolo precedente
-        </button>
-        <small>
-          Inserisci la data in cui la banca ha restituito la somma. Il preavviso deve rientrare nella durata
-          del contratto.
-        </small>
-      </details>
       {estimate && (
         <div className="cf-note stack">
           <div className="between">Capitale vincolato {amount(estimate.base)}</div>
@@ -697,6 +617,101 @@ function OpeningFields({ item, patch }: { item: Lock; patch: (s: Partial<Lock>) 
           <div className="between">Maturato lordo {amount(Math.round(estimate.pending))}</div>
         </div>
       )}
+      <details
+        open={o.remaining !== undefined || !!o.lastPaid || o.paid !== undefined || o.gross !== undefined}
+      >
+        <summary>Rettifica importi calcolati</summary>
+        <div className="stack">
+          <Fields>
+            <Num
+              unit="€"
+              optional
+              min={0.01}
+              label="Capitale residuo nominale"
+              value={o.remaining}
+              set={(n) => set({ remaining: Number.isNaN(n) ? undefined : n })}
+            />
+            <label>
+              Ultima liquidazione effettuata
+              <input
+                type="date"
+                min={item.start}
+                max={last}
+                value={o.lastPaid ?? ''}
+                onChange={(e) => set({ lastPaid: e.target.value || undefined })}
+              />
+            </label>
+            <Num
+              unit="€"
+              optional
+              label="Cedole nette già incassate"
+              value={o.paid}
+              set={(n) => set({ paid: Number.isNaN(n) ? undefined : n })}
+            />
+            {item.interval !== -1 && (
+              <Num
+                unit="€"
+                optional
+                label="Interessi lordi maturati e non liquidati"
+                value={o.gross}
+                set={(n) => set({ gross: Number.isNaN(n) ? undefined : n })}
+              />
+            )}
+          </Fields>
+          <small>
+            Riporta gli importi riferiti al capitale residuo fino al {date(last)} incluso. Lascia vuoti i dati
+            da stimare secondo il contratto. Zero sostituisce la stima.
+          </small>
+        </div>
+      </details>
+      <details open={prior.length > 0}>
+        <summary>Svincoli precedenti ({prior.length})</summary>
+        <div className="stack">
+          {prior.map((e) => (
+            <div key={e.date} className="between">
+              <span>
+                {date(offsetDays(e.date, item.notice))} · {amount(e.value)}
+              </span>
+              <button
+                type="button"
+                className="icon danger"
+                aria-label="Rimuovi svincolo precedente"
+                onClick={() => exits(prior.filter((x) => x !== e))}
+              >
+                <Trash2 />
+              </button>
+            </div>
+          ))}
+          <Fields>
+            <label>
+              Data effettiva di svincolo
+              <input type="date" value={when} onChange={(e) => select(e.target.value)} />
+            </label>
+            <Num label="Importo svincolato" optional unit="€" value={value || undefined} set={setValue} />
+          </Fields>
+          <button
+            type="button"
+            disabled={
+              !value ||
+              !when ||
+              when > last ||
+              when <= item.start ||
+              offsetDays(when, -item.notice) < item.start ||
+              prior.some((e) => offsetDays(e.date, item.notice) === when)
+            }
+            onClick={() => {
+              exits([...prior, { date: offsetDays(when, -item.notice), value }])
+              setValue(0)
+            }}
+          >
+            Aggiungi svincolo precedente
+          </button>
+          <small>
+            Inserisci la data in cui la banca ha restituito la somma. Il preavviso deve rientrare nella durata
+            del contratto.
+          </small>
+        </div>
+      </details>
     </section>
   )
 }
@@ -1005,8 +1020,19 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
                       )
                     }}
                   />
-                  Vincolo già attivo al saldo iniziale
+                  Vincolo già attivo al saldo iniziale del {date(account.start)}
                 </label>
+                <div className="fin-row fin-nowrap">
+                  <small>
+                    Seleziona se il vincolo è iniziato prima del {date(account.start)} ed era ancora attivo
+                    quel giorno. Cashflow calcola anche gli interessi precedenti. Il capitale fa già parte del
+                    saldo del conto e non viene aggiunto di nuovo.
+                  </small>
+                  <HelpTip label="Vincolo preesistente">
+                    Se segui il conto dal 1° gennaio e il vincolo è iniziato in ottobre, seleziona la casella
+                    e indica la decorrenza di ottobre. Se inizia il 1° gennaio, lascia la casella vuota.
+                  </HelpTip>
+                </div>
                 <Fields>
                   <label>
                     Nome del vincolo
@@ -1101,7 +1127,6 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
                   </small>
                 )}
                 <small>Gli interessi maturano dalla decorrenza fino al giorno prima della scadenza.</small>
-                {item.opening && <OpeningFields item={item} patch={patch} />}
               </>
             ) : (
               <small>
@@ -1144,6 +1169,7 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
                 ) : (
                   <RateFields item={item} patch={patch} />
                 )}
+                {lock && item.opening && <OpeningFields item={item} patch={patch} />}
                 <label>
                   Note contrattuali
                   <textarea

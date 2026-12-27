@@ -14,6 +14,8 @@
 
 Esempio con valori inventati. Con 500 € sul conto e 10 quote già possedute a un costo medio di 90 €, una quotazione di 100 € porta il totale a 1.500 €. Comprando altre 2 quote a 100 € con 1,50 € di commissioni, la liquidità scende a 298,50 € e i titoli valgono 1.200 €. La spesa è 1,50 €.
 
+In **Patrimonio netto**, la liquidità del broker è in **Conti e carte**. Sotto, **Titoli inclusi nelle attività** mostra il valore dei soli titoli per portafoglio alla data selezionata. **Al costo** indica che manca una quotazione. Evita di aggiungere il totale del portafoglio come attività manuale.
+
 ## Prezzi automatici facoltativi
 
 Configura sul server una chiave personale. I Compose inclusi inoltrano già queste variabili. Se usi un tuo stack, aggiungi sotto `services.cashflow.environment` la sola riga del servizio scelto e ricrea il container.

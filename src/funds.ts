@@ -80,7 +80,7 @@ export function reservedByDay(data: Data, account: string, dates: string[]) {
 }
 
 export function linkable(e: Entry, account: string) {
-  return e.account === account && e.sum < 0 && !e.item.investId && !e.item.yieldKey
+  return e.account === account && e.sum < 0 && !e.item.investId && !e.item.yieldKey && !e.item.automaticStamp
 }
 export function validateFunds(data: Data) {
   const used = new Map<string, number>()

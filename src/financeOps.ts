@@ -19,7 +19,9 @@ export function updateCardTerms(card: Card, next: CardTerms): Card {
     current.account === next.account &&
     current.close === next.close &&
     current.pay === next.pay &&
-    current.limit === next.limit
+    current.limit === next.limit &&
+    current.stamp?.amount === next.stamp?.amount &&
+    current.stamp?.threshold === next.stamp?.threshold
   )
     return card
   const kept = (card.changes ?? []).filter((t) => t.start !== start)

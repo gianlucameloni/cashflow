@@ -155,7 +155,11 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                   <button
                     className="lineitem"
                     key={l.item.id + l.date}
-                    onClick={() => form({ move: l.item, date: l.date })}
+                    onClick={() =>
+                      l.item.automaticStamp
+                        ? props.go('cards', l.item.account)
+                        : form({ move: l.item, date: l.date })
+                    }
                   >
                     <span>
                       {labelDate(l.date)} · {l.item.name}
@@ -168,7 +172,13 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
           </div>
         ))}
         {r.purchases.map((p) => (
-          <button key={p.item.id} className="lineitem" onClick={() => form({ move: p.item, date: r.date })}>
+          <button
+            key={p.item.id}
+            className="lineitem"
+            onClick={() =>
+              p.item.automaticStamp ? props.go('cards', p.item.account) : form({ move: p.item, date: r.date })
+            }
+          >
             <CreditCard />
             <span>
               {p.item.name}

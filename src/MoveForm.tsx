@@ -4,7 +4,17 @@ import { Plus, Trash2 } from 'lucide-react'
 import type { Props, Move, Frequency } from './types'
 import { Timing } from './Booking'
 import { bookingDate, ruleFor, stateAt, changeState } from './posting'
-import { cardCycle, cardAt, statementId, cents, money, occurrences, today, uid } from './model'
+import {
+  isStatementDuty,
+  cardCycle,
+  cardAt,
+  statementId,
+  cents,
+  money,
+  occurrences,
+  today,
+  uid,
+} from './model'
 import { Modal, PrivateInput, ScreenContext } from './ui'
 import {
   addCategories,
@@ -379,6 +389,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
     void commit({
       ...draft,
       posting: Object.values(posting).some((v) => v !== undefined) ? posting : undefined,
+      statementDuty: card && kind === 'expense' ? draft.statementDuty : undefined,
       valueDate: card || frequency ? undefined : draft.valueDate,
       kind,
       status,
@@ -587,6 +598,16 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
               </label>
             )}
           </>
+        )}
+        {card && kind === 'expense' && (original?.stamp || original?.changes?.some((t) => t.stamp)) && (
+          <label className="fin-check">
+            <input
+              type="checkbox"
+              checked={isStatementDuty(draft)}
+              onChange={(e) => patch({ statementDuty: e.target.checked })}
+            />
+            Bollo già addebitato per questo estratto conto
+          </label>
         )}
         <label>
           {recurring ? 'Stato a ogni scadenza' : 'Stato'}
