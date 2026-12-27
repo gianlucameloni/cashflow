@@ -1,3 +1,4 @@
+import { accountOptions } from './accountOptions'
 import { useContext, useState, useMemo, type FormEvent, type ReactNode } from 'react'
 import { CalendarDays, LockKeyhole, Plus, Trash2, Pencil } from 'lucide-react'
 import type { Data, Props, Account } from './types'
@@ -961,7 +962,12 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
             {!dated && (
               <Accounts
                 label="Conto"
-                accounts={data.accounts}
+                accounts={data.accounts.filter(
+                  (a) =>
+                    duty ||
+                    (editing && a.id === initial.account) ||
+                    accountOptions(data, a)[lock ? 'locks' : 'rates'],
+                )}
                 initial={item.account}
                 onChange={(id) => {
                   const a = data.accounts.find((a) => a.id === id)!
@@ -1540,7 +1546,8 @@ export function Terms(props: Props) {
   const [exit, withdraw] = useState<Lock>()
   const locks = page === 'locks'
   const valid = data.accounts.filter((a) => a.kind !== 'cash' && !a.archived)
-  const first = valid.find((a) => a.id === props.focusAccount) ?? valid[0]
+  const eligible = valid.filter((a) => accountOptions(data, a)[locks ? 'locks' : 'rates'])
+  const first = eligible.find((a) => a.id === props.focusAccount) ?? eligible[0]
   const remove = (item: Item) => {
     if (
       confirm(
@@ -1561,11 +1568,15 @@ export function Terms(props: Props) {
         <div>
           <h2>{locks ? 'Capitale vincolato' : 'Condizioni per conto'}</h2>
           <p>
-            {!first
+            {!valid.length
               ? 'Aggiungi o riattiva un conto corrente o un conto deposito per configurare tassi e vincoli.'
-              : locks
-                ? 'Le somme impegnate restano nel patrimonio. Puoi simulare uno svincolo prima di registrarlo.'
-                : 'Configura il tasso sulla liquidità libera e il bollo sull’intero conto.'}
+              : !first
+                ? locks
+                  ? 'Per aggiungere un vincolo, attiva Vincoli nella modifica del conto.'
+                  : 'Per aggiungere un tasso, attiva Remunerazione nella modifica del conto. Puoi comunque configurare bollo e commissioni.'
+                : locks
+                  ? 'Le somme impegnate restano nel patrimonio. Puoi simulare uno svincolo prima di registrarlo.'
+                  : 'Configura il tasso sulla liquidità libera e il bollo sull’intero conto.'}
           </p>
         </div>
         <div className="row">
@@ -1579,7 +1590,7 @@ export function Terms(props: Props) {
             </button>
           ) : (
             <button className="primary" onClick={() => go('accounts')}>
-              Aggiungi un conto
+              {valid.length ? 'Gestisci conti' : 'Aggiungi un conto'}
             </button>
           )}
         </div>
@@ -1607,6 +1618,7 @@ export function Terms(props: Props) {
         [...data.accounts]
           .sort((a, b) => Number(b.id === props.focusAccount) - Number(a.id === props.focusAccount))
           .map((a) => {
+            const canAddRate = !a.archived && accountOptions(data, a).rates
             const rates = (data.rates ?? []).filter((t) => t.account === a.id)
             const duties = (data.duties ?? []).filter((t) => t.account === a.id)
             if ((a.archived || a.kind === 'cash') && !rates.length && !duties.length) return null
@@ -1624,23 +1636,25 @@ export function Terms(props: Props) {
                           : 'Conto corrente'}
                   </small>
                 </div>
-                <div className="grid2">
-                  <div className="stack">
-                    <div className="between">
-                      <h3>Interessi sulla giacenza</h3>
-                      {!a.archived && (
-                        <button onClick={() => edit(newItem('rates', a, props.baselineDate))}>
-                          <Plus />
-                          Tasso
-                        </button>
+                <div className={canAddRate || rates.length ? 'grid2' : 'stack'}>
+                  {(canAddRate || rates.length > 0) && (
+                    <div className="stack">
+                      <div className="between">
+                        <h3>Interessi sulla giacenza</h3>
+                        {canAddRate && (
+                          <button onClick={() => edit(newItem('rates', a, props.baselineDate))}>
+                            <Plus />
+                            Tasso
+                          </button>
+                        )}
+                      </div>
+                      {rates.length ? (
+                        <History terms={rates} edit={edit} remove={remove} />
+                      ) : (
+                        <p>Nessun tasso impostato.</p>
                       )}
                     </div>
-                    {rates.length ? (
-                      <History terms={rates} edit={edit} remove={remove} />
-                    ) : (
-                      <p>Nessun tasso impostato.</p>
-                    )}
-                  </div>
+                  )}
                   <div className="stack">
                     <div className="between">
                       <h3>Bollo e commissioni</h3>

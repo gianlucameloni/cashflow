@@ -54,6 +54,9 @@ async function open(page: Page) {
   async function account(name: string, date: string, value: string) {
     await page.getByRole('button', { name: 'Nuovo conto', exact: true }).click()
     await expect(dialog.getByLabel('Data saldo iniziale')).toHaveValue('2025-02-14')
+    await expect(dialog.getByLabel('Remunerazione')).not.toBeChecked()
+    await expect(dialog.getByLabel('Vincoli')).not.toBeChecked()
+    if (name === 'Riserva') await dialog.getByLabel('Vincoli').check()
     await dialog.getByLabel('Nome', { exact: true }).fill(name)
     await dialog.getByLabel('Data saldo iniziale').fill(date)
     await dialog.getByLabel('Saldo iniziale (€)').fill(value)
@@ -99,6 +102,7 @@ test('la procedura salva una volta sola e conserva movimenti e date dei singoli 
   expect(archive.version).toBe(1)
   const d = archive.data
   expect(d.baselineDate).toBe('2025-02-14')
+  expect(d.accounts.find((a) => a.name === 'Riserva')?.allowLocks).toBe(true)
   expect(d.accounts.map((a) => a.start)).toEqual(['2025-01-01', '2025-02-14', '2025-02-20'])
   expect(d.moves.map((m) => m.id)).toEqual(['food'])
   expect(entries(d, '2025-02-01', '2025-02-28')).toEqual([])

@@ -5,6 +5,8 @@ export type Account = {
   start: string
   value: number
   bank?: string
+  allowRates?: boolean
+  allowLocks?: boolean
   color?: string
   min?: number
   iban?: string
