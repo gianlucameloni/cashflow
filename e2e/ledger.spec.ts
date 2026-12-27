@@ -541,3 +541,25 @@ test('il report rispetta la data del conto filtrato e conserva il periodo richie
   await instrument.selectOption('bank')
   await expect(page.getByText(/Dati disponibili dal/)).toHaveCount(0)
 })
+
+test('il tooltip della liquidità futura mostra la previsione a zero e omette il saldo assente', async ({
+  archive,
+  page,
+}) => {
+  await archive.write({ ...blank(), accounts: [{ ...account, value: 0 }] })
+  // ECharts paints rich-text tooltips on the canvas, outside the accessibility tree.
+  await page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.closest('.hero') && /Saldo|Previsione|€/.test(text)) {
+        this.canvas.dataset.drawn = (this.canvas.dataset.drawn ?? '') + text + '\n'
+      }
+      return draw.call(this, text, ...args)
+    }
+  })
+  await visit(page, archive, 'home', start)
+  const chart = page.locator('.hero canvas').first()
+  await chart.hover()
+  await expect(chart).toHaveAttribute('data-drawn', /Previsione\s*0,00\s*€/)
+  expect(await chart.getAttribute('data-drawn')).not.toMatch(/Saldo|NaN/)
+})

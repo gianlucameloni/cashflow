@@ -33,6 +33,20 @@ export function timeline(data: Data, from: string, to: string, account = '', act
     result.push(...forecast(data, m, account, actual).rows.filter((r) => r.date >= from && r.date <= to))
   return result
 }
+type TrendPoint = {
+  axisValueLabel: string
+  marker: string
+  seriesName: string
+  value: number | null
+}
+
+function trendTooltip(points: TrendPoint[]) {
+  const lines = points.flatMap(({ marker, seriesName, value }) =>
+    value !== null && Number.isFinite(value) ? [marker + ' ' + seriesName + '   ' + money(value)] : [],
+  )
+  return lines.length ? [points[0].axisValueLabel, ...lines].join('\n') : ''
+}
+
 export function Trend({
   rows,
   alternative,
@@ -72,7 +86,7 @@ export function Trend({
       height={hero ? 208 : 280}
       option={{
         grid: { top: 18, left: 6, right: 25, bottom: 3, containLabel: true },
-        tooltip: { trigger: 'axis', valueFormatter: money },
+        tooltip: { trigger: 'axis', formatter: trendTooltip },
         xAxis: {
           type: 'category',
           data: rows.map((r) => labelDate(r.date)),
