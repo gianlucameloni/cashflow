@@ -442,6 +442,6 @@ fieldset.fin-fields {
   min-width: 44px;
   min-height: 44px;
 }
-.fin-bank-grid > .fin-stack {
+.fin-account {
   grid-template-columns: minmax(0, 1fr);
 }

@@ -850,7 +850,7 @@ export function Wallets(props: Props) {
           const options = accountOptions(data, a)
           return (
             <section
-              className="panel fin-stack"
+              className="panel fin-stack fin-account"
               key={a.id}
               tabIndex={-1}
               ref={a.id === props.focusAccount ? target : undefined}
