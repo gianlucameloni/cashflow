@@ -205,3 +205,24 @@ it('on release, remunerates the destination instead of the source regardless of 
     expect(days.find((x) => x.account === 'b')?.eligible).toBe(400000)
   }
 })
+
+it('separa preavviso, uscita dal deposito e accredito sul conto', () => {
+  const d = ledger({
+    locks: [
+      {
+        ...lock,
+        destination: 'b',
+        transferDays: 2,
+        notice: 2,
+        exits: [{ date: '2024-01-28', value: 100000 }],
+      },
+    ],
+  })
+  const jan = forecast(d, '2024-01', '', true).rows
+  expect(jan[28].locked?.a).toBe(400000)
+  expect(jan[29]).toMatchObject({ total: 900000, transit: 100000, balances: { b: 0 } })
+  const feb = forecast(d, '2024-02', '', true).rows
+  expect(feb[0]).toMatchObject({ transit: 300000, balances: { a: 600000, b: 100000 } })
+  expect(feb[2]).toMatchObject({ total: 1000000, balances: { b: 400000 } })
+  expect(feb[2].transit).toBeUndefined()
+})

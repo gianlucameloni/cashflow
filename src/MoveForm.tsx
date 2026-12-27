@@ -2,7 +2,9 @@ import { fundAt, validateFunds } from './funds'
 import { useContext, useState, type FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Props, Move, Frequency } from './types'
-import { billing, cardAt, statementId, cents, money, occurrences, today, uid } from './model'
+import { Timing } from './Booking'
+import { bookingDate, ruleFor, stateAt, changeState } from './posting'
+import { cardCycle, cardAt, statementId, cents, money, occurrences, today, uid } from './model'
 import { Modal, PrivateInput, ScreenContext } from './ui'
 import {
   addCategories,
@@ -34,7 +36,12 @@ export const kindNames = {
   transfer: 'Giroconto',
   adjustment: 'Rettifica',
 }
-export const statusNames = { confirmed: 'Confermato', planned: 'Previsto', cancelled: 'Annullato' }
+export const statusNames = {
+  confirmed: 'Contabilizzato',
+  pending: 'In attesa',
+  planned: 'Previsto',
+  cancelled: 'Annullato',
+}
 export const periods: Record<Frequency, string> = {
   daily: 'giorni',
   weekly: 'settimane',
@@ -122,7 +129,13 @@ export function MoveForm(props: FormProps) {
       : props.recurring
         ? 'Nuova ricorrenza'
         : 'Nuovo movimento'
-  const source = props.source ?? data.accounts.find((a) => !a.archived)?.id ?? ''
+  const source =
+    props.source ??
+    [...data.accounts, ...data.cards].find(
+      (a) => a.id === data.booking?.preferred && !a.archived && a.start <= date,
+    )?.id ??
+    data.accounts.find((a) => !a.archived)?.id ??
+    ''
   let init: Move = move ?? {
     id: uid(),
     name: '',
@@ -133,7 +146,14 @@ export function MoveForm(props: FormProps) {
     frequency: props.recurring ? 'monthly' : undefined,
   }
   if (duplicate)
-    init = { ...asSingle(init, today()), batch: undefined, yieldKey: undefined, valueDate: undefined }
+    init = {
+      ...asSingle(init, today()),
+      posting: undefined,
+      status: undefined,
+      batch: undefined,
+      yieldKey: undefined,
+      valueDate: undefined,
+    }
   if (scope !== 'series' && pivot) init = { ...init, start: pivot }
   return (
     <Modal title={title} onClose={onClose}>
@@ -206,12 +226,59 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
   const split = !simple && parts.length > 0
   const delta = cents(value) - parts.reduce((sum, p) => sum + cents(p.value), 0)
   const patch = (p: Partial<Move>) => setDraft({ ...draft, ...p })
-  const cycle = card && draft.start ? billing(card, draft.start) : undefined
+  const defaults = ruleFor(data, draft.account)
+  const recurring = !!frequency && scope !== 'one'
+  const defaultStatus =
+    kind === 'adjustment' || move
+      ? 'confirmed'
+      : kind === 'income' || kind === 'refund'
+        ? defaults.incoming
+        : defaults.outgoing
+  const status = draft.status ?? (draft.start > today() && !frequency ? 'planned' : defaultStatus)
+  const posting = { ...draft.posting }
+  if (!move && !draft.posting && status === 'pending' && defaults.days !== undefined) {
+    posting.days = defaults.days
+    posting.weekdays = defaults.weekdays
+  }
+  if (card && !move && defaults.byBooking) posting.byBooking = true
+  if (!card) delete posting.byBooking
+  if (!transfer || recurring) delete posting.arrival
+  if (recurring) {
+    delete posting.date
+    delete posting.origin
+  }
+  const current = { ...draft, status, posting, frequency: recurring ? frequency : undefined }
+  const due = bookingDate(current, draft.start)
+  const settled =
+    status === 'pending' &&
+    !recurring &&
+    !!due &&
+    due <= today() &&
+    draft.start <= today() &&
+    !!move &&
+    move.status === 'pending' &&
+    draft.posting === init.posting
+  const cycle = original && draft.start ? cardCycle(original, current, draft.start) : undefined
   const payment =
     card && cycle
       ? (data.payments[statementId(original!, draft.start, cycle.close)]?.date ?? cycle.pay)
       : undefined
-  const status = draft.status ?? (draft.start > today() && !frequency ? 'planned' : 'confirmed')
+  const last =
+    !move && data.booking?.suggest && draft.name.trim().length >= 3 && kind === 'expense'
+      ? data.moves
+          .filter(
+            (m) =>
+              m.name.toLowerCase() === draft.name.trim().toLowerCase() &&
+              m.value < 0 &&
+              !m.to &&
+              !m.splits &&
+              !m.frequency &&
+              !m.investId &&
+              stateAt(m, m.start, today()) === 'confirmed' &&
+              sources.some((a) => a.id === m.account && !a.archived && a.start <= draft.start),
+          )
+          .sort((a, b) => b.start.localeCompare(a.start))[0]
+      : undefined
   const [fundId, chooseFund] = useState('')
   const [portion, setPortion] = useState('')
   const funds =
@@ -280,6 +347,8 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
       return setError('Seleziona un secondo conto per il giroconto.')
     if (transfer && destinations.some((a) => a.id === draft.to && a.start > draft.start))
       return setError('La data precede il saldo iniziale del conto di destinazione.')
+    if (posting.arrival && posting.arrival < (due ?? draft.start))
+      return setError('L’accredito non può precedere l’addebito.')
     if (scope === 'future' && draft.start < date)
       return setError('Per cambiare le date precedenti modifica tutta la serie.')
     const sign = transfer || kind === 'expense' ? -1 : 1
@@ -309,6 +378,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
     }
     void commit({
       ...draft,
+      posting: Object.values(posting).some((v) => v !== undefined) ? posting : undefined,
       valueDate: card || frequency ? undefined : draft.valueDate,
       kind,
       status,
@@ -404,6 +474,15 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
             placeholder="Es. Spesa settimanale"
           />
         </label>
+        {last && (draft.account !== last.account || draft.category !== last.category) && (
+          <button
+            className="fin-wide"
+            type="button"
+            onClick={() => patch({ account: last.account, category: last.category })}
+          >
+            Usa come l’ultima volta · {sources.find((a) => a.id === last.account)?.name} · {last.category}
+          </button>
+        )}
         {blocked && (
           <p className="fin-wide" role="status">
             {!sources.length
@@ -457,7 +536,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
           />
         </label>
 
-        {card && payment && (
+        {card && payment && due && (
           <span className="fin-sub fin-wide">
             Addebito previsto il {pretty(payment)} su {data.accounts.find((a) => a.id === card.account)?.name}
           </span>
@@ -510,15 +589,65 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
           </>
         )}
         <label>
-          Stato
-          <select value={status} onChange={(e) => patch({ status: e.target.value as Move['status'] })}>
+          {recurring ? 'Stato a ogni scadenza' : 'Stato'}
+          <select
+            disabled={!!draft.yieldKey}
+            value={settled ? 'confirmed' : status}
+            onChange={(e) => {
+              const choice = e.target.value as Move['status']
+              const updated = changeState(current, draft.start, choice, today())
+              if (choice === 'pending' && (settled || (move && status === 'confirmed')))
+                updated.posting = { ...updated.posting, days: undefined }
+              else if (choice === 'pending' && defaults.days !== undefined)
+                updated.posting = { ...updated.posting, days: defaults.days, weekdays: defaults.weekdays }
+              patch({ status: choice, posting: updated.posting })
+            }}
+          >
             {Object.entries(statusNames).map(([v, n]) => (
               <option key={v} value={v}>
-                {n}
+                {recurring && v === 'planned' ? 'Previsto · attendi conferma' : n}
               </option>
             ))}
           </select>
         </label>
+        {status === 'pending' && !settled && (
+          <Timing item={current} rule={defaults} change={(posting) => patch({ posting })} />
+        )}
+        {settled && (
+          <small>
+            Contabilizzato automaticamente il {pretty(due!)}. Se torni in attesa, il timer si ferma.
+          </small>
+        )}
+        {status === 'confirmed' && !recurring && !draft.yieldKey && !draft.investId && (
+          <label>
+            Data contabile (facoltativa)
+            <input
+              type="date"
+              min={draft.start}
+              max={draft.start > today() ? draft.start : today()}
+              value={posting.date ?? ''}
+              onChange={(e) =>
+                patch({ posting: { ...posting, date: e.target.value || undefined, origin: 'manual' } })
+              }
+            />
+            <small>Se vuota coincide con la data dell’operazione.</small>
+          </label>
+        )}
+        {transfer && !recurring && (
+          <label>
+            Data accredito (facoltativa)
+            <input
+              type="date"
+              min={due ?? draft.start}
+              value={posting.arrival ?? ''}
+              onChange={(e) => patch({ posting: { ...posting, arrival: e.target.value || undefined } })}
+            />
+            <small>Se successiva all’addebito, il denaro resta in transito fino all’arrivo.</small>
+          </label>
+        )}
+        {card && (
+          <small>Estratto in base alla data di {posting.byBooking ? 'contabilizzazione' : 'acquisto'}.</small>
+        )}
         {!simple && (
           <div className="fin-wide fin-stack">
             {parts.map((p, i) => (

@@ -55,6 +55,7 @@ export type Lock = RateBase & {
   renewUntil?: string
   release: 'none' | 'full' | 'partial'
   notice: number
+  transferDays?: number
   residual?: number
   fixed?: number
   percent?: number
@@ -64,6 +65,7 @@ export type Lock = RateBase & {
   exits?: Exit[]
 }
 export type YieldEvent = {
+  arrival?: string
   key: string
   date: string
   account: string

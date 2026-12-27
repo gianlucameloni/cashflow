@@ -1,3 +1,4 @@
+import { pendingEntries } from './model'
 import { book, cents as tradeAmount } from './invest'
 import { chartText } from './ReportChart'
 import { notificationCenter } from './alerts'
@@ -141,7 +142,7 @@ export function Dashboard({
   openDay,
 }: Props & { showDemo: () => void; openDay: (date: string) => void }) {
   const { visible, controls } = useWidgets()
-  const count = useMemo(() => notificationCenter(data).alerts.length, [data])
+  const count = useMemo(() => notificationCenter(data).alerts.length, [data, today()])
   const [range, setRange] = useState(90)
   const now = today(),
     m = now.slice(0, 7),
@@ -253,6 +254,7 @@ export function Dashboard({
     .filter((e) => e.date > now && !e.entry?.item.to)
     .slice(0, 5)
   const end = forecast(data, m).rows.at(-1)!
+  const pending = pendingEntries(data, now)
   return (
     <div className="stack">
       <Warning rows={future} data={data} />
@@ -339,7 +341,8 @@ export function Dashboard({
             Libera <b className="amount">{money(actual.available ?? actual.total)}</b>
           </div>
           <div>
-            Vincolata <b className="amount">{money(actual.total - (actual.available ?? actual.total))}</b>
+            Vincolata{' '}
+            <b className="amount">{money(Object.values(actual.locked ?? {}).reduce((n, x) => n + x, 0))}</b>
           </div>
           <div>
             Interessi netti da incassare <b className="amount">{money(actual.accrued ?? 0)}</b>
@@ -349,6 +352,27 @@ export function Dashboard({
           </button>
         </section>
       ) : null}
+      {(!!pending.length || !!actual.transit) && (
+        <section className="panel fin-stack">
+          <div className="fin-between">
+            <h2>Disponibile stimato</h2>
+            <strong className="amount">{money(actual.available ?? actual.total)}</strong>
+          </div>
+          <small>
+            Saldo contabile al netto di vincoli e uscite in attesa, prima degli addebiti delle carte.
+          </small>
+          {!!actual.transit && (
+            <div className="fin-between">
+              In transito <b className="amount">{money(actual.transit)}</b>
+            </div>
+          )}
+          {!!pending.length && (
+            <button onClick={() => go('moves', '@pending')}>
+              {pending.length} {pending.length === 1 ? 'operazione' : 'operazioni'} in attesa <ArrowRight />
+            </button>
+          )}
+        </section>
+      )}
       <div className="dashboard">
         {visible('trend') && (
           <section className="hero">
@@ -385,13 +409,18 @@ export function Dashboard({
             {data.accounts
               .filter((a) => !a.archived)
               .map((a) => (
-                <button className="lineitem" key={a.id} onClick={() => go('accounts')}>
+                <button className="lineitem" key={a.id} onClick={() => go('accounts', a.id)}>
                   <i className="tile" style={{ color: a.color, background: a.color + '18' }}>
                     <Landmark />
                   </i>
                   <span>
                     {a.name}
                     <small>{a.bank}</small>
+                    {actual.pending?.[a.id] && (
+                      <small>
+                        Disponibile <b className="amount">{money(actual.free![a.id])}</b> · Contabile
+                      </small>
+                    )}
                   </span>
                   <b className="amount">{money(actual.balances[a.id])}</b>
                 </button>

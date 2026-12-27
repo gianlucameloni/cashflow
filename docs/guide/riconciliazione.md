@@ -2,13 +2,15 @@
 
 ## Verifica un conto
 
-In **Riconciliazione**, seleziona un conto e inserisci la data e il saldo contabile di fine giornata dell’estratto. Cashflow confronta quel valore con il saldo calcolato dai movimenti confermati e dagli addebiti carta. Lo scarto è il saldo della banca meno quello di Cashflow.
+In **Riconciliazione**, seleziona un conto e inserisci la data e il saldo contabile di fine giornata dell’estratto. Cashflow confronta quel valore con il saldo calcolato dai movimenti contabilizzati alla data scelta e dagli addebiti carta. Lo scarto è il saldo della banca meno quello di Cashflow.
 
 **Salva confronto** memorizza il riferimento nel backup JSON senza cambiare disponibilità, spese o patrimonio. Se correggi un vecchio movimento, gli scarti vengono ricalcolati. Due importi uguali possono comunque nascondere errori che si compensano. Verifica anche le singole righe. Dopo 31 giorni il confronto viene segnalato come da aggiornare.
 
 In **Conti → Rettifica saldo…** puoi registrare una rettifica se, dopo le verifiche, resta uno scarto. Questa azione cambia il saldo e il patrimonio, esclude la rettifica dalle spese e salva il riferimento. Per rimuovere soltanto un riferimento usa **Rimuovi** in Riconciliazione.
 
 ## Importa l’estratto
+
+Se hai già registrato una spesa in attesa, verifica la proposta **Abbina e contabilizza** anche quando la data automatica è passata. La [data di acquisto](contabilizzazione.md) resta invariata. Il saldo segue la data dell’estratto.
 
 Scegli **Importa estratto conto** oppure **Dati e backup**. Verifica il conto o la carta, poi scegli un CSV con intestazioni univoche, importi in euro e segno negativo per gli addebiti. Il limite è 2 MB per file. Le mappature delle colonne vengono conservate nel browser per singolo conto, carta o portafoglio.
 

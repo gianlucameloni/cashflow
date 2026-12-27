@@ -164,6 +164,7 @@ function EditorForm({
           portfolio,
           date: day,
           kind,
+          settlement: kind === 'opening' ? undefined : get('settlement') || undefined,
           quantity: kind === 'dividend' ? 0 : decimal(get('quantity')),
           price: kind === 'transfer' ? 0 : decimal(get('price'), kind === 'dividend' ? 2 : 6),
           fees,
@@ -409,6 +410,8 @@ function EditorForm({
           {key === 'quotes' && num('Prezzo di chiusura (€)', 'price', q?.price)}
           {key === 'trades' && (
             <>
+              {kind !== 'opening' &&
+                field('Regolamento (facoltativo)', 'settlement', t?.settlement, false, 'date')}
               {kind !== 'dividend' && num('Quantità', 'quantity', t?.quantity)}
               {kind !== 'transfer' ? (
                 num(
@@ -652,6 +655,7 @@ export function Operations(props: Props & { section: string }) {
           <>
             {portfolio(t.portfolio).name}
             {t.to && ' → ' + portfolio(t.to).name} · {pretty(t.date)}
+            {t.settlement && ' · Regolamento ' + pretty(t.settlement)}
             {t.due && ' · PAC del ' + pretty(t.due)}
             <span className="amount">
               {t.kind !== 'dividend' && (

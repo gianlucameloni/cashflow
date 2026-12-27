@@ -1,5 +1,5 @@
 import { income, spend, splitEntries, sum, wealthAt } from './analytics.js'
-import { forecast, onDay, rawForecast, records, today } from './model.js'
+import { pendingEntries, forecast, onDay, rawForecast, records, today } from './model.js'
 import { hasYield, project } from './yields.js'
 import type { Closing, Data } from './types.js'
 
@@ -17,7 +17,7 @@ export function closing(data: Data, month: string): Closing {
       .map((a) => ({ id: a.id, name: a.name, value: row.balances[a.id] }))
       .sort(byId),
     cardDebt: row.cardDebt,
-    locked: row.total - (row.available ?? row.total),
+    locked: Object.values(row.locked ?? {}).reduce((n, x) => n + x, 0),
     accrued: row.accrued ?? 0,
     income: sum(lines, income),
     spending: sum(lines, spend),
@@ -165,6 +165,8 @@ export function checkClosingUpdate(before: Data, after: Data, reopenFrom?: strin
     const c = next[i]
     if (c.month >= today().slice(0, 7) || (i > 0 && c.month <= next[i - 1].month))
       throw Error('Scegli un mese concluso successivo all’ultima chiusura.')
+    if (pendingEntries(after, onDay(c.month, 31), today()).length)
+      throw Error('Verifica le operazioni in attesa prima di consolidare il mese.')
     if (!equal(c, closing(after, c.month)))
       throw Error('Il riepilogo di chiusura non coincide con i dati del mese ' + c.month + '.')
   }

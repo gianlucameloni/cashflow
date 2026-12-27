@@ -10,10 +10,12 @@ import {
   type Range,
 } from './analytics.js'
 import { book, cashMoves } from './invest.js'
-import { entries, forecast, local, occurrences, shift, today } from './model.js'
+import { ruleFor, afterDays } from './posting.js'
+import { pendingEntries, entries, forecast, local, occurrences, shift, today } from './model.js'
 import type { Data, Row } from './types.js'
 
 export const alertTitles = {
+  pending: 'Operazione ancora in attesa',
   cash: 'Liquidità sotto soglia',
   card: 'Addebito carta',
   budget: 'Soglia di budget raggiunta',
@@ -51,6 +53,18 @@ export function notificationCenter(data: Data, day = today()): Center {
   for (let m = month; m <= horizon.slice(0, 7); m = shift(m, 1)) {
     rows.push(...forecast(data, m).rows.filter((r) => r.date >= day && r.date <= horizon))
   }
+  for (const { item, date } of pendingEntries(data, day)) {
+    const days = ruleFor(data, item.account).remind
+    if (days && afterDays(date, days) <= day)
+      alerts.push({
+        kind: 'pending',
+        date,
+        label: item.name,
+        amount: item.value,
+        action: 'Vedi in attesa',
+        page: 'moves',
+      })
+  }
   const bank = (id: string) => data.accounts.find((a) => a.id === id)?.name ?? ''
   for (const a of data.accounts) {
     if (a.archived) continue
@@ -84,7 +98,7 @@ export function notificationCenter(data: Data, day = today()): Center {
         alerts.push({
           kind: e.kind,
           date: r.date,
-          label: e.name + ' · ' + bank(e.account),
+          label: (e.arrival === r.date ? 'Accredito capitale' : e.name) + ' · ' + bank(e.account),
           amount: e.sum,
           action: 'Scadenziario',
           page: 'maturities',

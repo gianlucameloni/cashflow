@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays } from 'lucide-react'
 import { AccountNotice, Month, labelDate, PrivateInput } from './ui'
-import { MoveForm } from './MoveForm'
+import { bookingDate, stateAt } from './posting'
+import { MoveForm, statusNames } from './MoveForm'
 import { timeline, Trend, Warning } from './Dashboard'
 import { offsetDays } from './analytics'
 import { today, money, forecast, local, cents, uid, onDay } from './model'
@@ -28,6 +29,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
       events: r.events.filter(
         (e) => (!cardId || e.bill?.card.id === cardId) && match(e.sum, e.entry?.item.kind),
       ),
+      reservations: r.reservations?.filter((p) => !cardId && match(p.sum, p.item.kind)),
       purchases: r.purchases.filter((p) => (!cardId || p.card?.id === cardId) && match(p.sum)),
     }
   }
@@ -87,7 +89,30 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
             Torna al mese
           </button>
         )}
-        {!r.events.length && !r.purchases.length && <p>Nessun movimento previsto.</p>}
+        {!r.events.length && !r.purchases.length && !r.reservations?.length && (
+          <p>Nessun movimento previsto.</p>
+        )}
+        {r.reservations?.map((p) => (
+          <button
+            className="lineitem"
+            key={p.item.id}
+            onClick={() => (p.item.investId ? props.go('trades') : form({ date: p.date, move: p.item }))}
+          >
+            <span>
+              {p.item.name}
+              <small>
+                {data.accounts.find((a) => a.id === p.item.account)?.name} · Operazione del giorno ·{' '}
+                {statusNames[stateAt(p.item, p.date, now)]}
+              </small>
+              <small>
+                {bookingDate(p.item, p.date)
+                  ? 'Data contabile ' + labelDate(bookingDate(p.item, p.date)!)
+                  : 'In attesa di conferma'}
+              </small>
+            </span>
+            <b className="amount">{money(p.sum)}</b>
+          </button>
+        ))}
         {r.events.map((e, i) => (
           <div key={i}>
             <button
@@ -99,7 +124,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                     ? props.go('cards')
                     : e.entry?.item.investId
                       ? props.go(e.entry.item.frequency ? 'plans' : 'trades')
-                      : form({ date: e.date, move: e.entry?.item })
+                      : form({ date: e.entry?.date ?? e.date, move: e.entry?.item })
               }
             >
               <span>
@@ -114,9 +139,9 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                       ? e.bill.paid
                         ? 'Pagato'
                         : 'Previsto'
-                      : e.entry?.item.status === 'planned' || e.date > now
-                        ? 'Previsto'
-                        : 'Confermato'}
+                      : e.entry
+                        ? statusNames[stateAt(e.entry.item, e.entry.date, now)]
+                        : 'Previsto'}
                 </small>
               </span>
               <b className={'amount ' + (e.sum < 0 ? 'negative' : 'positive')}>
@@ -148,18 +173,29 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
             <span>
               {p.item.name}
               <small>
-                {p.card?.name} · Addebito {labelDate(p.pay!)}
+                {p.card?.name} · {statusNames[stateAt(p.item, p.date, now)]} ·{' '}
+                {bookingDate(p.item, p.date) ? 'Addebito ' + labelDate(p.pay!) : 'Estratto da definire'}
               </small>
             </span>
             <b className="amount">{money(p.sum)}</b>
           </button>
         ))}
         <div className="stack separated">
+          {!!r.transit && (
+            <div className="fin-between">
+              In transito <b className="amount">{money(r.transit)}</b>
+            </div>
+          )}
           <strong>Saldi previsti a fine giornata</strong>
           {Object.entries(r.balances).map(([id, n]) => (
             <div key={id} className="between muted">
               {data.accounts.find((a) => a.id === id)?.name}
               <b className="amount">{money(n)}</b>
+              {r.pending?.[id] && (
+                <small>
+                  Disponibile <b className="amount">{money(r.free![id])}</b>
+                </small>
+              )}
             </div>
           ))}
           {r.available !== undefined && r.available !== r.total && (
@@ -254,8 +290,15 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
               </button>
             </div>
           )}
-          {list.some((r) => mode === 'Settimana' || r.events.length || r.purchases.length) ? (
-            list.filter((r) => mode === 'Settimana' || r.events.length || r.purchases.length).map(detail)
+          {list.some(
+            (r) => mode === 'Settimana' || r.events.length || r.purchases.length || r.reservations?.length,
+          ) ? (
+            list
+              .filter(
+                (r) =>
+                  mode === 'Settimana' || r.events.length || r.purchases.length || r.reservations?.length,
+              )
+              .map(detail)
           ) : (
             <p>Nessuna operazione nel mese.</p>
           )}
@@ -280,6 +323,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                   aria-description={[
                     net < 0 ? 'Uscite nette' : net > 0 ? 'Entrate nette' : r.events.length ? 'Movimenti' : '',
                     r.purchases.length ? 'Acquisti con carta' : '',
+                    r.reservations?.length ? 'Contabilizzazione separata' : '',
                   ]
                     .filter(Boolean)
                     .join(', ')}
@@ -307,6 +351,11 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                       {net > 0 ? '+' : ''}
                       {money(net)}
                     </b>
+                  )}
+                  {!!r.reservations?.length && (
+                    <span className="badge" title="Contabilizzazione separata">
+                      ◷
+                    </span>
                   )}
                   {!!r.purchases.length && <CreditCard size={14} />}
                   <small className="amount">{money(r.total)}</small>

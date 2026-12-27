@@ -3,6 +3,8 @@ import { Check, Nfc, CreditCard, Landmark, Pencil, Plus, Scale, Wallet } from 'l
 import type { Account, Bill, Card, Data, Move, Props } from './types'
 import {
   billing,
+  cardCycle,
+  pendingEntries,
   cardAt,
   cents,
   forecast,
@@ -50,7 +52,7 @@ function ChangePreview({
   const sample = relevant[0]?.date ?? effective
   const describe = (c: Card) => {
     const terms = cardAt(c, sample)
-    const cycle = billing(c, sample)
+    const cycle = relevant.length ? cardCycle(c, relevant[0].item, sample) : billing(c, sample)
     const payment = data.payments[statementId(c, sample, cycle.close)]
     return (
       data.accounts.find((a) => a.id === terms.account)?.name +
@@ -604,6 +606,7 @@ export function Wallets(props: Props) {
     return () => cancelAnimationFrame(frame)
   }, [props.focusAccount])
   const now = today()
+  const pending = pendingEntries(data, now)
   const current = forecast(data, now.slice(0, 7), '', true)
   const actual = current.rows.find((r) => r.date === now)!
   const plan = forecast(data, month)
@@ -691,9 +694,12 @@ export function Wallets(props: Props) {
           )
           if ('limit' in a) {
             const active = cardAt(a, now)
-            const outstanding = current.bills
-              .filter((b) => b.card.id === a.id && !b.paid)
-              .reduce((s, b) => s - b.sum, 0)
+            const reserved = pending
+              .filter((x) => x.item.account === a.id)
+              .reduce((n, x) => n + Math.max(0, -x.item.value), 0)
+            const outstanding =
+              reserved +
+              current.bills.filter((b) => b.card.id === a.id && !b.paid).reduce((s, b) => s - b.sum, 0)
             const statements = next
               .filter((b) => b.card.id === a.id && (b.close <= end || b.lines.some((l) => l.date <= end)))
               .reverse()
@@ -723,6 +729,17 @@ export function Wallets(props: Props) {
                       {money(outstanding)} / {money(active.limit)}
                     </span>
                   </div>
+                  {!!reserved && (
+                    <div className="fin-between">
+                      <span>Di cui in attesa</span>
+                      <b className="amount">{money(reserved)}</b>
+                    </div>
+                  )}
+                  {!!reserved && (
+                    <div className="fin-between">
+                      Contabilizzato da pagare <b className="amount">{money(outstanding - reserved)}</b>
+                    </div>
+                  )}
                   <div className="fin-meter">
                     <div
                       style={{
@@ -790,6 +807,7 @@ export function Wallets(props: Props) {
             )
           }
           const balance = actual.balances[a.id]
+          const holds = actual.pending?.[a.id]
           const low = plan.rows.find(
             (r) => r.date >= a.start && (r.free?.[a.id] ?? r.balances[a.id]) < (a.min ?? 0),
           )
@@ -813,16 +831,30 @@ export function Wallets(props: Props) {
                 </div>
               </div>
               <div>
-                <div className="fin-sub">Saldo attuale</div>
+                <div className="fin-sub">{holds ? 'Disponibile stimato' : 'Saldo attuale'}</div>
                 <strong className="amount fin-money" style={{ fontSize: '1.85em' }}>
-                  {money(balance)}
+                  {money(holds ? actual.free![a.id] : balance)}
                 </strong>
               </div>
               <div className="fin-between">
                 <span>Previsto al {pretty(end)}</span>
                 <strong className="amount">{money(plan.rows.at(-1)!.balances[a.id])}</strong>
               </div>
-              {actual.locked?.[a.id] ? (
+              {holds && (
+                <>
+                  <div className="fin-between">
+                    Saldo contabile <b className="amount">{money(balance)}</b>
+                  </div>
+                  <div className="fin-between">
+                    Uscite in attesa <b className="amount">{money(-holds.outgoing)}</b>
+                  </div>
+                  <div className="fin-between">
+                    Entrate in attesa <b className="amount">{money(holds.incoming)}</b>
+                  </div>
+                  <button onClick={() => go('moves', '@pending')}>Tutte le operazioni in attesa</button>
+                </>
+              )}
+              {actual.locked?.[a.id] && !holds ? (
                 <div className="fin-between">
                   <span>Di cui liberi</span>
                   <strong className="amount">{money(actual.free![a.id])}</strong>

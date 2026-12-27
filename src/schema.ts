@@ -1,3 +1,4 @@
+import { bookingDate } from './posting.js'
 import { fundSchema, validateFunds } from './funds.js'
 import { investSchema, validateInvest } from './investSchema.js'
 import { yieldFields, validateYields } from './yieldSchema.js'
@@ -15,7 +16,25 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/i),
   opt = text.optional(),
   flag = z.boolean().optional()
 const base = { id, name, start: date, color: color.optional(), archived: flag }
+const delay = z.int().min(0).max(365)
+const initial = z.enum(['pending', 'confirmed'])
+const bookingRule = z.object({
+  outgoing: initial,
+  incoming: initial,
+  days: delay.optional(),
+  weekdays: flag,
+  remind: delay.optional(),
+  byBooking: flag,
+})
 export const schema = z.object({
+  booking: z
+    .object({
+      defaults: bookingRule,
+      instruments: z.record(id, bookingRule),
+      preferred: id.optional(),
+      suggest: flag,
+    })
+    .optional(),
   ...yieldFields,
   funds: z.array(fundSchema).optional(),
   reconciliations: z.array(z.object({ account: id, date, value })).optional(),
@@ -75,7 +94,17 @@ export const schema = z.object({
       to: id.optional(),
       kind: z.enum(['income', 'expense', 'refund', 'transfer', 'adjustment']).optional(),
       cost: z.enum(['fixed', 'variable', 'optional']).optional(),
-      status: z.enum(['planned', 'confirmed', 'cancelled']).optional(),
+      status: z.enum(['planned', 'confirmed', 'cancelled', 'pending']).optional(),
+      posting: z
+        .object({
+          date: date.optional(),
+          days: delay.optional(),
+          weekdays: flag,
+          arrival: date.optional(),
+          origin: z.enum(['manual', 'bank']).optional(),
+          byBooking: flag,
+        })
+        .optional(),
       frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']).optional(),
       anchorDay: day.optional(),
       interval: z.int().min(1).max(999).optional(),
@@ -169,6 +198,16 @@ export function validate(data: Data) {
       throw Error('Verifica la data del pagamento e la carta')
   }
   for (const m of data.moves) {
+    const p = m.posting
+    if (
+      p &&
+      ((p.date && (m.frequency || p.date < m.start || p.days !== undefined)) ||
+        (p.arrival && (!m.to || m.frequency || p.arrival < (bookingDate(m, m.start) ?? m.start))) ||
+        (p.days !== undefined && m.status !== 'pending'))
+    )
+      throw Error('Verifica le date di contabilizzazione e accredito di «' + m.name + '»')
+    if (m.yieldKey && (m.status === 'pending' || p?.date))
+      throw Error('Gestisci la liquidazione nella sezione Rendimenti.')
     const source = banks.get(m.account) ?? cards.get(m.account)
     if (!source || source.start > m.start || (m.end && m.end < m.start))
       throw Error('Verifica le date e lo strumento del movimento «' + m.name + '»')

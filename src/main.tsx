@@ -6,6 +6,7 @@ import {
   Percent,
   LockKeyhole,
   Coins,
+  Clock3,
   CalendarClock,
   Calculator,
   LayoutDashboard,
@@ -52,6 +53,7 @@ import { Trends } from './Trends'
 import { Bell, ArchiveRestore, Scale, PiggyBank, Gauge } from 'lucide-react'
 import { Dashboard } from './Dashboard'
 import { Calendar } from './Calendar'
+import { Booking } from './Booking'
 import { Finance } from './Finance'
 import { MoveForm } from './MoveForm'
 import { Insights } from './Insights'
@@ -101,12 +103,23 @@ const pages = [
   ['wealth', 'Patrimonio netto', ChartColumn, 'Patrimonio'],
   ['assets', 'Attività e passività', Layers],
   ['categories', 'Categorie e regole', Tags, 'Preferenze'],
+  ['booking', 'Contabilizzazione', Clock3],
   ['baseline', 'Situazione iniziale', Flag],
   ['periods', 'Periodi', CalendarCheck],
   ['settings', 'Dati e backup', Settings],
   ['maintenance', 'Manutenzione', ArchiveRestore],
 ] as const
 function App() {
+  const [, refreshDay] = useState(today)
+  useEffect(() => {
+    const update = () => refreshDay(today())
+    const timer = setInterval(update, 30000)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [])
   const [snapshot, sync] = useState<{ version: number; data: Data }>(),
     [example, tryDemo] = useState<Data>()
   const [page, navigate] = useState(location.hash.slice(1) || 'home'),
@@ -228,6 +241,7 @@ function App() {
   if (!snapshot) return <div className="panel">{error || 'Apertura archivio…'}</div>
   const props: Props = {
     statement,
+    pendingOnly: page === 'moves' && focusAccount === '@pending',
     focusAccount,
     data: example ?? snapshot.data,
     page,
@@ -351,7 +365,9 @@ function App() {
                 </button>
               </div>
             )}
-          {page === 'maintenance' ? (
+          {page === 'booking' ? (
+            <Booking {...props} />
+          ) : page === 'maintenance' ? (
             <Maintenance {...props} demo={!!example} />
           ) : page === 'notifications' ? (
             <Notifications {...props} />

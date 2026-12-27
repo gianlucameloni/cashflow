@@ -650,7 +650,15 @@ function Wealth({ data, save, page, baselineDate }: Props) {
       <section className="panel stack">
         <div className="between">
           <h2>Conti e carte</h2>
-          <strong className="amount">{money(latest.row.total - latest.row.cardDebt)}</strong>
+          <strong className="amount">
+            {money(
+              latest.row.total -
+                latest.row.cardDebt -
+                (latest.row.pendingCost ?? 0) +
+                (latest.row.transit ?? 0) +
+                (latest.row.receivable ?? 0),
+            )}
+          </strong>
         </div>
         {data.accounts
           .filter((a) => a.start <= dateKey)
@@ -664,10 +672,25 @@ function Wealth({ data, save, page, baselineDate }: Props) {
           <span>Saldo carte da regolare</span>
           <b className="amount">{money(-latest.row.cardDebt)}</b>
         </div>
+        {!!latest.row.pendingCost && (
+          <div className="between">
+            Uscite da contabilizzare <b className="amount">{money(-latest.row.pendingCost)}</b>
+          </div>
+        )}
+        {!!latest.row.transit && (
+          <div className="between">
+            In transito <b className="amount">{money(latest.row.transit)}</b>
+          </div>
+        )}
+        {!!latest.row.receivable && (
+          <div className="between">
+            Regolamenti da incassare <b className="amount">{money(latest.row.receivable)}</b>
+          </div>
+        )}
         {!!latest.row.locked && (
           <div className="between">
             <span>Capitale vincolato incluso nei saldi</span>
-            <b className="amount">{money(latest.row.total - (latest.row.available ?? latest.row.total))}</b>
+            <b className="amount">{money(Object.values(latest.row.locked).reduce((n, x) => n + x, 0))}</b>
           </div>
         )}
         <small className="muted amount">

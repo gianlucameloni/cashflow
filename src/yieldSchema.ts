@@ -79,6 +79,7 @@ export const yieldFields = {
         renew: z.boolean().optional(),
         renewUntil: date.optional(),
         release: z.enum(['none', 'full', 'partial']),
+        transferDays: z.int().min(0).max(365).optional(),
         notice: z.int().min(0).max(3650),
         residual: amount.optional(),
         fixed: amount.optional(),

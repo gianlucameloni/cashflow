@@ -1,3 +1,4 @@
+import { bookingDate } from './posting.js'
 import { offsetDays } from './analytics.js'
 import { onDay, shift, today, rawForecast } from './ledger.js'
 import type { Data, Move } from './types.js'
@@ -383,12 +384,14 @@ function calculate(data: Data, to: string, actualOnly: boolean): Projection {
       !byId.has(m.account)
     )
       continue
-    const vd = m.valueDate ?? m.start
-    if (m.valueDate && vd !== m.start) {
-      offset(m.start, m.account, -m.value)
+    const booked = bookingDate(m, m.start)
+    if (!booked || (actualOnly && booked > now)) continue
+    const vd = m.valueDate ?? booked
+    if (m.valueDate && vd !== booked) {
+      offset(booked, m.account, -m.value)
       offset(vd, m.account, m.value)
-      if (m.to) {
-        offset(m.start, m.to, m.value)
+      if (m.to && !m.posting?.arrival) {
+        offset(booked, m.to, m.value)
         offset(vd, m.to, -m.value)
       }
     }
@@ -397,6 +400,7 @@ function calculate(data: Data, to: string, actualOnly: boolean): Projection {
       offset(offsetDays(m.start, 1), m.account, m.value)
     }
   }
+  const credits = new Map<string, { account: string; sum: number }[]>()
   const valueChanges = new Map<string, number>()
   const first = data.accounts.map((a) => a.start).sort()[0]
   if (!first) return { events, days }
@@ -408,6 +412,7 @@ function calculate(data: Data, to: string, actualOnly: boolean): Projection {
     if (date > to || (actualOnly && date > now)) break
     for (const [id, n] of offsets.get(date) ?? []) valueChanges.set(id, (valueChanges.get(id) ?? 0) + n)
     for (const c of later.get(date) ?? []) outstanding.set(c.id, (outstanding.get(c.id) ?? 0) - c.sum)
+    for (const c of credits.get(date) ?? []) add(c.account, c.sum)
     const before = new Map(adjustments)
     const emit: Emit = (t, kind, sum, account = t.account, ref = '') => {
       const key = [t.id, date, kind, ref].join(':')
@@ -433,9 +438,16 @@ function calculate(data: Data, to: string, actualOnly: boolean): Projection {
       if (!monetary(event)) {
         if (kind === 'release' && account !== t.account) {
           add(t.account, -sum)
-          add(account, sum)
           before.set(t.account, (before.get(t.account) ?? 0) - sum)
-          before.set(account, (before.get(account) ?? 0) + sum)
+          if ('transferDays' in t && t.transferDays) {
+            event.arrival = offsetDays(date, t.transferDays)
+            const list = credits.get(event.arrival) ?? []
+            list.push({ account, sum })
+            credits.set(event.arrival, list)
+          } else {
+            add(account, sum)
+            before.set(account, (before.get(account) ?? 0) + sum)
+          }
         }
         return 0
       }

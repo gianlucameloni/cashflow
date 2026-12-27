@@ -406,15 +406,11 @@ test('dal confronto al registro del conto fino alla data selezionata e ritorno',
 test('eliminare il lotto misto conserva l’abbinamento mostrato nella conferma', async ({ archive, page }) => {
   await archive.write({ ...initial(), moves: [{ ...groceries, status: 'planned' }] })
   await visit(page, archive, 'settings')
-  await page
-    .getByLabel('File CSV')
-    .setInputFiles({
-      name: 'prova.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(
-        'Data;Descrizione;Importo\n01/01/2026;Alimentari;-20,50\n02/01/2026;Negozio;-10,00',
-      ),
-    })
+  await page.getByLabel('File CSV').setInputFiles({
+    name: 'prova.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Data;Descrizione;Importo\n01/01/2026;Alimentari;-20,50\n02/01/2026;Negozio;-10,00'),
+  })
   await page.getByLabel('Azione riga 1').selectOption({ index: 2 })
   page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Importa 2 movimenti' }).click()
@@ -431,4 +427,37 @@ test('eliminare il lotto misto conserva l’abbinamento mostrato nella conferma'
   expect((await archive.read()).data.moves).toEqual([
     expect.objectContaining({ id: 'food', value: -2050, status: 'confirmed' }),
   ])
+})
+
+test('CSV di febbraio riconcilia la spesa di gennaio già contabilizzata automaticamente', async ({
+  archive,
+  page,
+}) => {
+  await archive.write({
+    ...initial(),
+    moves: [{ ...groceries, start: '2026-01-30', status: 'pending', posting: { days: 4 } }],
+  })
+  await visit(page, archive, 'settings', '2026-02-05')
+  const file = {
+    name: 'febbraio.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Data;Descrizione;Importo\n03/02/2026;Alimentari;-20,00'),
+  }
+  const input = page.getByLabel('File CSV')
+  const action = page.getByLabel('Azione riga 1')
+  await input.setInputFiles(file)
+  await action.selectOption({ index: 2 })
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Importa 1 movimento' }).click()
+  await expect(page.getByText(/Abbinamenti inclusi/)).toBeVisible()
+  const { data } = await archive.read()
+  expect(data.moves).toHaveLength(1)
+  expect(data.moves[0]).toMatchObject({
+    start: '2026-01-30',
+    posting: { origin: 'bank', date: '2026-02-03' },
+  })
+  await page.reload()
+  await input.setInputFiles(file)
+  await expect(action).toHaveValue('skip')
+  await expect(page.getByText(/Possibile duplicato/).first()).toBeVisible()
 })

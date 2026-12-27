@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { LockKeyhole, LockOpen } from 'lucide-react'
 import { closing, lastClosed } from './closing'
-import { money, shift, today } from './model'
+import { pendingEntries, onDay, money, shift, today } from './model'
 import { sum } from './analytics'
 import type { Closing, Data, Props } from './types'
 import { labelDate, Modal } from './ui'
@@ -89,6 +89,7 @@ export function Periods({ data, save, go }: Props) {
   const [busy, wait] = useState(false)
   const [action, ask] = useState<{ item: Closing; reopen: boolean }>()
   const valid = !!min && month >= min && month <= max && /^\d{4}-(0[1-9]|1[012])$/.test(month)
+  const pending = valid ? pendingEntries(data, onDay(month, 31), today()).length : 0
   const item = useMemo(() => (valid ? closing(data, month) : undefined), [valid, data, month])
   async function commit() {
     if (!action || busy) return
@@ -142,7 +143,16 @@ export function Periods({ data, save, go }: Props) {
                   sospeso. I movimenti previsti sono esclusi dal consuntivo.
                 </p>
                 <div className="row">
-                  <button className="primary" onClick={() => ask({ item, reopen: false })}>
+                  {!!pending && (
+                    <button onClick={() => go('moves', '@pending')}>
+                      Verifica operazioni in attesa ({pending}) prima di consolidare
+                    </button>
+                  )}
+                  <button
+                    disabled={!!pending}
+                    className="primary"
+                    onClick={() => ask({ item, reopen: false })}
+                  >
                     <LockKeyhole />
                     Consolida mese
                   </button>

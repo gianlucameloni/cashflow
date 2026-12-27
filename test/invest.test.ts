@@ -217,3 +217,20 @@ test('un giroconto al broker sposta liquidità e solo la commissione incide sull
     remaining: 4850,
   })
 })
+
+test('il regolamento differito preserva il patrimonio tra esecuzione e pagamento', () => {
+  const invest = sample()
+  invest.trades = [
+    { ...buy, settlement: '2024-02-02' },
+    { ...buy, id: 'sale', date: '2024-02-05', settlement: '2024-02-07', kind: 'sell', fees: 0 },
+  ]
+  const d = { ...blank(), accounts, invest }
+  validate(schema.parse(d))
+  const jan = forecast(d, '2024-01', '', true).rows.at(-1)!
+  expect(jan).toMatchObject({ total: 100000, available: 69100 })
+  const feb = forecast(d, '2024-02', '', true).rows
+  expect(feb[1].total).toBe(69100)
+  expect(feb[4].receivable).toBe(30750)
+  expect(feb[6].total).toBe(99850)
+  for (const r of [jan, feb[1], feb[4], feb[6]]) expect(wealthAt([], r, [], invest).net).toBe(99850)
+})

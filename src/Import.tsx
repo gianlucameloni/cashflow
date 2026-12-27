@@ -7,7 +7,8 @@ import { allMoves, cents, local, dateKey, uid, money, today } from './model'
 import { bankReview, commitReview, keepMapping, readMapping } from './reconcile'
 import { backupFile, backupData } from './backup'
 import { schema, validate } from './schema'
-import { pretty } from './MoveForm'
+import { bookingDate, stateAt } from './posting'
+import { pretty, statusNames } from './MoveForm'
 import './reconcile.css'
 type Mapping = {
   valueDate: string
@@ -114,6 +115,7 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
         return {
           id: uid(),
           batch,
+          posting: { origin: 'bank' },
           valueDate: bank && row[mapping.valueDate] ? csvDate(row[mapping.valueDate]) : undefined,
           name: row[mapping.name]?.trim() || '',
           start: csvDate(row[mapping.date] || ''),
@@ -195,6 +197,22 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
     const output = movements.map((m) => ({
       Data: m.start,
       'Data valuta': m.valueDate,
+      Stato: statusNames[m.frequency ? (m.status ?? 'confirmed') : stateAt(m, m.start, today())],
+      'Data contabile':
+        m.frequency || m.status === 'cancelled' || m.status === 'planned'
+          ? undefined
+          : bookingDate(m, m.start),
+      'Ritardo contabile': m.posting?.days,
+      'Solo lunedì-venerdì': m.posting?.weekdays,
+      'Data accredito': m.posting?.arrival,
+      Conferma:
+        m.posting?.origin === 'bank'
+          ? 'Estratto conto'
+          : m.status === 'pending' && bookingDate(m, m.start)
+            ? 'Automatica'
+            : m.posting?.origin === 'manual'
+              ? 'Manuale'
+              : undefined,
       Descrizione: m.name,
       Importo: (m.value / 100).toFixed(2).replace('.', ','),
       Categoria: m.category,

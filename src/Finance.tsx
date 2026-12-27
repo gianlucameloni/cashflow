@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ComponentProps } from 'react'
+import { bookingDate, stateAt, changeState } from './posting'
 import { Copy, Pause, Pencil, Play, Plus, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { Data, Move, Props } from './types'
 import { allMoves, cents, money, occurrences, onDay, today } from './model'
@@ -32,6 +33,7 @@ const blank = {
   from: '',
   to: '',
   repeat: '',
+  basis: '',
 }
 type Edit = Pick<ComponentProps<typeof MoveForm>, 'date' | 'move' | 'duplicate' | 'series' | 'recurring'>
 function Ledger(props: Props) {
@@ -39,7 +41,10 @@ function Ledger(props: Props) {
   const recurring = props.page === 'recurring'
   const [filter, setFilter] = useState({
     ...blank,
-    q: props.focusAccount ?? '',
+    basis: props.statement ? 'booking' : '',
+    q: props.pendingOnly ? '' : (props.focusAccount ?? ''),
+    status: props.pendingOnly ? 'pending' : '',
+    from: props.pendingOnly ? '1900-01-01' : '',
     source: props.statement?.account ?? '',
     to: props.statement?.date ?? '',
   })
@@ -54,7 +59,7 @@ function Ledger(props: Props) {
   const names = categoryNames(data)
   const now = today()
   const from = filter.from || month + '-01',
-    to = filter.to || onDay(month, 31)
+    to = filter.to || (filter.from === '1900-01-01' && filter.status === 'pending' ? now : onDay(month, 31))
   function apply(p: Partial<typeof blank>) {
     setFilter({ ...filter, ...p })
     select([])
@@ -92,15 +97,29 @@ function Ledger(props: Props) {
         .includes(filter.q.trim().toLowerCase())
     })
     .flatMap((item) => {
-      const dates = recurring ? [item.start] : occurrences({ ...item, status: 'confirmed' }, from, to)
-      return dates
+      const dates = recurring
+        ? [item.start]
+        : occurrences({ ...item, status: 'confirmed' }, filter.basis ? item.start : from, to)
+      const relevant = filter.basis
+        ? dates.filter((date) => {
+            const booked = bookingDate(item, date)
+            const day =
+              item.to && filter.source === item.to && item.posting?.arrival ? item.posting.arrival : booked
+            return (
+              booked &&
+              day &&
+              day >= from &&
+              day <= to &&
+              item.status !== 'cancelled' &&
+              item.status !== 'planned'
+            )
+          })
+        : dates
+      return relevant
         .map((date) => {
-          const state: keyof typeof statusNames =
-            item.status === 'cancelled'
-              ? 'cancelled'
-              : !recurring && date > now && item.status !== 'confirmed'
-                ? 'planned'
-                : (item.status ?? 'confirmed')
+          const state: keyof typeof statusNames = recurring
+            ? (item.status ?? 'confirmed')
+            : stateAt(item, date, now)
           return { date, item, key: item.id + ':' + date, state }
         })
         .filter((row) => !filter.status || row.state === filter.status)
@@ -113,11 +132,15 @@ function Ledger(props: Props) {
     names.length > 0 && chosen.every(({ item: m }) => !m.splits?.length && !m.to && m.kind !== 'adjustment')
   async function bulk(assign: string, change: Move['status']) {
     let moves = data.moves
-    for (const { date, item } of chosen) {
+    for (const { date, item, state } of chosen) {
       const next = {
-        ...(item.frequency ? asSingle(item, date) : item),
+        ...changeState(
+          item.frequency ? asSingle(item, date) : item,
+          date,
+          change === 'confirmed' && state === 'confirmed' ? undefined : change,
+          now,
+        ),
         category: (canAssign && assign) || item.category,
-        status: change || item.status,
       }
       moves = replaceOccurrence(moves, item, date, 'one', next)
     }
@@ -160,6 +183,8 @@ function Ledger(props: Props) {
             <Plus size={16} />
             Nuova ricorrenza
           </button>
+        ) : filter.from === '1900-01-01' && filter.status === 'pending' ? (
+          <strong>Operazioni in attesa</strong>
         ) : (
           <Month
             month={month}
@@ -235,6 +260,13 @@ function Ledger(props: Props) {
                   <input type="date" value={to} onChange={(e) => apply({ to: e.target.value })} />
                 </label>
                 <label className="fin-grow">
+                  Intervallo basato su
+                  <select value={filter.basis} onChange={(e) => apply({ basis: e.target.value })}>
+                    <option value="">Data operazione</option>
+                    <option value="booking">Data contabile</option>
+                  </select>
+                </label>
+                <label className="fin-grow">
                   Frequenza
                   <select value={filter.repeat} onChange={(e) => apply({ repeat: e.target.value })}>
                     <option value="">Tutte</option>
@@ -279,7 +311,13 @@ function Ledger(props: Props) {
         )}
         {!recurring && (filter.from || filter.to) && (
           <small>
-            Intervallo attivo dal {pretty(from)} al {pretty(to)}
+            {filter.from === '1900-01-01' && filter.status === 'pending'
+              ? 'Tutte le date fino al ' + pretty(to)
+              : (filter.basis ? 'Data contabile' : 'Intervallo attivo') +
+                ' dal ' +
+                pretty(from) +
+                ' al ' +
+                pretty(to)}
           </small>
         )}
         {!rows.length ? (
@@ -341,7 +379,9 @@ function Ledger(props: Props) {
                     ? 'In pausa'
                     : m.end && m.end < now && recurring
                       ? 'Terminata'
-                      : statusNames[state]
+                      : !recurring && date > now && m.status === 'confirmed'
+                        ? 'Confermato'
+                        : statusNames[state]
                 const account = source(m.account) + (m.to ? ' → ' + source(m.to) : '')
                 return (
                   <div className="fin-ledger" key={key}>
@@ -375,10 +415,11 @@ function Ledger(props: Props) {
                         {pretty(date)}
                         {!recurring &&
                           date > now &&
-                          state === 'confirmed' &&
+                          m.status === 'confirmed' &&
                           ' · In previsione fino a questa data'}
                         {recurring && m.end ? ' al ' + pretty(m.end) : ''}
                         {m.merchant && m.merchant !== m.name ? ' · ' + m.merchant : ''}
+                        {!recurring && <PostingDetail item={m} date={date} now={now} />}
                         <span className="fin-status"> · {account}</span>
                       </small>
                     </button>
@@ -737,6 +778,9 @@ function BulkEdit({
           Categoria {category ? '→ ' + category : 'invariata'} · Stato{' '}
           {status ? '→ ' + statusNames[status] : 'invariato'}
         </div>
+        {status === 'pending' && (
+          <small>Le righe resteranno in attesa fino alla conferma manuale o all’abbinamento bancario.</small>
+        )}
         {status === 'cancelled' && (
           <small>I movimenti annullati restano nel registro ma sono esclusi dai saldi e dai totali.</small>
         )}
@@ -749,5 +793,29 @@ function BulkEdit({
         </button>
       </div>
     </Modal>
+  )
+}
+
+function PostingDetail({ item, date, now }: { item: Move; date: string; now: string }) {
+  const due = bookingDate(item, date)
+  const p = item.posting
+  if (item.status === 'cancelled') return null
+  const via =
+    p?.origin === 'bank'
+      ? 'Estratto conto'
+      : item.investId
+        ? 'Regolamento'
+        : item.status === 'pending'
+          ? 'Automatica'
+          : 'Manuale'
+  return (
+    <>
+      {due && (p?.date || p?.days !== undefined) && ' · ' + via + ' ' + pretty(due)}
+      {!due && ' · Conferma manuale'}
+      {p?.arrival &&
+        ' · ' +
+          (due && due <= now && p.arrival > now ? 'In transito fino al ' : 'Accredito ') +
+          pretty(p.arrival)}
+    </>
   )
 }

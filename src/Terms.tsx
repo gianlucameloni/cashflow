@@ -480,6 +480,21 @@ function LockFields({
             initial={item.destination === item.account ? '' : item.destination}
             onChange={(id) => patch({ destination: id === item.account ? undefined : id || undefined })}
           />
+          {item.destination && item.destination !== item.account && (
+            <>
+              <Num
+                label="Giorni per l’accredito"
+                unit=""
+                value={item.transferDays ?? 0}
+                max={365}
+                set={(transferDays) => patch({ transferDays })}
+              />
+              <small>
+                Giorni solari tra lo svincolo o la scadenza e l’arrivo sul conto di destinazione. Nel
+                frattempo il capitale resta nel patrimonio.
+              </small>
+            </>
+          )}
           <label className="cf-check">
             <input
               type="checkbox"
@@ -1156,7 +1171,16 @@ function EarlyExit({ lock, data, save, close }: Props & Close & { lock: Lock }) 
         [
           'Registrare lo svincolo su Cashflow?',
           lock.name + ' · ' + name(lock.account),
-          money(exit.value) + ' disponibili dal ' + date(quote.date) + ' su ' + name(destination),
+          money(exit.value) +
+            ' disponibili dal ' +
+            date(
+              offsetDays(
+                quote.date,
+                lock.destination && lock.destination !== lock.account ? (lock.transferDays ?? 0) : 0,
+              ),
+            ) +
+            ' su ' +
+            name(destination),
           'Capitale residuo ' + money(residue),
           'Differenza di rendimento ' + money(quote.net - quote.fullNet),
           'Dovrai richiederlo separatamente alla banca.',
@@ -1205,8 +1229,16 @@ function EarlyExit({ lock, data, save, close }: Props & Close & { lock: Lock }) 
         {quote && (
           <>
             <div className="cf-note">
-              Capitale disponibile dal <strong>{date(quote.date)}</strong>. Capitale residuo{' '}
-              <b>{amount(residue)}</b>.
+              Capitale disponibile dal{' '}
+              <strong>
+                {date(
+                  offsetDays(
+                    quote.date,
+                    lock.destination && lock.destination !== lock.account ? (lock.transferDays ?? 0) : 0,
+                  ),
+                )}
+              </strong>
+              . Capitale residuo <b>{amount(residue)}</b>.
             </div>
             <h3>Confronto sulla somma da svincolare</h3>
             <div className="between">Interessi lordi complessivi {amount(quote.gross)}</div>
