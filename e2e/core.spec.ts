@@ -2,10 +2,12 @@ import { test, expect } from '@playwright/test'
 import { today } from '../src/model'
 test('calendar, simulation and CSV import changes stay inside demo', async ({ page }) => {
   await page.goto('/')
+  await expect(page).toHaveTitle('CashFlow')
   const initial = await (await page.request.get('/api')).json()
   await page.getByText('Esplora la demo').click()
   const visit = (id: string) => page.locator('[data-page=' + id + ']').click()
   await visit('calendar')
+  await expect(page).toHaveTitle('CashFlow')
   await page.getByLabel(today().slice(0, 7) + '-15').click()
   await expect(page.getByText('Addebito Visa Platinum')).toBeVisible()
   await page.locator('summary').first().click()
