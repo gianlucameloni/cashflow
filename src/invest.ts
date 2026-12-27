@@ -11,6 +11,7 @@ export type Instrument = {
   region: string
   provider: 'manual' | 'twelve' | 'eodhd'
   symbol: string
+  quoteMarket?: string
   ter?: number
   distribution?: 'acc' | 'dist'
 }

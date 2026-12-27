@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { binding, listingLabel, type Identity, type Listing, type Source } from './listings.js'
+import { code } from './investSchema.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { quoteQuota, QuoteError } from './quoteQuota.js'
 import { z } from 'zod'
@@ -39,12 +42,80 @@ async function request(url: URL, get: typeof fetch) {
   if (!res.ok) throw Error()
   return res.json()
 }
-async function download(i: Instrument, from: string, to: string, key: string, get: typeof fetch) {
+const exchanges: Record<string, string> = {
+  MI: 'XMIL',
+  XETRA: 'XETR',
+  AS: 'XAMS',
+  PA: 'XPAR',
+  BR: 'XBRU',
+  F: 'XFRA',
+  MC: 'XMAD',
+  LS: 'XLIS',
+  LSE: 'XLON',
+  SW: 'XSWX',
+  VI: 'XWBO',
+}
+const catalog = z.object({
+  data: z.array(
+    z.object({
+      symbol: z.string(),
+      mic_code: z.string().nullish(),
+      currency: z.string().nullish(),
+      isin: z.string().nullish(),
+    }),
+  ),
+})
+
+async function lookup(i: Identity, key: string, get: typeof fetch) {
+  const found = new Map<string, Listing>()
+  function add(symbol: string, quoteMarket: string) {
+    if (code.safeParse(symbol).success && code.safeParse(quoteMarket).success)
+      found.set(JSON.stringify([symbol, quoteMarket]), { symbol, quoteMarket })
+  }
+  if (i.provider === 'twelve') {
+    const url = new URL('https://api.twelvedata.com/etfs')
+    url.search = new URLSearchParams({ isin: i.isin, apikey: key }).toString()
+    const result = await request(url, get)
+    if (result?.code === 429) throw new ProviderLimit()
+    // The ISIN filter is available even when the response omits the optional ISIN field.
+    for (const l of catalog.parse(result).data)
+      if (l.currency === 'EUR' && l.mic_code && (!l.isin || l.isin === i.isin)) add(l.symbol, l.mic_code)
+  } else {
+    const url = new URL('https://eodhd.com/api/search/' + encodeURIComponent(i.isin))
+    url.search = new URLSearchParams({ api_token: key, fmt: 'json', limit: '100' }).toString()
+    for (const l of matches.parse(await request(url, get))) {
+      if (l.ISIN !== i.isin || l.Currency !== 'EUR' || !l.Code || !l.Exchange) continue
+      add(
+        l.Code + '.' + l.Exchange,
+        Object.hasOwn(exchanges, l.Exchange) ? exchanges[l.Exchange] : l.Exchange,
+      )
+    }
+  }
+  return [...found.values()]
+}
+
+function checkListing(i: Source, listings: Listing[]) {
+  const venue = i.quoteMarket ?? i.market
+  if (!listings.length)
+    throw new QuoteError(
+      'Nessuna quotazione in euro per questo ISIN. Verifica il codice o scegli la fonte manuale.',
+    )
+  if (!listings.some((l) => l.symbol === i.symbol && l.quoteMarket === venue))
+    throw new QuoteError(
+      'Il fornitore non conferma ' +
+        i.symbol +
+        ' su ' +
+        venue +
+        ' in euro per questo ISIN. Cerca una sede disponibile in Strumenti.',
+    )
+}
+
+async function download(i: Source, from: string, to: string, key: string, get: typeof fetch) {
   if (i.provider === 'twelve') {
     const url = new URL('https://api.twelvedata.com/time_series')
     url.search = new URLSearchParams({
       symbol: i.symbol,
-      mic_code: i.market,
+      mic_code: i.quoteMarket ?? i.market,
       interval: '1day',
       adjust: 'none',
       start_date: from,
@@ -55,23 +126,9 @@ async function download(i: Instrument, from: string, to: string, key: string, ge
     const payload = await request(url, get)
     if (payload?.code === 429) throw new ProviderLimit()
     const { meta, values } = twelve.parse(payload)
-    if (meta.mic_code !== i.market || meta.symbol !== i.symbol || i.symbol !== i.ticker) throw Error()
+    if (meta.mic_code !== (i.quoteMarket ?? i.market) || meta.symbol !== i.symbol) throw Error()
     return values.map((v) => ({ date: v.datetime, close: v.close }))
   }
-  // EOD rows have no currency or listing identifiers. Check the directory first.
-  const exchanges: Record<string, string> = { XMIL: 'MI', XETR: 'XETRA', XAMS: 'AS', XPAR: 'PA', XBRU: 'BR' }
-  const exchange = exchanges[i.market]
-  if (!exchange || i.symbol !== i.ticker + '.' + exchange)
-    throw new QuoteError('Verifica mercato e simbolo EODHD.')
-  const lookup = new URL('https://eodhd.com/api/search/' + encodeURIComponent(i.isin))
-  lookup.search = new URLSearchParams({ api_token: key, fmt: 'json', limit: '100' }).toString()
-  const listings = matches.parse(await request(lookup, get))
-  if (
-    !listings.some(
-      (l) => l.Code === i.ticker && l.Exchange === exchange && l.ISIN === i.isin && l.Currency === 'EUR',
-    )
-  )
-    throw new QuoteError('Nessuna corrispondenza per ISIN, ticker, mercato e valuta EUR.')
   const url = new URL('https://eodhd.com/api/eod/' + encodeURIComponent(i.symbol))
   url.search = new URLSearchParams({ api_token: key, fmt: 'json', period: 'd', from, to }).toString()
   return eod.parse(await request(url, get))
@@ -88,10 +145,32 @@ export function romeClock(now = new Date()) {
 }
 type Price = { date: string; close: number }
 const failed = 'Dati non verificabili. Controlla chiave, piano, simbolo e mercato in EUR.'
-const keyName = (i: Instrument) => (i.provider === 'twelve' ? 'TWELVE_DATA_API_KEY' : 'EODHD_API_TOKEN')
-const cost = (i: Instrument) => (i.provider === 'eodhd' ? 2 : 1)
+const keyName = (i: Identity) => (i.provider === 'twelve' ? 'TWELVE_DATA_API_KEY' : 'EODHD_API_TOKEN')
 
-export async function readSeries(i: Instrument, through: string, key: string, get: typeof fetch) {
+function needsLookup(i: Source) {
+  if (i.quoteMarket) return true
+  // Existing records used the execution ticker and market as the only possible source.
+  if (i.provider === 'twelve') {
+    if (i.symbol !== i.ticker) throw new QuoteError('Il simbolo Twelve Data deve coincidere con il ticker.')
+    return false
+  }
+  if (
+    !Object.entries(exchanges).some(
+      ([suffix, mic]) => mic === i.market && i.symbol === i.ticker + '.' + suffix,
+    )
+  )
+    throw new QuoteError('Verifica mercato e simbolo EODHD in Strumenti.')
+  return true
+}
+
+export async function readSeries(
+  i: Source,
+  through: string,
+  key: string,
+  get: typeof fetch,
+  confirmed = false,
+) {
+  if (!confirmed && needsLookup(i)) checkListing(i, await lookup(i, key, get))
   // Use the same rolling year for tests and imports so they can share the validated data.
   const from = offsetDays(through, -363)
   const rows = await download(i, from, through, key, get)
@@ -104,27 +183,44 @@ export function quoteService(sql: DatabaseSync) {
   const quota = quoteQuota(sql)
   const cache = new Map<string, { expires: number; rows: Price[] }>()
   const cooldown = new Map<string, number>()
-  const identity = (i: Instrument, through: string) =>
-    [i.provider, i.isin, i.ticker, i.market, i.symbol, through].join(':')
-  function plan(data: Data, i: Instrument, through: string) {
+  const directories = new Map<string, { expires: number; listings: Listing[] }>()
+  const directoryId = (i: Identity) => i.provider + ':' + i.isin
+  const identity = (i: Source, through: string) => binding(i) + through
+  const fingerprint = (i: Source) => createHash('sha256').update(binding(i)).digest('hex')
+  const lifetime = 30 * 86400000
+  const verifiedAt = sql.prepare('SELECT verified FROM quote_checks WHERE binding=?')
+  const remember = sql.prepare('INSERT OR REPLACE INTO quote_checks VALUES (?,?)')
+  const expire = sql.prepare('DELETE FROM quote_checks WHERE verified <= ?')
+  function confirmed(i: Source, now = Date.now()) {
+    return !!i.quoteMarket && Number(verifiedAt.get(fingerprint(i))?.verified) > now - lifetime
+  }
+  function checkChanges(before: Data, after: Data) {
+    const saved = new Map(before.invest?.instruments.map((i) => [i.id, binding(i)]))
+    for (const i of after.invest?.instruments ?? []) {
+      if (i.provider === 'manual' || saved.get(i.id) === binding(i)) continue
+      if (!confirmed(i))
+        throw Error('Cerca e testa la quotazione di ' + i.ticker + ' in Strumenti prima di salvare.')
+    }
+  }
+  function cost(i: Source, now: number) {
+    if (!i.quoteMarket) return i.provider === 'eodhd' ? 2 : 1
+    return confirmed(i, now) ? 1 : 2
+  }
+  function allowance(data: Data, i: Identity, id: string, calls: number) {
     const now = Date.now()
-    const id = identity(i, through)
-    const saved = cache.get(id)
-    const cached = !!saved && saved.expires > now
-    const calls = cached ? 0 : cost(i)
     const usage = quota.status(i.provider, now)
     const instant = new Date(now)
     const clock = romeClock(instant)
     const reserve =
       clock.day === instant.toISOString().slice(0, 10) && clock.day !== clock.through
-        ? (data.invest?.instruments ?? []).filter((x) => x.provider === i.provider).length * cost(i)
+        ? (data.invest?.instruments ?? [])
+            .filter((x) => x.provider === i.provider)
+            .reduce((n, x) => n + cost(x, Date.parse(clock.day + 'T21:00:00Z')), 0)
         : 0
     let reason = ''
     if (!process.env[keyName(i)]?.trim()) reason = 'Configura ' + keyName(i) + ' sul server.'
-    else if (!cached) {
-      if (i.provider === 'twelve' && i.symbol !== i.ticker)
-        reason = 'Il simbolo Twelve Data deve coincidere con il ticker.'
-      else if (usage.remaining < calls) reason = 'Limite giornaliero raggiunto. Ripristino alle 00:00 UTC.'
+    else if (calls) {
+      if (usage.remaining < calls) reason = 'Limite giornaliero raggiunto. Ripristino alle 00:00 UTC.'
       else if (usage.remaining < calls + reserve) reason = 'Chiamate riservate all’aggiornamento delle 22.'
       else if (usage.minute < calls)
         reason = 'Il limite al minuto configurato è troppo basso per questo strumento.'
@@ -133,55 +229,122 @@ export function quoteService(sql: DatabaseSync) {
       else if (usage.minuteLeft < calls) reason = 'Limite al minuto raggiunto. Riprova tra un minuto.'
       else if ((cooldown.get(id) ?? 0) > now) reason = 'Ultimo tentativo fallito. Riprova tra un minuto.'
     }
-    return {
-      id: i.id,
-      symbol: i.symbol,
-      market: i.market,
-      provider: i.provider,
-      calls,
-      reserve,
-      cached,
-      reason,
-      ...usage,
-    }
+    return { calls, reserve, reason, ...usage }
+  }
+  function plan(data: Data, i: Source, through: string, fromSearch = false) {
+    const now = Date.now()
+    const id = identity(i, through)
+    const cached = (cache.get(id)?.expires ?? 0) > now
+    const trusted = fromSearch || confirmed(i, now)
+    const calls = cached ? 0 : trusted ? 1 : cost(i, now)
+    return { cached, trusted, fromSearch, ...allowance(data, i, id, calls) }
   }
   function options(data: Data) {
     const { through } = romeClock()
     return (data.invest?.instruments ?? [])
       .filter((i) => i.provider !== 'manual')
-      .map((i) => plan(data, i, through))
+      .map((i) => ({
+        id: i.id,
+        symbol: i.symbol,
+        market: i.quoteMarket ?? i.market,
+        provider: i.provider,
+        holding: i.quoteMarket ? i.ticker + ' · ' + i.market : undefined,
+        listing: listingLabel(i),
+        ...plan(data, i, through),
+      }))
   }
-  async function read(i: Instrument, through: string, check: ReturnType<typeof plan>, count?: () => void) {
+  function metered(i: Identity, count?: () => void): typeof fetch {
+    return (url, init) => {
+      quota.record(i.provider)
+      count?.()
+      return fetch(url, init)
+    }
+  }
+  function failure(i: Identity, id: string, e: unknown) {
+    cooldown.set(e instanceof ProviderLimit ? i.provider : id, Date.now() + 60000)
+    return e instanceof QuoteError ? e : new QuoteError(failed)
+  }
+  function prune() {
+    const now = Date.now()
+    for (const [k, v] of directories) if (v.expires <= now) directories.delete(k)
+    for (const [k, v] of cache) if (v.expires <= now) cache.delete(k)
+    for (const [k, v] of cooldown) if (v <= now) cooldown.delete(k)
+  }
+  async function read(i: Source, through: string, check: ReturnType<typeof plan>, count?: () => void) {
     if (check.reason) throw new QuoteError(check.reason)
     const id = identity(i, through)
     if (check.cached) return cache.get(id)!.rows
-    const now = Date.now()
-    for (const [k, v] of cache) if (v.expires <= now) cache.delete(k)
-    for (const [k, v] of cooldown) if (v <= now) cooldown.delete(k)
+    prune()
     try {
-      const rows = await readSeries(i, through, process.env[keyName(i)]!.trim(), (url, init) => {
-        quota.record(i.provider)
-        count?.()
-        return fetch(url, init)
-      })
+      const rows = await readSeries(
+        i,
+        through,
+        process.env[keyName(i)]!.trim(),
+        metered(i, count),
+        check.trusted,
+      )
+      if (i.quoteMarket && (check.fromSearch || !check.trusted)) {
+        expire.run(Date.now() - lifetime)
+        remember.run(fingerprint(i), Date.now())
+      }
       cache.set(id, { rows, expires: Date.now() + 900000 })
       return rows
     } catch (e) {
-      cooldown.set(e instanceof ProviderLimit ? i.provider : id, Date.now() + 60000)
-      throw e instanceof QuoteError ? e : new QuoteError(failed)
+      throw failure(i, id, e)
     }
   }
-  async function test(data: Data, i: Instrument, cachedOnly = false) {
+  async function preview(data: Data, i: Source, cachedOnly: boolean, fromSearch: boolean) {
     let calls = 0
     try {
       const { through } = romeClock()
-      const check = plan(data, i, through)
+      const check = plan(data, i, through, fromSearch)
       if (cachedOnly && !check.cached) throw new QuoteError('Risultato scaduto. Verifica il costo e riprova.')
       const rows = await read(i, through, check, () => calls++)
       const latest = rows.reduce((a, b) => (a.date >= b.date ? a : b))
       return { calls, date: latest.date, price: Math.round(latest.close * 1e6) / 1e6 }
     } catch (e) {
       return { calls, error: e instanceof QuoteError ? e.message : failed }
+    }
+  }
+  function test(data: Data, i: Instrument, cachedOnly = false) {
+    return preview(data, i, cachedOnly, false)
+  }
+  async function discover(data: Data, i: Identity, listing?: Listing) {
+    prune()
+    const id = directoryId(i)
+    const saved = directories.get(id)
+    let calls = 0
+    const status = () => quota.status(i.provider)
+    if (listing) {
+      if (!saved)
+        return { calls, error: 'Ricerca scaduta. Cerca di nuovo le quotazioni disponibili.', ...status() }
+      const source = { ...i, ...listing }
+      try {
+        checkListing(source, saved.listings)
+      } catch (e) {
+        return { calls, error: (e as QuoteError).message, ...status() }
+      }
+      return { ...(await preview(data, source, false, true)), ...status() }
+    }
+    const { reason } = allowance(data, i, id, saved ? 0 : 1)
+    if (reason) return { calls, error: reason, ...status() }
+    try {
+      const listings =
+        saved?.listings ??
+        (await lookup(
+          i,
+          process.env[keyName(i)]!.trim(),
+          metered(i, () => calls++),
+        ))
+      if (!saved) directories.set(id, { listings, expires: Date.now() + 900000 })
+      const rank = (l: Listing) => Number(l.quoteMarket !== i.market)
+      return {
+        calls,
+        listings: [...listings].sort((a, b) => rank(a) - rank(b) || a.symbol.localeCompare(b.symbol)),
+        ...status(),
+      }
+    } catch (e) {
+      return { calls, error: failure(i, id, e).message, ...status() }
     }
   }
   async function refresh(data: Data, through: string, only?: Set<string>) {
@@ -202,7 +365,7 @@ export function quoteService(sql: DatabaseSync) {
     )
     return { ...result, retry }
   }
-  return { options, test, refresh }
+  return { options, test, refresh, discover, checkChanges }
 }
 
 export async function collectPrices(
@@ -229,7 +392,9 @@ export async function collectPrices(
           instrument: i.id,
           date: d,
           price: value,
-          source: i.provider === 'twelve' ? 'Twelve Data' : 'EODHD',
+          source:
+            (i.provider === 'twelve' ? 'Twelve Data' : 'EODHD') +
+            (i.quoteMarket ? ' · ' + listingLabel(i) : ''),
         })
         existing.add(d)
       }
@@ -238,6 +403,5 @@ export async function collectPrices(
       messages.push(i.ticker + ' · ' + (e instanceof QuoteError ? e.message : failed))
     }
   }
-  if (!messages.length) messages.push('Seleziona un fornitore in Strumenti per attivare gli aggiornamenti.')
   return { quotes, messages }
 }

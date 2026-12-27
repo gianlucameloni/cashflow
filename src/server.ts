@@ -1,6 +1,8 @@
+import { code, isin } from './investSchema.js'
+import { binding } from './listings.js'
 import { installArchive, preMigration, revisionSQL } from './archive.js'
 import { installAlerts } from './dispatch.js'
-import { quotaSQL } from './quoteQuota.js'
+import { checksSQL, quotaSQL } from './quoteQuota.js'
 import { quoteService, romeClock } from './quotes.js'
 import Fastify from 'fastify'
 import serve from '@fastify/static'
@@ -41,6 +43,7 @@ export async function server(dir: string, staticFiles = true) {
     'CREATE TABLE budget (id INTEGER PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL)',
     revisionSQL,
     quotaSQL,
+    checksSQL,
   ]
   const revision = Number(sql.prepare('PRAGMA user_version').get()!.user_version)
   if (revision > migrations.length) throw Error('Database più recente di questa versione')
@@ -79,7 +82,12 @@ export async function server(dir: string, staticFiles = true) {
   app.get('/api', async () => db.select().from(budget).get())
   app.put('/api', async (req, reply) => {
     const result = z
-      .object({ version: z.int().nonnegative(), data: schema, reopenFrom: z.string().optional() })
+      .object({
+        version: z.int().nonnegative(),
+        data: schema,
+        restore: z.boolean().optional(),
+        reopenFrom: z.string().optional(),
+      })
       .safeParse(req.body)
     if (!result.success)
       return reply.code(400).send({ message: 'Campo non valido: ' + result.error.issues[0].path.join('.') })
@@ -90,6 +98,8 @@ export async function server(dir: string, staticFiles = true) {
       if (!current || current.version !== version)
         return reply.code(409).send({ message: 'Dati modificati in un’altra scheda. Ricarica la pagina.' })
       checkClosingUpdate(schema.parse(current.data), data, result.data.reopenFrom)
+      // Backups can be restored offline. Unverified sources are checked at the next sync.
+      if (!result.data.restore) prices.checkChanges(current.data, data)
     } catch (e) {
       return reply.code(400).send({ message: (e as Error).message })
     }
@@ -108,6 +118,10 @@ export async function server(dir: string, staticFiles = true) {
   let running = false
   let lastRun = ''
   let lastMessages: string[] = []
+  let lastSources = ''
+  function sources(data: Data) {
+    return JSON.stringify(data.invest?.instruments.map((i) => [i.id, binding(i)]))
+  }
   async function refresh(version?: number, through = romeClock().through) {
     if (running) throw Error('Aggiornamento in corso. Riprova tra poco.')
     running = true
@@ -122,6 +136,7 @@ export async function server(dir: string, staticFiles = true) {
         automatic ? pending : undefined,
       )
       if (automatic) pending = retry
+      lastSources = sources(current.data)
       lastMessages = messages
       if (!quotes.length) return { snapshot: current, messages }
       const inv = current.data.invest!
@@ -142,7 +157,30 @@ export async function server(dir: string, staticFiles = true) {
   }
   app.get('/api/quotes', async () => {
     const current = (await db.select().from(budget).get())!
-    return { messages: lastMessages, options: prices.options(current.data) }
+    const messages = !lastSources || lastSources === sources(current.data) ? lastMessages : []
+    return { messages, options: prices.options(current.data) }
+  })
+  app.post('/api/quotes/discover', async (req, reply) => {
+    const input = z
+      .object({
+        provider: z.enum(['eodhd', 'twelve']),
+        isin,
+        ticker: code,
+        market: code,
+        listing: z.object({ symbol: code, quoteMarket: code }).optional(),
+      })
+      .strict()
+      .safeParse(req.body)
+    if (!input.success) return reply.code(400).send({ message: 'Verifica ISIN, ticker e mercato.' })
+    if (running) return reply.code(409).send({ message: 'Aggiornamento in corso. Riprova tra poco.' })
+    running = true
+    try {
+      const current = (await db.select().from(budget).get())!
+      const { listing, ...identity } = input.data
+      return await prices.discover(current.data, identity, listing)
+    } finally {
+      running = false
+    }
   })
   app.post('/api/quotes/test', async (req, reply) => {
     const input = z
@@ -190,6 +228,7 @@ export async function server(dir: string, staticFiles = true) {
         await refresh(undefined, through)
       } catch {
         pending = undefined
+        lastSources = ''
         lastMessages = ['Aggiornamento automatico non riuscito. Riprova da Quotazioni.']
       }
     }

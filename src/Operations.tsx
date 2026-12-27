@@ -1,3 +1,5 @@
+import { QuotePicker } from './QuotePicker'
+import { listingLabel, type Source } from './listings'
 import { earliest } from './monitoring'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { FileUp, PencilLine, Plus, Trash2 } from 'lucide-react'
@@ -52,6 +54,7 @@ const number = (n?: number) =>
 
 function EditorForm({
   invest,
+  demo,
   data,
   date,
   editor,
@@ -60,6 +63,7 @@ function EditorForm({
   close,
 }: {
   invest: Invest
+  demo?: boolean
   data: Data
   date: string
   editor: Editor
@@ -78,6 +82,24 @@ function EditorForm({
   const [provider, source] = useState<Instrument['provider']>(i?.provider ?? 'manual')
   const [preset, prefill] = useState(index < 0 && !invest.instruments.some((x) => x.isin === swda.isin))
   const s = i ?? (preset ? swda : undefined)
+  const [codes, changeCodes] = useState({
+    isin: s?.isin ?? '',
+    ticker: s?.ticker ?? '',
+    market: s?.market ?? '',
+  })
+  const [verified, setVerified] = useState<Source | undefined>(i?.provider === 'manual' ? undefined : i)
+  const identity = { ...codes, provider }
+  const needsTest = key === 'instruments' && provider !== 'manual' && !verified
+  function resetPreset(usePreset: boolean) {
+    prefill(usePreset)
+    source('manual')
+    setVerified(undefined)
+    changeCodes(
+      usePreset
+        ? { isin: swda.isin, ticker: swda.ticker, market: swda.market }
+        : { isin: '', ticker: '', market: '' },
+    )
+  }
   const assets = data.assets.filter((x) => !x.debt)
   const holding = key === 'plans' ? a : t
   const fixed = !!plan || (!!t?.plan && key === 'trades')
@@ -122,16 +144,16 @@ function EditorForm({
         return commit(next, { newAccount })
       }
       case 'instruments':
+        if (needsTest) return warn('Testa la quotazione prima di salvare.')
         next.instruments = updated<Instrument>(invest.instruments, {
           id: i?.id ?? uid(),
           name: get('name'),
-          market: get('market').toUpperCase(),
-          ticker: get('ticker').toUpperCase(),
-          isin: get('isin').toUpperCase(),
+          ...codes,
           assetClass: get('assetClass'),
           region: get('region'),
           provider,
-          symbol: get('symbol').toUpperCase(),
+          symbol: verified?.symbol ?? '',
+          quoteMarket: verified?.quoteMarket,
           distribution: get('distribution') === 'acc' ? 'acc' : 'dist',
           ter: get('ter') ? decimal(get('ter')) : undefined,
         })
@@ -187,6 +209,23 @@ function EditorForm({
         name={name}
         defaultValue={value}
         max={name === 'date' ? today() : undefined}
+      />
+    </label>
+  )
+  const identifier = (label: string, name: keyof typeof codes) => (
+    <label>
+      {label}
+      <input
+        required
+        name={name}
+        value={codes[name]}
+        onChange={(e) => {
+          const value = e.target.value.trim().toUpperCase()
+          if (codes[name] !== value) {
+            changeCodes({ ...codes, [name]: value })
+            setVerified(undefined)
+          }
+        }}
       />
     </label>
   )
@@ -278,33 +317,19 @@ function EditorForm({
         <>
           {!i && (
             <div className="row">
-              <button
-                type="button"
-                aria-pressed={preset}
-                onClick={() => {
-                  prefill(true)
-                  source('manual')
-                }}
-              >
+              <button type="button" aria-pressed={preset} onClick={() => resetPreset(true)}>
                 SWDA · Milano
               </button>
-              <button
-                type="button"
-                aria-pressed={!preset}
-                onClick={() => {
-                  prefill(false)
-                  source('manual')
-                }}
-              >
+              <button type="button" aria-pressed={!preset} onClick={() => resetPreset(false)}>
                 Altro strumento
               </button>
             </div>
           )}
           <div className="fin-fields" key={String(preset)}>
             <div className="fin-wide">{field('Nome', 'name', s?.name)}</div>
-            {field('ISIN', 'isin', s?.isin)}
-            {field('Ticker', 'ticker', s?.ticker)}
-            {field('Mercato (MIC)', 'market', s?.market)}
+            {identifier('ISIN', 'isin')}
+            {identifier('Ticker', 'ticker')}
+            {identifier('Mercato (MIC)', 'market')}
             <label>
               Proventi
               <select name="distribution" defaultValue={s?.distribution}>
@@ -317,34 +342,35 @@ function EditorForm({
             {num('TER (%) · Facoltativo', 'ter', s?.ter, false)}
             <label>
               Fonte quotazioni
-              <select value={provider} onChange={(e) => source(e.target.value as Instrument['provider'])}>
+              <select
+                value={provider}
+                onChange={(e) => {
+                  source(e.target.value as Instrument['provider'])
+                  setVerified(undefined)
+                }}
+              >
                 {Object.entries(providers).map(([v, n]) => (
-                  <option key={v} value={v}>
+                  <option key={v} value={v} disabled={demo && v !== 'manual'}>
                     {n}
                   </option>
                 ))}
               </select>
             </label>
-            {provider !== 'manual' && (
-              <div key={provider} className="fin-wide">
-                {field(
-                  'Simbolo del fornitore',
-                  'symbol',
-                  i?.provider === provider
-                    ? i.symbol
-                    : s?.ticker === 'SWDA'
-                      ? provider === 'twelve'
-                        ? 'SWDA'
-                        : 'SWDA.MI'
-                      : '',
-                )}
-              </div>
-            )}
           </div>
-          <small>
-            Solo quotazioni in euro. Per l’aggiornamento automatico configura la chiave API sul server e
-            verifica la disponibilità del simbolo sul mercato indicato.
-          </small>
+          {demo ? (
+            <small>La demo usa solo prezzi di esempio.</small>
+          ) : provider !== 'manual' ? (
+            <QuotePicker
+              key={JSON.stringify(identity)}
+              identity={identity}
+              current={i && i.provider === provider ? i : undefined}
+              onChange={(listing) => setVerified(listing ? { ...identity, ...listing } : undefined)}
+            />
+          ) : (
+            <small>
+              Puoi inserire i prezzi in euro in Quotazioni o scegliere un fornitore configurato sul server.
+            </small>
+          )}
         </>
       )}
       {key === 'trades' && !fixed && !editor.kind && (
@@ -489,7 +515,7 @@ function EditorForm({
         <button type="button" onClick={close}>
           Annulla
         </button>
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || needsTest}>
           Salva
         </button>
       </div>
@@ -707,7 +733,18 @@ export function Operations(props: Props & { section: string }) {
     })
   if (key === 'instruments')
     instruments.forEach((i, index) =>
-      lines.push(row(index, ticker(i.id), i.name + ' · ' + i.isin + ' · ' + providers[i.provider])),
+      lines.push(
+        row(
+          index,
+          ticker(i.id),
+          i.name +
+            ' · ' +
+            i.isin +
+            ' · ' +
+            providers[i.provider] +
+            (i.provider === 'manual' ? '' : ' · ' + listingLabel(i)),
+        ),
+      ),
     )
   if (key === 'plans') {
     const moves = cashMoves(invest)
@@ -860,6 +897,7 @@ export function Operations(props: Props & { section: string }) {
             <BrokerImport invest={invest} accounts={accounts} save={commit} busy={busy} />
           ) : (
             <EditorForm
+              demo={props.demo}
               invest={invest}
               date={props.baselineDate ?? today()}
               editor={editor}

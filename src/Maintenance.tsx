@@ -78,7 +78,7 @@ export function Maintenance({ data, save, go, demo }: Props & { demo: boolean })
       validate(validated)
       checkClosingUpdate(schema.parse(data), validated)
       if (!confirm(name + '? La versione attuale resterà nella cronologia.')) return
-      if (!(await save(validated)))
+      if (!(await save(validated, undefined, true)))
         throw Error('Ripristino non riuscito. Controlla la versione e le chiusure.')
       show(undefined)
       await reload()

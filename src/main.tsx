@@ -196,7 +196,7 @@ function App() {
     navigateTo(s)
     navigate(s)
   }
-  const save = async (next: Data, reopenFrom?: string) => {
+  const save = async (next: Data, reopenFrom?: string, restore?: boolean) => {
     if (!snapshot || busy) return false
     wait(true)
     warn('')
@@ -223,7 +223,7 @@ function App() {
       const r = await fetch('/api', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data: next, version: snapshot.version, reopenFrom }),
+        body: JSON.stringify({ data: next, version: snapshot.version, reopenFrom, restore }),
       }).catch(() => {
         throw Error('Archivio non raggiungibile. Controlla la connessione e riprova.')
       })
@@ -240,6 +240,7 @@ function App() {
   }
   if (!snapshot) return <div className="panel">{error || 'Apertura archivio…'}</div>
   const props: Props = {
+    demo: !!example,
     statement,
     pendingOnly: page === 'moves' && focusAccount === '@pending',
     focusAccount,

@@ -154,10 +154,11 @@ export type Row = {
   accrued?: number
 }
 export type Props = {
+  demo?: boolean
   baselineDate?: string
   onDirtyChange?: (dirty: boolean) => void
   data: Data
-  save: (next: Data, reopenFrom?: string) => Promise<boolean>
+  save: (next: Data, reopenFrom?: string, restore?: boolean) => Promise<boolean>
   month: string
   setMonth: (m: string) => void
   page: string
