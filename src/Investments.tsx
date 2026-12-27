@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
 import type { Data, Props } from './types'
 import { book, emptyInvest } from './invest'
-import { money, today, forecast } from './model'
+import { money, today, forecast, pendingEntries } from './model'
 import { sum, offsetDays } from './analytics'
 import { pretty } from './MoveForm'
 import { Chart } from './ui'
@@ -95,6 +95,10 @@ export function Investments({ data, go }: Props) {
   const accounts = data.accounts.filter((a) => linked.has(a.id))
   const brokers = accounts.filter((a) => a.kind === 'broker')
   const banks = accounts.filter((a) => a.kind !== 'broker')
+  const unsettled = pendingEntries(data, now).filter(
+    ({ item }) => item.investId && brokers.some((a) => a.id === item.account),
+  )
+  const due = sum(unsettled, ({ item }) => item.value)
   const cash = sum(brokers, (a) => liquid[a.id] ?? 0)
   const totals = (
     <>
@@ -104,9 +108,15 @@ export function Investments({ data, go }: Props) {
           <b className="amount">{money(liquid[a.id] ?? 0)}</b>
         </div>
       ))}
+      {!!due && (
+        <div className="fin-between">
+          <span>Regolamenti in sospeso</span>
+          <b className="amount">{signed(due)}</b>
+        </div>
+      )}
       <div className="fin-between">
         <b>{id ? 'Totale portafoglio' : 'Totale portafogli'}</b>
-        <b className="amount">{money(cash + value)}</b>
+        <b className="amount">{money(cash + value + due)}</b>
       </div>
       {!!brokers.length && (
         <small>Il totale comprende i titoli e la liquidità di ciascun conto broker una sola volta.</small>

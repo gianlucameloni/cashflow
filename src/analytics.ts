@@ -146,6 +146,7 @@ export function wealthAt(assets: Asset[], row: Row, entries: Entry[] = [], inves
   const accountAssets = sum(cash, (x) => Math.max(0, x))
   const overdraft = sum(cash, (x) => Math.max(0, -x))
   const debts =
+    (row.pendingCost ?? 0) +
     Math.max(0, row.cardDebt) +
     overdraft +
     sum(
@@ -155,6 +156,8 @@ export function wealthAt(assets: Asset[], row: Row, entries: Entry[] = [], inves
   const gross =
     (invest ? sum(book(invest, row.date), (p) => p.value) : 0) +
     accountAssets +
+    (row.transit ?? 0) +
+    (row.receivable ?? 0) +
     Math.max(0, -row.cardDebt) +
     sum(
       assets.filter((a) => !a.debt),

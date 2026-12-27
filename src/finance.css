@@ -411,3 +411,13 @@
     padding-inline: 7px;
   }
 }
+fieldset.fin-fields {
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 12px;
+}
+.fin-booking label.fin-check {
+  flex-wrap: nowrap;
+  min-height: 44px;
+  gap: 10px;
+}

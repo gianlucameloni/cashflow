@@ -43,7 +43,8 @@ export type Move = {
   to?: string
   kind?: 'income' | 'expense' | 'refund' | 'transfer' | 'adjustment'
   cost?: 'fixed' | 'variable' | 'optional'
-  status?: 'planned' | 'confirmed' | 'cancelled'
+  status?: 'planned' | 'confirmed' | 'cancelled' | 'pending'
+  posting?: import('./posting.js').Posting
   frequency?: Frequency
   anchorDay?: number
   interval?: number
@@ -75,6 +76,7 @@ export type Closing = {
   net: number
 }
 export type Data = {
+  booking?: import('./posting.js').BookingSettings
   funds?: import('./funds.js').Fund[]
   reconciliations?: { account: string; date: string; value: number }[]
   invest?: import('./invest.js').Invest
@@ -121,6 +123,11 @@ export type Event = {
   bill?: Bill
 }
 export type Row = {
+  reservations?: Entry[]
+  pending?: Record<string, { outgoing: number; incoming: number }>
+  pendingCost?: number
+  transit?: number
+  receivable?: number
   date: string
   events: Event[]
   purchases: Entry[]
@@ -140,6 +147,7 @@ export type Props = {
   month: string
   setMonth: (m: string) => void
   page: string
+  pendingOnly?: boolean
   focusAccount?: string
   statement?: { account: string; date: string; value: string }
   go: (page: string, focusAccount?: string, statement?: Props['statement']) => void

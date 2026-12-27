@@ -16,6 +16,7 @@ import { money, today } from './model'
 import './notifications.css'
 
 const icons = {
+  pending: Clock3,
   cash: Landmark,
   card: CreditCard,
   budget: ChartPie,
@@ -82,7 +83,7 @@ export function Notifications({ data, go, setMonth }: Props) {
                   className="alert-action"
                   onClick={() => {
                     setMonth(a.date.slice(0, 7))
-                    go(a.page)
+                    go(a.page, a.kind === 'pending' ? '@pending' : undefined)
                   }}
                 >
                   <span className="tile">

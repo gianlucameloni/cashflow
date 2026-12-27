@@ -1,3 +1,4 @@
+import { bookingDate, stateAt } from './posting'
 import { addCategories, replaceOccurrence, suggest } from './financeOps'
 import { allMoves, occurrences, rawForecast, today } from './ledger'
 import { offsetDays } from './analytics'
@@ -30,7 +31,8 @@ export function bankReview(data: Data, account: string, rows: Move[]) {
   const from = dates.length ? offsetDays(dates[0], -3) : today()
   const until = dates.length ? offsetDays(dates.at(-1)!, 3) : today()
   const history = new Map<string, Move[]>()
-  const byDay = new Map<string, { m: Move; value: number }[]>()
+  const byDay = new Map<string, { m: Move; value: number; occurrence: string }[]>()
+  const outstanding = new Map<string, { m: Move; occurrence: string; value: number }[]>()
   const other = new Map<string, Move[]>()
   const combined = new Map<string, { id: string; date: string; value: number }>()
   const sources = new Map(data.accounts.map((a) => [a.id, a]))
@@ -38,7 +40,7 @@ export function bankReview(data: Data, account: string, rows: Move[]) {
   for (const m of dates.length ? allMoves(data) : []) {
     if (m.status === 'cancelled') continue
     if (
-      m.status !== 'planned' &&
+      stateAt(m, m.start, today()) === 'confirmed' &&
       !m.to &&
       !m.splits &&
       !m.investId &&
@@ -62,7 +64,9 @@ export function bankReview(data: Data, account: string, rows: Move[]) {
         !m.splits &&
         !m.investId &&
         !m.yieldKey &&
-        m.status !== 'planned' &&
+        m.status !== 'pending' &&
+        (!m.posting?.date || m.posting.date === m.start) &&
+        stateAt(m, m.start, today()) === 'confirmed' &&
         (m.kind === undefined || m.kind === 'expense' || m.kind === 'income') &&
         !m.valueDate
       ) {
@@ -73,12 +77,24 @@ export function bankReview(data: Data, account: string, rows: Move[]) {
       }
       continue
     }
-    for (const date of occurrences(m, from, until)) {
-      const list = byDay.get(date) ?? []
-      list.push({ m, value: m.account === account ? m.value : -m.value })
-      byDay.set(date, list)
+    const first = m.status === 'pending' || m.posting ? m.start : from
+    for (const date of occurrences(m, first, until)) {
+      const booked =
+        m.to === account && m.posting?.arrival ? m.posting.arrival : (bookingDate(m, date) ?? date)
+      if (m.status === 'pending' && m.account === account && !m.to) {
+        const key = normalized(m.name) + ':' + m.value
+        const list = outstanding.get(key) ?? []
+        list.push({ m, occurrence: date, value: m.value })
+        outstanding.set(key, list)
+      }
+      for (const key of new Set([date, booked])) {
+        if (key < from || key > until) continue
+        const list = byDay.get(key) ?? []
+        list.push({ m, occurrence: date, value: m.account === account ? m.value : -m.value })
+        byDay.set(key, list)
+      }
       if (m.investId && !m.frequency) {
-        const item = combined.get(m.investId) ?? { id: m.investId, date, value: 0 }
+        const item = combined.get(m.investId) ?? { id: m.investId, date: booked, value: 0 }
         item.value += m.value
         combined.set(m.investId, item)
       }
@@ -113,12 +129,21 @@ export function bankReview(data: Data, account: string, rows: Move[]) {
     if (start && value) {
       for (const delta of [0, -1, 1, -2, 2, -3, 3]) {
         const day = offsetDays(start, delta)
-        for (const { m, value: expected } of byDay.get(day) ?? []) {
+        const nearby = byDay.get(day) ?? []
+        const matches = delta
+          ? nearby
+          : [
+              ...nearby,
+              ...(outstanding.get(name + ':' + value) ?? []).filter(
+                (x) => x.occurrence <= start && x.occurrence >= offsetDays(start, -90),
+              ),
+            ]
+        for (const { m, occurrence, value: expected } of matches) {
           const equal = expected === value
           const sameName =
             name.length >= 3 &&
             (name === normalized(m.name) || (!!m.merchant && name === normalized(m.merchant)))
-          const pending = m.status === 'planned' || m.estimated
+          const pending = m.status === 'planned' || m.status === 'pending' || m.estimated
           if (!equal && !(pending && sameName && Math.sign(expected) === Math.sign(value) && !m.splits))
             continue
           if (delta && !pending && !sameName && !m.to && !m.investId) continue
@@ -131,16 +156,21 @@ export function bankReview(data: Data, account: string, rows: Move[]) {
             pending &&
             !m.yieldKey &&
             start <= today() &&
-            day.slice(0, 7) > closed &&
+            (m.status !== 'pending' ||
+              (start >= occurrence &&
+                m.account === account &&
+                (!m.posting?.arrival || start <= m.posting.arrival))) &&
+            occurrence.slice(0, 7) > closed &&
             start.slice(0, 7) > closed
           ) {
+            if (targets.some((t) => t.key === 'post:' + m.id + ':' + occurrence)) continue
             targets.push({
-              key: 'post:' + m.id + ':' + day,
+              key: 'post:' + m.id + ':' + occurrence,
               type: 'post',
               move: m,
-              date: day,
+              date: occurrence,
               amount: expected,
-              label: 'Conferma ' + m.name,
+              label: (m.status === 'pending' ? 'Abbina e contabilizza ' : 'Conferma ') + m.name,
             })
           } else if (!reason)
             reason = m.to
@@ -238,7 +268,13 @@ export function commitReview(data: Data, selections: Selection[]): Data {
             }
           : {
               ...original,
-              start: item.start,
+              start: original.status === 'pending' ? target.date : item.start,
+              posting: {
+                byBooking: original.posting?.byBooking,
+                arrival: original.posting?.arrival,
+                origin: 'bank',
+                date: item.start,
+              },
               status: 'confirmed',
               estimated: false,
               value: original.to ? -Math.abs(item.value) : item.value,

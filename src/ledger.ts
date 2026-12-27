@@ -1,3 +1,4 @@
+import { bookingDate, stateAt } from './posting.js'
 import { cashMoves } from './invest.js'
 import type { Data, Move, Card, Entry, Bill, Row, Event } from './types.js'
 export const pad = (n: number) => String(n).padStart(2, '0')
@@ -79,11 +80,16 @@ export function statementId(card: Card, date: string, close: string) {
   }
   return card.id + ':' + close + suffix
 }
+export function cardCycle(card: Card, item: Move, date: string) {
+  const when = item.posting?.byBooking ? (bookingDate(item, date) ?? date) : date
+  const terms = cardAt(card, date)
+  return billing({ ...terms, changes: undefined }, when)
+}
 function expand(data: Data, item: Move, from: string, to: string): Entry[] {
   const original = data.cards.find((c) => c.id === item.account)
   return occurrences(item, from, to).map((date) => {
     const card = original && cardAt(original, date)
-    const cycle = card && billing(card, date)
+    const cycle = card && cardCycle(original!, item, date)
     return {
       item,
       date,
@@ -138,6 +144,24 @@ export function rawForecast(
   const balances = new Map(
     accounts.map((a) => [a.id, a.start < from && (!actualOnly || a.start <= now) ? a.value : 0]),
   )
+  // Apply changes at interval boundaries, including holds carried in from previous months.
+  const changes = new Map<string, Array<() => void>>()
+  const pending = new Map<string, { outgoing: number; incoming: number }>()
+  let transit = 0,
+    pendingCost = 0,
+    receivable = 0
+  function interval(start: string, end: string | undefined, apply: (sign: number) => void) {
+    if (start > to || (end && (end <= start || end <= from))) return
+    function at(date: string, sign: number) {
+      if (date > to) return
+      const key = date < from ? from : date
+      const list = changes.get(key) ?? []
+      list.push(() => apply(sign))
+      changes.set(key, list)
+    }
+    at(start, 1)
+    if (end && (!actualOnly || end <= now)) at(end, -1)
+  }
   const statements = new Map<string, Bill>()
   const cardsById = new Map(data.cards.map((c) => [c.id, c]))
   let income = 0,
@@ -191,12 +215,40 @@ export function rawForecast(
     for (const entry of expand(data, item, item.start, actualOnly && to > now ? now : to)) {
       const { date, sum, card, account, pay } = entry
       if (!card) {
-        for (const leg of postings(entry))
-          if (balances.has(leg.id)) book({ entry, date, sum: leg.sum, name: item.name, account: leg.id })
+        const due = bookingDate(item, date)
+        const arrival = due && (item.posting?.arrival ?? due)
+        if (balances.has(item.account)) {
+          const day = index.get(date)
+          if (day && due !== date) (day.reservations ??= []).push(entry)
+          interval(date, due, (sign) => {
+            const old = pending.get(item.account) ?? { outgoing: 0, incoming: 0 }
+            const outgoing = old.outgoing + sign * Math.max(-sum, 0)
+            const incoming = old.incoming + sign * Math.max(sum, 0)
+            if (outgoing || incoming) pending.set(item.account, { outgoing, incoming })
+            else pending.delete(item.account)
+            if (!item.to && sum < 0) pendingCost -= sign * sum
+            if (item.investId && sum > 0) receivable += sign * sum
+          })
+          if (item.to && due && arrival && (!actualOnly || due <= now))
+            interval(due, arrival, (sign) => {
+              transit -= sign * sum
+            })
+        }
+        for (const leg of postings(entry)) {
+          const when = leg.id === item.to ? arrival : due
+          if (when && balances.has(leg.id))
+            book({ entry, date: when, sum: leg.sum, name: item.name, account: leg.id })
+        }
         continue
       }
       if (!balances.has(account)) continue
-      const { close } = billing(card, date),
+      const posting = bookingDate(item, date)
+      const unsettled = stateAt(item, date, now) === 'pending'
+      if (actualOnly && unsettled && sum > 0) continue
+      if (date < from) debt -= sum
+      else index.get(date)!.purchases.push(entry)
+      if ((actualOnly && unsettled) || !posting) continue
+      const { close } = cardCycle(cardsById.get(card.id)!, item, date),
         id = statementId(cardsById.get(card.id)!, date, close)
       const bill: Bill = statements.get(id) ?? {
         id,
@@ -207,11 +259,13 @@ export function rawForecast(
         lines: [],
         paid: data.payments[id]?.paid ?? pay! <= now,
       }
+      if (posting > bill.date) {
+        bill.date = posting
+        bill.paid = posting <= now && (data.payments[id]?.paid ?? true)
+      }
       bill.lines.push(entry)
       bill.sum += sum
       statements.set(id, bill)
-      if (date < from) debt -= sum
-      else index.get(date)!.purchases.push(entry)
     }
   }
   const bills = [...statements.values()].sort((a, b) => a.close.localeCompare(b.close))
@@ -227,6 +281,11 @@ export function rawForecast(
       })
   }
   for (const row of rows) {
+    for (const apply of changes.get(row.date) ?? []) apply()
+    if (pending.size) row.pending = Object.fromEntries(pending)
+    if (transit) row.transit = transit
+    if (pendingCost) row.pendingCost = pendingCost
+    if (receivable) row.receivable = receivable
     debt += openings.get(row.date) ?? 0
     for (const a of accounts)
       if (a.start === row.date && (!actualOnly || a.start <= now)) balances.set(a.id, a.value)
@@ -240,4 +299,14 @@ export function rawForecast(
     row.cardDebt = debt
   }
   return { rows, income, expense, bills }
+}
+
+export function pendingEntries(data: Data, through: string, asOf = through) {
+  return allMoves(data)
+    .filter((m) => m.status === 'pending' || m.posting?.date)
+    .flatMap((item) =>
+      occurrences(item, item.start, through)
+        .filter((date) => stateAt(item, date, asOf) === 'pending')
+        .map((date) => ({ date, item })),
+    )
 }

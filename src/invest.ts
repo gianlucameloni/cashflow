@@ -16,6 +16,7 @@ export type Instrument = {
 }
 type Holding = { portfolio: string; instrument: string }
 export type Trade = Holding & {
+  settlement?: string
   id: string
   date: string
   kind: 'opening' | 'buy' | 'sell' | 'dividend' | 'transfer'
@@ -175,6 +176,7 @@ export function cashMoves(invest: Invest): Move[] {
         investId: t.id,
         account: accounts.get(t.portfolio)!,
         start: t.date,
+        posting: t.settlement ? { date: t.settlement } : undefined,
         name: label + ' · ' + tickers.get(t.instrument),
         status: 'confirmed',
         category,

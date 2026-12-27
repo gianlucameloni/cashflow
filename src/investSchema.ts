@@ -39,6 +39,7 @@ export const investSchema = z.object({
     z.object({
       ...holding,
       date,
+      settlement: date.optional(),
       kind: z.enum(['opening', 'buy', 'sell', 'dividend', 'transfer']),
       quantity: decimal,
       price: decimal,
@@ -118,6 +119,8 @@ export function validateInvest(invest: Invest, accounts: Account[]): string | un
   }
 
   for (const t of trades) {
+    if (t.settlement && (t.settlement < t.date || t.kind === 'opening'))
+      return 'La data di regolamento non può precedere l’esecuzione.'
     if (!active(t.portfolio, t.date) || !securities.has(t.instrument))
       return 'Verifica portafoglio, strumento e data iniziale del conto'
     if (t.kind === 'dividend' ? t.quantity !== 0 : t.quantity === 0) return 'Verifica la quantità di quote'

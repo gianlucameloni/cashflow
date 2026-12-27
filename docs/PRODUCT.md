@@ -19,13 +19,17 @@ A €120 card purchase on 20 January uses €120 of January's budget and adds a
 cash and card debt both fall by €120 that day. Spending and net worth do not
 change a second time. Show the underlying purchases on the bill.
 
+A pending debit reserves available cash and reduces net worth on the purchase date.
+Posting changes the account balance once. Pending credits become spendable on posting.
+An automatic date is an estimate. Returning to pending stops the timer.
+
 A transfer moves cash between accounts. It leaves total cash, spending and
-net worth unchanged. Keep both sides linked through edits and deletion.
+net worth unchanged. Include funds in transit exactly once until arrival. Keep both sides linked through edits and deletion.
 A valuation changes net worth on its effective date. It creates no cash entry.
 Use the latest value available on the date being viewed.
 
 Store amounts as integer euro cents. Interpret due dates as calendar dates.
-Distinguish planned, posted and cancelled entries wherever the distinction
+Distinguish planned, pending, posted and cancelled entries wherever the distinction
 changes a decision. Show which account may fall below its threshold even if
 the combined balance stays positive.
 

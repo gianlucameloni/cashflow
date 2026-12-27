@@ -191,7 +191,7 @@ function Review({ draft, date, jump }: { draft: Data; date: string; jump: (step:
           {(
             [
               ['Saldo dei conti', row.total],
-              ['Capitale vincolato', row.total - available],
+              ['Capitale vincolato', Object.values(row.locked ?? {}).reduce((n, x) => n + x, 0)],
               ['Liquidità libera', available],
               ['Debito carte', row.cardDebt],
               ['Interessi netti da liquidare', row.accrued ?? 0],

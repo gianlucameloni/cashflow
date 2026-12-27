@@ -35,6 +35,7 @@ Puoi partire da **Situazione iniziale** per impostare insieme saldi, carte, vinc
 ## Controlli e pianificazione
 
 - **[Fondi virtuali e liquidità investibile](docs/guide/fondi.md)** per separare i risparmi destinati a uno scopo e verificare quanto rimane dopo gli impegni.
+- **[Contabilizzazione](docs/guide/contabilizzazione.md)** per distinguere il saldo dalla disponibilità, impostare i tempi di attesa e correggere una data automatica.
 - **[Riconciliazione](docs/guide/riconciliazione.md)** per controllare i saldi e abbinare i CSV a operazioni, giroconti, carte e PAC.
 - **[Centro notifiche](docs/guide/notifiche.md)** per avvisi e riepiloghi locali. Gli invii a ntfy, Telegram e webhook sono facoltativi e disattivati inizialmente.
 - **[Manutenzione](docs/guide/manutenzione.md)** per recuperare elementi cancellati, ripristinare copie, controllare l’archivio e leggere la versione Docker. Prima del passaggio a SQLite schema 2 conserva il backup e una copia del volume.

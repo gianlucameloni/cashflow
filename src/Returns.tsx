@@ -505,6 +505,7 @@ function Alerts({
           (e.kind === 'renew' ? 'Rinnovo automatico' : 'Svincolo') +
           ' il ' +
           dateLabel(e.date) +
+          (e.arrival ? ' · Accredito il ' + dateLabel(e.arrival) : '') +
           '.',
         page: 'locks',
       })
@@ -578,7 +579,9 @@ function EventList({
             : e.kind === 'renew'
               ? 'Rinnovo'
               : e.kind === 'release'
-                ? 'Capitale libero'
+                ? e.arrival
+                  ? 'Disponibile dal ' + dateLabel(e.arrival)
+                  : 'Capitale libero'
                 : linked
                   ? 'Riconciliato'
                   : e.date <= now
