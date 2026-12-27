@@ -89,3 +89,16 @@
     padding: 10px;
   }
 }
+.cf-lock-dates {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1fr);
+}
+.cf-lock-dates > label {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .cf-lock-dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -721,12 +721,18 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
   const [item, setItem] = useState<Item>(isLock(initial) ? lockAt(initial, today()) : initial)
   const [impact, show] = useState<{ data: Data; calculation: ReturnType<typeof preview> }>()
   const { commit, warn, submit } = useCommit(save, close)
-  const patch = (changes: Partial<Rate & Lock & Duty>) => setItem({ ...item, ...changes } as Item)
   const lock = isLock(item),
     duty = isDuty(item)
   const editing = [...(data.rates ?? []), ...(data.locks ?? []), ...(data.duties ?? [])].some(
     (i) => i.id === item.id,
   )
+  const [duration, setDuration] = useState(lock && !editing ? '12' : '')
+  const patch = (changes: Partial<Rate & Lock & Duty>) => {
+    const next = { ...item, ...changes } as Item
+    if (isLock(next) && duration && changes.start !== undefined)
+      next.end = plusMonths(next.start, Number(duration))
+    setItem(next)
+  }
   const account = data.accounts.find((a) => a.id === item.account)!
   const title = lock ? 'vincolo' : duty ? 'profilo di bollo' : 'tasso'
   const free = useMemo(
@@ -852,6 +858,7 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
                 onChange={(e) => {
                   const choice = e.target.value as typeof mode
                   choose(choice)
+                  setDuration('')
                   warn('')
                   setItem(
                     choice !== 'original' && isLock(initial)
@@ -1037,7 +1044,7 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
               </>
             )}
             {!dated && (
-              <Fields>
+              <div className={lock ? 'cf-lock-dates' : 'grid2'}>
                 <label>
                   Decorrenza
                   <input
@@ -1049,6 +1056,26 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
                     onChange={(e) => patch({ start: e.target.value })}
                   />
                 </label>
+                {lock && (
+                  <label>
+                    Durata
+                    <select
+                      value={duration}
+                      onChange={(e) => {
+                        const months = e.target.value
+                        setDuration(months)
+                        if (months) patch({ end: plusMonths(item.start, Number(months)) })
+                      }}
+                    >
+                      <option value="">Personalizzata</option>
+                      {[3, 6, 12, 24, 36, 48, 60].map((n) => (
+                        <option key={n} value={n}>
+                          {n} mesi
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label>
                   {lock ? 'Scadenza' : 'Ultimo giorno (facoltativo)'}
                   <input
@@ -1057,28 +1084,24 @@ function Editor({ initial, data, save, close }: Props & Close & { initial: Item 
                     min={lock && item.start ? offsetDays(item.start, 1) : item.start}
                     max="2199-12-31"
                     value={item.end ?? ''}
-                    onChange={(e) => patch({ end: e.target.value || undefined })}
+                    onChange={(e) => {
+                      if (lock) setDuration('')
+                      patch({ end: e.target.value || undefined })
+                    }}
                   />
                 </label>
-              </Fields>
+              </div>
             )}
-            {lock && item.opening && <OpeningFields item={item} patch={patch} />}
             {lock ? (
               <>
-                <div className="row">
-                  <small>{item.start ? 'Durata' : 'Inserisci la decorrenza per scegliere una durata.'}</small>
-                  {[3, 6, 12, 24, 36].map((n) => (
-                    <button
-                      type="button"
-                      disabled={!item.start}
-                      key={n}
-                      onClick={() => patch({ end: plusMonths(item.start, n) })}
-                    >
-                      {n} mesi
-                    </button>
-                  ))}
-                </div>
+                {!dated && (
+                  <small>
+                    Scegli una durata per calcolare la scadenza dalla decorrenza oppure inserisci la scadenza
+                    a mano.
+                  </small>
+                )}
                 <small>Gli interessi maturano dalla decorrenza fino al giorno prima della scadenza.</small>
+                {item.opening && <OpeningFields item={item} patch={patch} />}
               </>
             ) : (
               <small>
