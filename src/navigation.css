@@ -179,3 +179,8 @@ nav .cf-search kbd {
     color: var(--ink);
   }
 }
+@media (min-width: 961px) and (max-height: 970px) {
+  nav .cf-group {
+    margin-top: 3px;
+  }
+}

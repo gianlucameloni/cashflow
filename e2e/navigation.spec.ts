@@ -8,12 +8,12 @@ const sections = groups.flatMap((g) => g.sections)
 
 test('ogni collegamento precedente apre la pagina nella sua sezione', async ({ page, archive }) => {
   expect(new Set(pages.map((p) => p.id)).size).toBe(40)
-  expect(sections).toHaveLength(15)
+  expect(sections).toHaveLength(16)
   await page.setViewportSize({ width: 1440, height: 900 })
   await archive.write(demo('2026-08'))
   await visit(page, archive, 'home', date)
   const nav = page.getByRole('navigation')
-  await expect(nav.locator('[data-page]')).toHaveCount(15)
+  await expect(nav.locator('[data-page]')).toHaveCount(sections.length)
   // Tutte le sezioni entrano senza scorrere.
   expect(await nav.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0)
   await expect(nav.locator('[data-page]').last()).toBeInViewport({ ratio: 1 })

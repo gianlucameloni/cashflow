@@ -8,7 +8,7 @@ import type { YieldDay, YieldEvent } from './yieldTypes'
 import { cents, money, onDay, shift, today, uid } from './model'
 import { addCategories } from './financeOps'
 import { group, offsetDays, sum } from './analytics'
-import { openingState, project, monetary, plannedYield } from './yields'
+import { hasYield, openingState, project, monetary, plannedYield } from './yields'
 import { DraftActions, AccountNotice, Chart, labelDate, Modal, PrivateInput } from './ui'
 import './returns.css'
 
@@ -609,6 +609,7 @@ function EventList({
                 {sourceName(data, e.source)}
                 {e.source !== e.account && ' → ' + sourceName(data, e.account)}
               </small>
+              {e.stampParts?.some((part) => part.securities) && <StampDetails event={e} />}
               {linked && !sameDay(e, linked) && (
                 <small>
                   Stima {amount(e.sum)} · registrato il {dateLabel(linked.start)}
@@ -833,7 +834,7 @@ export function Returns(props: Props) {
   const byId = new Map(data.moves.map((m) => [m.id, m]))
   const selected = events.filter(
     (e) =>
-      principal(e) === maturities &&
+      (maturities ? principal(e) || e.stampParts?.some((part) => part.securities) : !principal(e)) &&
       e.date.startsWith(year) &&
       (status === 'future'
         ? e.date > now
@@ -852,7 +853,7 @@ export function Returns(props: Props) {
     (m) => m.yieldKey && m.start <= now && !keys.has(m.yieldKey) && (!account || m.account === account),
   )
   const canConfigure = data.accounts.some((a) => a.kind !== 'cash' && !a.archived)
-  const configured = !!(data.rates?.length || data.locks?.length || data.duties?.length)
+  const configured = hasYield(data)
   const years = new Set([
     year,
     now.slice(0, 4),
@@ -930,7 +931,7 @@ export function Returns(props: Props) {
           <section className="panel cf-yield-body">
             <div className="between">
               <h2>
-                {maturities ? 'Movimenti di capitale' : 'Liquidazioni'} · {year}
+                {maturities ? 'Movimenti di capitale e bollo titoli' : 'Liquidazioni'} · {year}
               </h2>
               <label>
                 Stato
@@ -950,7 +951,7 @@ export function Returns(props: Props) {
             </div>
             <p>
               {maturities
-                ? 'Un vincolo riduce il capitale libero. Alla scadenza il capitale si libera o viene rinnovato, senza generare un’entrata.'
+                ? 'Il bollo sui titoli viene addebitato sul conto collegato al portafoglio. Un vincolo riduce il capitale libero. Alla scadenza il capitale si libera o viene rinnovato, senza generare un’entrata.'
                 : 'Verifica le singole voci con l’estratto conto della banca. La registrazione sostituisce la previsione senza duplicarla.'}
             </p>
             {!maturities && (

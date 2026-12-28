@@ -298,3 +298,54 @@ test('ordine precedente, più elementi fissati e inversione da tastiera', async 
     'Conto Zeta',
   ])
 })
+
+test('bollo titoli dal portafoglio allo scadenziario', async ({ archive, page }) => {
+  const data = sample()
+  data.invest = {
+    portfolios: [{ id: 'p', name: 'Alfa', account: 'a0' }],
+    instruments: [
+      {
+        id: 's',
+        name: 'ETF',
+        ticker: 'SWDA',
+        market: 'XMIL',
+        isin: 'IE00B4L5Y983',
+        provider: 'manual',
+        symbol: 'SWDA',
+        distribution: 'acc',
+        assetClass: 'Azionario',
+        region: 'Mondo',
+      },
+    ],
+    trades: [
+      {
+        id: 't',
+        portfolio: 'p',
+        instrument: 's',
+        date: start,
+        kind: 'opening',
+        quantity: 500,
+        price: 100,
+        fees: 0,
+        tax: 0,
+      },
+    ],
+    quotes: [],
+    plans: [],
+  }
+  await archive.write(data)
+  await visit(page, archive, 'rates')
+  await page.getByRole('button', { name: 'Bollo sui titoli' }).tap()
+  await page.getByRole('button', { name: 'Modifica Alfa' }).tap()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Bollo sul portafoglio titoli').check()
+  await dialog.getByLabel('Decorrenza del bollo').fill(start)
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).tap()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText(/Bollo titoli · 0,2%/)).toBeVisible()
+  expect((await archive.read()).data.invest?.portfolios[0].duty).toEqual({ start, rate: 0.2, interval: 12 })
+  await page.goto(archive.url + '/#maturities')
+  await page.getByText('Calcolo del bollo').click()
+  await expect(page.getByText('Totale stimato')).toContainText('100,00')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})

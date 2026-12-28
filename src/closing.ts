@@ -62,7 +62,7 @@ function history(data: Data, month: string) {
     portfolios:
       data.invest?.portfolios
         .filter((p) => used.some((t) => t.portfolio === p.id || ('to' in t && t.to === p.id)))
-        .map(({ id, account }) => ({ id, account }))
+        .map(({ id, account, duty }) => ({ id, account, duty: duty && started(duty) ? duty : undefined }))
         .sort(byId) ?? [],
     instruments:
       data.invest?.instruments
