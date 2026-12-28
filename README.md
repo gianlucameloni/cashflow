@@ -40,7 +40,7 @@ Puoi partire da **Situazione iniziale** per impostare insieme saldi, carte, vinc
 - **[Centro notifiche](docs/guide/notifiche.md)** per avvisi e riepiloghi locali. Gli invii a ntfy, Telegram e webhook sono facoltativi e disattivati inizialmente.
 - **[Manutenzione](docs/guide/manutenzione.md)** per recuperare elementi cancellati, ripristinare copie, controllare l’archivio e leggere la versione Docker. Prima del passaggio a SQLite schema 2 conserva il backup e una copia del volume.
 
-Nel menu puoi richiudere i gruppi, salvare pagine preferite e cercare pagine, strumenti o operazioni con Ctrl+K o ⌘K. In Dashboard scegli **Personalizza** per selezionare le sezioni. Queste preferenze restano nel browser.
+Nel menu puoi richiudere i gruppi, salvare pagine preferite e cercare pagine, strumenti o operazioni con Ctrl+K o ⌘K. Nella ricerca scorri i risultati con le frecce e apri con Invio. Puoi anche avviare un nuovo movimento o cambiare tema e privacy. In Dashboard scegli **Personalizza** per selezionare le sezioni. Queste preferenze restano nel browser.
 
 ## Leggere i risultati
 

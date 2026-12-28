@@ -168,7 +168,8 @@ export function Dashboard({
 }: Props & { showDemo: () => void; openDay: (date: string) => void }) {
   const order = useListOrder()
   const { visible, controls } = useWidgets()
-  const count = useMemo(() => notificationCenter(data).alerts.length, [data, today()])
+  const alerts = useMemo(() => notificationCenter(data).alerts, [data, today()])
+  const urgent = alerts.filter((a) => a.severity === 'critical').length
   const [range, setRange] = useState(90)
   const now = today(),
     m = now.slice(0, 7),
@@ -296,7 +297,12 @@ export function Dashboard({
       <div className="between">
         <button className="ghost" onClick={() => go('notifications')}>
           <Bell />
-          Avvisi · {count}
+          Avvisi · {alerts.length}
+          {urgent > 0 && (
+            <strong className="negative">
+              {urgent} {urgent === 1 ? 'urgente' : 'urgenti'}
+            </strong>
+          )}
         </button>
         {controls}
       </div>

@@ -42,6 +42,15 @@ nav .cf-star[aria-pressed='true'] {
   overflow-wrap: anywhere;
   min-height: 44px;
 }
+.cf-hits button > b {
+  margin-left: auto;
+  padding-left: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+.cf-hits button:focus-visible {
+  outline-offset: -2px;
+}
 .cf-hits button:hover {
   background: var(--soft);
 }

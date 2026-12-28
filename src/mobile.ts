@@ -31,6 +31,12 @@ export function useMobileBack(open: boolean, close: () => void) {
   }, [open])
 }
 
+// Opening a dialog while the menu closes would let the pending Back dismiss it.
+export function afterLayers(run: () => void) {
+  if (history.state?.cashflowLayer) window.addEventListener('popstate', run, { once: true })
+  else run()
+}
+
 export function navigateTo(page: string) {
   // Selecting a destination from the menu consumes its temporary entry.
   if (history.state?.cashflowLayer && location.hash !== '#' + page) history.replaceState(null, '', '#' + page)

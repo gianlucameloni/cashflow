@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { navigateTo } from './mobile'
+import { afterLayers, navigateTo } from './mobile'
 import { createRoot } from 'react-dom/client'
 import {
   TrendingUp,
@@ -45,7 +45,7 @@ import { schema, validate } from './schema'
 import { Operations } from './Operations'
 import { Investments, SyncQuotes } from './Investments'
 import { Performance, Rebalance } from './Performance'
-import { Navigation } from './Navigation'
+import { Navigation, type Action } from './Navigation'
 import { Maintenance } from './Maintenance'
 import { Notifications } from './Notifications'
 import { Reserves } from './Reserves'
@@ -257,7 +257,30 @@ function App() {
     go('home')
   }
   const title = pages.find((p) => p[0] === page)?.[1] ?? 'Dashboard'
-  const navigation = <Navigation pages={pages} {...props} />
+  const togglePrivacy = () => {
+    sessionStorage.setItem('private', String(!privateMode))
+    hide(!privateMode)
+  }
+  const toggleTheme = () => {
+    localStorage.theme = dark ? 'light' : 'dark'
+    theme(!dark)
+  }
+  const closing =
+    (run: () => void): Action[2] =>
+    () => {
+      drawer(false)
+      run()
+    }
+  const actions: Action[] = [
+    ...(page === 'baseline' ? [] : [['Nuovo movimento', Plus, closing(() => afterLayers(() => show(true)))] as const]),
+    [
+      privateMode ? 'Mostra importi · privacy' : 'Nascondi importi · privacy',
+      privateMode ? Eye : EyeOff,
+      closing(togglePrivacy),
+    ],
+    [dark ? 'Passa al tema chiaro' : 'Passa al tema scuro', dark ? Sun : Moon, closing(toggleTheme)],
+  ]
+  const navigation = <Navigation pages={pages} actions={actions} {...props} />
   const screen = (
     <div
       onClickCapture={(e) => {
@@ -304,20 +327,14 @@ function App() {
               className="icon ghost"
               aria-label="Nascondi importi"
               aria-pressed={privateMode}
-              onClick={() => {
-                sessionStorage.setItem('private', String(!privateMode))
-                hide(!privateMode)
-              }}
+              onClick={togglePrivacy}
             >
               {privateMode ? <EyeOff /> : <Eye />}
             </button>
             <button
               className="icon ghost"
               aria-label="Cambia tema"
-              onClick={() => {
-                localStorage.theme = dark ? 'light' : 'dark'
-                theme(!dark)
-              }}
+              onClick={toggleTheme}
             >
               {dark ? <Sun /> : <Moon />}
             </button>

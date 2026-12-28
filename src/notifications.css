@@ -29,6 +29,17 @@
   color: var(--accent);
   background: var(--soft);
 }
+.alert-center .alert-critical {
+  color: var(--red);
+  background: var(--danger-bg);
+}
+.alert-action .alert-warning {
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+}
+.alert-action .badge {
+  margin-left: 8px;
+}
 .alert-action strong {
   font-size: 14px;
 }

@@ -46,7 +46,10 @@ export const test = base.extend<{ archive: Archive }>({
         },
       })
     } finally {
-      await app.close()
+      // The page is still open here and may hold keep-alive connections.
+      const closed = app.close()
+      app.server.closeAllConnections()
+      await closed
       rmSync(dir, { recursive: true, force: true })
     }
   },

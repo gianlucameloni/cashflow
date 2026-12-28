@@ -17,6 +17,15 @@
   --red: #bd4551;
   --green: #078468;
   --primary: var(--accent);
+  --purple-bg: #efebff;
+  --purple-ink: #7256d0;
+  --pink-bg: #ffedeb;
+  --pink-ink: #cc5952;
+  --gold-bg: #fff3d8;
+  --gold-ink: #ad6d14;
+  --warn-bg: #fff2d6;
+  --warn-ink: #815322;
+  --danger-bg: #fdeaec;
   --space: 20px;
   font:
     14px/1.5 Inter,
@@ -37,6 +46,15 @@
   --soft: #183c38;
   --red: #ff95a0;
   --green: #70e1bf;
+  --purple-bg: #2f2850;
+  --purple-ink: #c3b5ff;
+  --pink-bg: #45262b;
+  --pink-ink: #ffa8a2;
+  --gold-bg: #3d3018;
+  --gold-ink: #f6cc7a;
+  --warn-bg: #3d3018;
+  --warn-ink: #f6cc7a;
+  --danger-bg: #45262b;
 }
 * {
   box-sizing: border-box;
@@ -628,8 +646,8 @@ main .draft-actions {
   padding: 10px 16px;
   border-radius: 12px;
   font-size: 13px;
-  background: #fff2d6;
-  color: #815322;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 .demo {
   background: var(--soft);
@@ -686,16 +704,16 @@ main .draft-actions {
   border-radius: 11px;
 }
 .purple {
-  background: #efebff;
-  color: #7256d0;
+  background: var(--purple-bg);
+  color: var(--purple-ink);
 }
 .pink {
-  background: #ffedeb;
-  color: #cc5952;
+  background: var(--pink-bg);
+  color: var(--pink-ink);
 }
 .gold {
-  background: #fff3d8;
-  color: #ad6d14;
+  background: var(--gold-bg);
+  color: var(--gold-ink);
 }
 .kpi {
   display: grid;
@@ -938,6 +956,10 @@ main .draft-actions {
 .monthgrid svg {
   color: #8a6ada;
   width: 14px;
+}
+.monthgrid .day-transfer svg {
+  color: var(--muted);
+  width: 16px;
 }
 @media (min-width: 961px) {
   .compact {
@@ -1357,7 +1379,7 @@ body:has(.modal) .error {
   body :is(button, summary):not(.kpi, .monthgrid button, .quick-bar button) {
     min-height: 44px;
   }
-  body button.icon {
+  body :is(button.icon, .switcher button, .cf-terms button.icon) {
     min-width: 44px;
   }
   body :is(input:not([type='checkbox'], [type='radio']), select, textarea):not(:disabled, :focus) {
@@ -1417,8 +1439,8 @@ button.help-trigger {
   top: 3px;
   right: 3px;
   padding: 1px 5px;
-  background: #fff2d6;
-  color: #815322;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
   border-radius: 50%;
   font-weight: 800;
 }

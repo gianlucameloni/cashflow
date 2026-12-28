@@ -87,11 +87,12 @@ export function Notifications({ data, go, setMonth }: Props) {
                     go(a.page, a.kind === 'pending' ? '@pending' : a.account)
                   }}
                 >
-                  <span className="tile">
+                  <span className={'tile alert-' + a.severity}>
                     <Icon />
                   </span>
                   <span>
-                    <strong>{alertTitles[a.kind]}</strong>
+                    <strong>{a.title ?? alertTitles[a.kind]}</strong>
+                    {a.severity === 'critical' && <span className="badge alert-critical">Urgente</span>}
                     <small>{a.label}</small>
                     <small>
                       {a.detail && <span className={a.kind === 'budget' ? 'amount' : ''}>{a.detail} · </span>}
@@ -119,6 +120,10 @@ export function Notifications({ data, go, setMonth }: Props) {
             i vincoli e le uscite in attesa. Se manca denaro, mostriamo quanto serve per tornare a zero.
             Controlliamo anche gli addebiti delle carte entro 3 giorni, svincoli e rinnovi entro 7 giorni e la
             fine dei tassi entro 15 giorni.
+          </p>
+          <p>
+            Gli avvisi urgenti segnalano denaro che manca su un conto o una spesa già oltre il budget. Se il
+            limite viene superato solo contando gli impegni, l’avviso resta una previsione.
           </p>
           <p>
             Gli avvisi includono anche i budget impegnati oltre la soglia, la prima rata PAC da confermare e i

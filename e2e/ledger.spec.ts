@@ -591,7 +591,7 @@ test('stipendio ricorrente di dicembre assegnato al budget di gennaio dopo la ri
     .filter({ has: page.getByRole('heading', { name: 'Entrate per il budget' }) })
   await expect(panel.locator('strong').first()).toHaveText('0,00 €')
   await page.getByRole('button', { name: 'Mese successivo' }).click()
-  await expect(panel.locator('strong').first()).toHaveText('1500,00 €')
+  await expect(panel.locator('strong').first()).toHaveText('1.500,00 €')
   await panel.locator('summary').click()
   await expect(panel.getByText(/27\/12\/2026 · Confermata · Budget 01\/2027/)).toBeVisible()
   await expect(panel.getByText(/27\/01\/2027 · Attesa · Budget 02\/2027 · Esclusa/)).toBeVisible()
