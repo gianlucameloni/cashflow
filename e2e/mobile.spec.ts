@@ -463,7 +463,7 @@ test('personalizzazione per conto e giroconto con due date', async ({ archive, p
   const dlg = page.getByRole('dialog')
   await expect(dlg.getByLabel('Conto o carta')).toHaveValue('b')
   await expect(dlg.getByRole('combobox', { name: 'Stato', exact: true })).toHaveValue('pending')
-  await dlg.getByRole('combobox', { name: 'Tipo', exact: true }).selectOption('transfer')
+  await dlg.getByRole('radio', { name: 'Giroconto' }).check()
   await dlg.getByRole('combobox', { name: 'Da', exact: true }).selectOption('a')
   await expect(dlg.getByRole('combobox', { name: 'Stato', exact: true })).toHaveValue('confirmed')
   await dlg.getByRole('combobox', { name: 'A', exact: true }).selectOption('b')
