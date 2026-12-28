@@ -549,7 +549,7 @@ function calculate(data: Data, to: string, actualOnly: boolean): Projection {
         const held = positions.filter((row) => row.portfolio === p.id && row.quantity > 0)
         const basis = held.reduce((total, row) => total + row.value, 0)
         const start = shift(date.slice(0, 7), 1 - duty.interval) + '-01'
-        const from = duty.start > start ? duty.start : start
+        const from = duty.start > start ? (duty.firstPeriodStart ?? duty.start) : start
         const days = span(from, offsetDays(date, 1))
         const part = {
           from,

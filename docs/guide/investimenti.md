@@ -20,6 +20,10 @@ In **Patrimonio netto**, la liquidità del broker è in **Conti e carte**. Sotto
 
 In **Investimenti → Portafogli** crea o modifica il portafoglio e attiva **Bollo sul portafoglio titoli**. Puoi arrivarci anche da **Finanze → Tassi e costi → Bollo sui titoli**. Indica la decorrenza, l’aliquota annua e la periodicità trimestrale, semestrale o annuale. La proposta iniziale è 0,20% annuo con rendiconto annuale. Verifica le condizioni del broker.
 
+Se il portafoglio era già attivo, lascia invariata la decorrenza e indica **Inizio del primo periodo di bollo**. Per esempio, con monitoraggio dal 28 dicembre e rendiconto annuale dal 1° gennaio, scegli **Intero periodo**. Se il broker rendiconta solo parte del periodo, inserisci il primo giorno effettivo. Puoi risalire fino all’inizio del trimestre, semestre o anno di decorrenza anche se il saldo iniziale è successivo. La modifica riguarda solo il primo bollo e lascia invariati i movimenti e il saldo iniziale. I profili esistenti senza questa data continuano a usare la decorrenza.
+
+In **Finanze → Tassi e costi** la scheda del conto distingue il bollo sulla liquidità da quello di ciascun portafoglio collegato. Scegli **Gestisci portafogli** e la matita accanto al nome per modificare il profilo.
+
 Alla fine di ogni periodo di calendario Cashflow usa il valore dei soli titoli del portafoglio, con l’ultima quotazione disponibile a quella data o il costo in assenza di prezzi. Applica l’aliquota in proporzione ai giorni di decorrenza nel periodo, su 365 o 366 giorni. Con 50.000 € in titoli al 31 dicembre e un anno intero allo 0,20%, l’addebito stimato è 100 €. Se hai 500 € sul conto collegato, restano 400 €. Il profilo di bollo del conto rimane indipendente.
 
 In **Calendario** verifica che la liquidità basti. In **Scadenziario** apri **Calcolo del bollo** e, alla scadenza, usa **Abbina liquidazione** per collegare il movimento esistente o registrare l’addebito effettivo. La spesa in **Imposte** sostituisce la stima. Ogni portafoglio ha un solo profilo. Modificarlo o disattivarlo ricalcola anche le previsioni passate e conserva i movimenti registrati. I periodi consolidati restano protetti.

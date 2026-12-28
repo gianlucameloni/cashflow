@@ -1,3 +1,5 @@
+import { calendarPeriodStart } from './duty'
+import { FirstStamp } from './FirstStamp'
 import { OrderControl, useListOrder } from './ListOrderControl'
 import { accountSubtitle } from './accountOptions'
 import { BrandColor } from './BrandColor'
@@ -122,6 +124,12 @@ function EditorForm({
   const [brokerName, setBrokerName] = useState('')
   const [brokerColor, setBrokerColor] = useState<string>()
   const [dutyEnabled, setDutyEnabled] = useState(!!p?.duty)
+  const [dutyStart, setDutyStart] = useState(p?.duty?.start ?? date)
+  const [interval, setIntervalMonths] = useState<3 | 6 | 12>(p?.duty?.interval ?? 12)
+  const [chosenStart, setFirstPeriodStart] = useState(p?.duty?.firstPeriodStart)
+  const firstDay = calendarPeriodStart(dutyStart, interval)
+  const firstPeriodStart =
+    chosenStart && chosenStart >= firstDay && chosenStart <= dutyStart ? chosenStart : undefined
   const [portfolioName, setPortfolioName] = useState(p?.name ?? (!invest.portfolios.length ? 'Directa' : ''))
   const [broker, setBroker] = useState(!banks.length || brokers.some((x) => x.id === p?.account))
   const [brokerId, setBrokerId] = useState(
@@ -162,14 +170,11 @@ function EditorForm({
         const rate = decimal(get('dutyRate'), 4)
         if (dutyEnabled && !(rate > 0 && rate <= 100))
           return warn('Indica un’aliquota maggiore di zero e fino al 100%, con al massimo quattro decimali.')
-        const interval = Number(get('dutyInterval'))
         next.portfolios = updated(invest.portfolios, {
           id: p?.id ?? uid(),
           name,
           account,
-          duty: dutyEnabled
-            ? { start: get('dutyStart'), rate, interval: interval === 3 || interval === 6 ? interval : 12 }
-            : undefined,
+          duty: dutyEnabled ? { start: dutyStart, rate, interval, firstPeriodStart } : undefined,
         })
         return commit(next, { newAccount })
       }
@@ -369,16 +374,41 @@ function EditorForm({
           </label>
           {dutyEnabled && (
             <>
-              {field('Decorrenza del bollo', 'dutyStart', p?.duty?.start ?? date, true, 'date')}
+              <label>
+                Decorrenza del bollo
+                <input
+                  type="date"
+                  required
+                  value={dutyStart}
+                  onChange={(e) => {
+                    setDutyStart(e.target.value)
+                  }}
+                />
+              </label>
               {num('Aliquota annua del bollo (%)', 'dutyRate', p?.duty?.rate ?? 0.2)}
               <label>
                 Periodicità del bollo
-                <select name="dutyInterval" defaultValue={p?.duty?.interval ?? 12}>
+                <select
+                  value={interval}
+                  onChange={(e) => {
+                    const months = Number(e.target.value)
+                    setIntervalMonths(months === 3 || months === 6 ? months : 12)
+                  }}
+                >
                   <option value="3">Trimestrale</option>
                   <option value="6">Semestrale</option>
                   <option value="12">Annuale</option>
                 </select>
               </label>
+              {firstDay < dutyStart && (
+                <FirstStamp
+                  portfolio
+                  item={{ start: dutyStart, firstPeriodStart }}
+                  earliest={firstDay}
+                  editing={p?.duty?.start === dutyStart && p.duty.interval === interval}
+                  patch={(change) => setFirstPeriodStart(change.firstPeriodStart)}
+                />
+              )}
               <small>
                 A fine periodo il bollo si calcola sui soli titoli, in proporzione ai giorni. L’addebito
                 riduce la liquidità del conto collegato.
@@ -823,7 +853,8 @@ export function Operations(props: Props & { section: string }) {
           undefined,
           p.duty && (
             <small>
-              Bollo titoli · {number(p.duty.rate)}% annuo · ogni {p.duty.interval} mesi
+              Bollo titoli · {number(p.duty.rate)}% annuo · ogni {p.duty.interval} mesi · Primo bollo dal{' '}
+              {pretty(p.duty.firstPeriodStart ?? p.duty.start)}
             </small>
           ),
         ),

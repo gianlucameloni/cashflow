@@ -1,3 +1,4 @@
+import { calendarPeriodStart } from './duty.js'
 import { z } from 'zod'
 import { book, gross, scale, units, type Invest, type Plan } from './invest.js'
 import { onDay } from './ledger.js'
@@ -26,7 +27,12 @@ export const investSchema = z.object({
       name,
       account: id,
       duty: z
-        .object({ start: date, rate: z.number().positive().max(100), interval: z.literal([3, 6, 12]) })
+        .object({
+          start: date,
+          firstPeriodStart: date.optional(),
+          rate: z.number().positive().max(100),
+          interval: z.literal([3, 6, 12]),
+        })
         .optional(),
     }),
   ),
@@ -104,6 +110,11 @@ export function validateInvest(invest: Invest, accounts: Account[]): string | un
     const start = banks.get(p.account)
     if (!start) return 'Il conto di liquidità del portafoglio non esiste'
     if (p.duty && p.duty.start < start) return 'La decorrenza del bollo precede il saldo iniziale del conto'
+    if (p.duty?.firstPeriodStart) {
+      const { firstPeriodStart, start, interval } = p.duty
+      if (firstPeriodStart < calendarPeriodStart(start, interval) || firstPeriodStart > start)
+        return 'L’inizio del primo periodo di bollo deve essere compreso tra l’inizio del periodo e la decorrenza.'
+    }
     starts.set(p.id, start)
   }
   const listed = new Set<string>()

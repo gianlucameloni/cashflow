@@ -4,7 +4,7 @@ export type Portfolio = {
   id: string
   name: string
   account: string
-  duty?: { start: string; rate: number; interval: 3 | 6 | 12 }
+  duty?: { start: string; firstPeriodStart?: string; rate: number; interval: 3 | 6 | 12 }
 }
 export type Instrument = {
   id: string

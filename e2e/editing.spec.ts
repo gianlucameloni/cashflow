@@ -301,6 +301,7 @@ test('ordine precedente, più elementi fissati e inversione da tastiera', async 
 
 test('bollo titoli dal portafoglio allo scadenziario', async ({ archive, page }) => {
   const data = sample()
+  data.accounts[0].kind = 'broker'
   data.invest = {
     portfolios: [{ id: 'p', name: 'Alfa', account: 'a0' }],
     instruments: [
@@ -344,6 +345,24 @@ test('bollo titoli dal portafoglio allo scadenziario', async ({ archive, page })
   await expect(dialog).toBeHidden()
   await expect(page.getByText(/Bollo titoli · 0,2%/)).toBeVisible()
   expect((await archive.read()).data.invest?.portfolios[0].duty).toEqual({ start, rate: 0.2, interval: 12 })
+  await page.goto(archive.url + '/#rates')
+  await page.getByRole('button', { name: 'Gestisci portafogli' }).tap()
+  await page.getByRole('button', { name: 'Modifica Alfa' }).tap()
+  await dialog.getByLabel('Decorrenza del bollo').fill('2026-12-28')
+  await dialog.getByRole('button', { name: 'Intero periodo dal 01/01/2026' }).tap()
+  await expect(dialog.getByLabel('Inizio del primo periodo di bollo')).toHaveValue(start)
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).tap()
+  await expect(dialog).toBeHidden()
+  await archive.restart()
+  await page.goto(archive.url + '/#rates')
+  await page.reload()
+  const broker = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Conto Zeta' }) })
+    .last()
+  await expect(broker).toContainText('Primo bollo dal 01/01/2026')
+  await expect(broker).toContainText('Dal 28/12/2026')
+  await expect(broker).not.toContainText('Nessun addebito impostato')
   await page.goto(archive.url + '/#maturities')
   await page.getByText('Calcolo del bollo').click()
   await expect(page.getByText('Totale stimato')).toContainText('100,00')
