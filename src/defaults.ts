@@ -8,8 +8,8 @@ export type DefaultSources = Partial<Record<DefaultUse, string>>
 export const useNames: Record<DefaultUse, string> = {
   expense: 'Spese e rimborsi',
   income: 'Entrate',
-  from: 'Giroconti · da',
-  to: 'Giroconti · a',
+  from: 'Giroconti in uscita',
+  to: 'Giroconti in entrata',
 }
 export const cardUses: DefaultUse[] = ['expense']
 

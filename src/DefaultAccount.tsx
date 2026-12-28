@@ -4,7 +4,10 @@ import { assignDefaults, cardUses, defaultKeys, keyNames, type DefaultKey } from
 import type { Account, Card, Props } from './types'
 import { DraftActions, Modal } from './ui'
 
+const uses = new Intl.ListFormat('it')
+
 export function DefaultAccount({ data, save, item }: Props & { item: Account | Card }) {
+  const label = 'limit' in item ? 'Predefinita' : 'Predefinito'
   const saved = defaultKeys(data, item.id)
   const [keys, choose] = useState<DefaultKey[]>()
   const [busy, wait] = useState(false)
@@ -23,14 +26,14 @@ export function DefaultAccount({ data, save, item }: Props & { item: Account | C
   }
   return (
     <>
-      <button title={'Predefinito per ' + item.name} onClick={() => choose(saved)}>
+      <button title={'Modifica gli usi predefiniti di ' + item.name} onClick={() => choose(saved)}>
         <Star size={15} fill={saved.length ? 'currentColor' : 'none'} />
         {saved.length
-          ? 'Predefinito · ' + saved.map((key) => keyNames[key]).join(', ')
-          : 'Usa come predefinito'}
+          ? label + ' per ' + uses.format(saved.map((key) => keyNames[key].toLowerCase()))
+          : 'Usa come ' + label.toLowerCase()}
       </button>
       {keys && (
-        <Modal title={'Predefinito · ' + item.name} onClose={() => choose(undefined)}>
+        <Modal title={'Usi predefiniti di ' + item.name} onClose={() => choose(undefined)}>
           <form
             className="fin-stack"
             onSubmit={async (e) => {
