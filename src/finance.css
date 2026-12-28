@@ -563,3 +563,19 @@ fieldset.fin-fields {
 .fin-check-note {
   color: var(--accent);
 }
+.fin-stack .fin-period {
+  width: auto;
+  flex: 0 1 auto;
+}
+.fin-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.fin-totals small {
+  flex-basis: 100%;
+}

@@ -151,6 +151,7 @@ export const schema = z.object({
     }),
   ),
   reports: z.array(z.object({ name, filters: z.record(z.string(), text) })),
+  ledgerFilters: z.array(z.object({ name, filters: z.record(z.string(), text) })).optional(),
 })
 export function validate(data: Data) {
   const ids = new Set<string>()

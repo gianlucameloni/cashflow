@@ -2,6 +2,7 @@ import { useListOrder } from './ListOrderControl'
 import { useState, type FormEvent, type ComponentProps } from 'react'
 import { bookingDate, stateAt, changeState } from './posting'
 import {
+  Bookmark,
   ChevronDown,
   Copy,
   Eye,
@@ -10,6 +11,7 @@ import {
   Play,
   Plus,
   Repeat2,
+  Search,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react'
@@ -21,7 +23,9 @@ import type { YieldEvent } from './yieldTypes'
 import { unsettledYields, cardDuties, allMoves, cents, money, occurrences, onDay, today } from './model'
 import { DraftActions, AccountNotice, Modal, Month } from './ui'
 import { MoveForm, CashInput, kindNames, pretty, rhythm, statusNames } from './MoveForm'
-import { asSingle, before, categoryNames, renameCategory, replaceOccurrence } from './financeOps'
+import { asSingle, before, categoryNames, renameCategory, replaceOccurrence, replaceOrAppend } from './financeOps'
+import { listedTotals } from './analytics'
+import { earliest } from './monitoring'
 import { Wallets } from './Wallets'
 import './finance.css'
 export { MoveForm }
@@ -51,6 +55,21 @@ const blank = {
   repeat: '',
   basis: '',
   hideEstimates: false,
+  // Relative periods stay valid in a saved filter. Explicit dates replace them.
+  period: '' as '' | 'year' | 'all',
+}
+const periodNames = { '': 'Mese', year: 'Da inizio anno', all: 'Tutto lo storico' }
+type Saved = NonNullable<Data['ledgerFilters']>[number]
+function savedFilter({ name, filters: f }: Saved, sources: { id: string }[]) {
+  const next: Record<string, string | boolean> = { ...blank }
+  for (const key of Object.keys(blank)) if (typeof f[key] === 'string') next[key] = f[key]
+  next.hideEstimates = f.hideEstimates === 'true'
+  const missing = !!f.source && !sources.some((s) => s.id === f.source)
+  if (missing) next.source = ''
+  return {
+    values: next as typeof blank,
+    notice: missing ? 'Il conto o la carta di «' + name + '» non esiste più. Mostro tutti gli strumenti.' : '',
+  }
 }
 type Edit = Pick<ComponentProps<typeof MoveForm>, 'date' | 'move' | 'duplicate' | 'series' | 'recurring'>
 function Ledger(props: Props) {
@@ -73,15 +92,27 @@ function Ledger(props: Props) {
   const [busy, setBusy] = useState(false)
   const [take, setTake] = useState(100)
   const [nextOpen, openNext] = useState<boolean>()
+  const [saved, chooseSaved] = useState('')
+  const [naming, ask] = useState(false)
+  const [notice, tell] = useState('')
+  const savedFilters = data.ledgerFilters ?? []
   const order = useListOrder()
   const sources = [...order('accounts', data.accounts), ...order('cards', data.cards)]
   const source = (id: string) => sources.find((a) => a.id === id)?.name
   const names = categoryNames(data)
   const now = today()
-  const from = filter.from || month + '-01',
-    to = filter.to || (filter.from === '1900-01-01' && filter.status === 'pending' ? now : onDay(month, 31))
+  const first = () => earliest([...sources, ...data.moves].map((x) => x.start)) ?? now
+  const from =
+      filter.period === 'all'
+        ? first()
+        : filter.period === 'year'
+          ? now.slice(0, 4) + '-01-01'
+          : filter.from || month + '-01',
+    to = filter.period ? now : filter.to || (filter.from === '1900-01-01' && filter.status === 'pending' ? now : onDay(month, 31))
   function apply(p: Partial<typeof blank>) {
     setFilter({ ...filter, ...p })
+    chooseSaved('')
+    tell('')
     select([])
     setTake(100)
   }
@@ -171,13 +202,16 @@ function Ledger(props: Props) {
   const upcoming = recurring ? [] : rows.filter((r) => r.estimate || r.date > now).reverse()
   const past = recurring ? rows : rows.filter((r) => !r.estimate && r.date <= now)
   const activeFilters = Object.entries(filter).filter(
-    ([k, v]) => v && k !== 'q' && (k !== 'to' || !filter.from),
+    ([k, v]) => v && k !== 'q' && k !== 'period' && (k !== 'to' || !filter.from),
   ).length
   const toCheck = upcoming.filter((r) => r.date <= now).length
   const showUpcoming = nextOpen ?? (!past.length || !!activeFilters || !!filter.q.trim())
   const nextTotal = upcoming
     .filter((r) => !r.item.to && r.state !== 'cancelled')
     .reduce((n, r) => n + r.item.value, 0)
+  const totals = recurring ? undefined : listedTotals(past, filter.category)
+  const narrowed = !!activeFilters || !!filter.q.trim()
+  const pendingOnly = filter.from === '1900-01-01' && filter.status === 'pending'
   const nextVisible = showUpcoming ? upcoming.slice(0, take) : []
   const pastVisible = past.slice(0, take)
   const listed = showUpcoming ? rows : past
@@ -384,16 +418,32 @@ function Ledger(props: Props) {
             <Plus size={16} />
             Nuova ricorrenza
           </button>
-        ) : filter.from === '1900-01-01' && filter.status === 'pending' ? (
+        ) : pendingOnly ? (
           <strong>Operazioni in attesa</strong>
         ) : (
-          <Month
-            month={month}
-            setMonth={(m) => {
-              apply({ from: '', to: '' })
-              setMonth(m)
-            }}
-          />
+          <div className="fin-row">
+            <select
+              className="fin-period"
+              aria-label="Periodo"
+              value={filter.period}
+              onChange={(e) => apply({ period: e.target.value as typeof filter.period, from: '', to: '' })}
+            >
+              {Object.entries(periodNames).map(([v, n]) => (
+                <option key={v} value={v}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            {!filter.period && (
+              <Month
+                month={month}
+                setMonth={(m) => {
+                  apply({ from: '', to: '' })
+                  setMonth(m)
+                }}
+              />
+            )}
+          </div>
         )}
         <span className="muted">
           {rows.length} {recurring ? 'serie' : rows.length === 1 ? 'movimento' : 'movimenti'}
@@ -454,11 +504,11 @@ function Ledger(props: Props) {
               <>
                 <label className="fin-grow">
                   Dal
-                  <input type="date" value={from} onChange={(e) => apply({ from: e.target.value })} />
+                  <input type="date" value={from} onChange={(e) => apply({ period: '', from: e.target.value, to: filter.period ? to : filter.to })} />
                 </label>
                 <label className="fin-grow">
                   Al
-                  <input type="date" value={to} onChange={(e) => apply({ to: e.target.value })} />
+                  <input type="date" value={to} onChange={(e) => apply({ period: '', from: filter.period ? from : filter.from, to: e.target.value })} />
                 </label>
                 <label className="fin-grow">
                   Intervallo basato su
@@ -542,9 +592,56 @@ function Ledger(props: Props) {
             </label>
           </div>
         )}
-        {!recurring && (filter.from || filter.to) && (
+        {!recurring && !pendingOnly && (savedFilters.length > 0 || narrowed || filter.period) && (
+          <div className="fin-row">
+            {savedFilters.length > 0 && (
+              <select
+                className="fin-period"
+                aria-label="Filtri salvati"
+                value={saved}
+                onChange={(e) => {
+                  const next = savedFilters.find((f) => f.name === e.target.value)
+                  if (!next) return apply(blank)
+                  const { values, notice } = savedFilter(next, sources)
+                  apply(values)
+                  chooseSaved(next.name)
+                  tell(notice)
+                }}
+              >
+                <option value="">Filtri salvati</option>
+                {savedFilters.map((f) => (
+                  <option key={f.name}>{f.name}</option>
+                ))}
+              </select>
+            )}
+            {saved ? (
+              <button
+                className="icon"
+                aria-label={'Elimina filtro ' + saved}
+                onClick={async () => {
+                  if (
+                    confirm('Eliminare il filtro «' + saved + '»? I movimenti restano invariati.') &&
+                    (await save({ ...data, ledgerFilters: savedFilters.filter((f) => f.name !== saved) }))
+                  )
+                    chooseSaved('')
+                }}
+              >
+                <Trash2 size={16} />
+              </button>
+            ) : (
+              (narrowed || filter.period) && (
+                <button onClick={() => ask(true)}>
+                  <Bookmark size={15} />
+                  Salva filtro
+                </button>
+              )
+            )}
+          </div>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        {!recurring && (filter.from || filter.to || filter.period) && (
           <small>
-            {filter.from === '1900-01-01' && filter.status === 'pending'
+            {pendingOnly
               ? 'Tutte le date fino al ' + pretty(to)
               : (filter.basis ? 'Data contabile' : 'Intervallo attivo') +
                 ' dal ' +
@@ -553,10 +650,43 @@ function Ledger(props: Props) {
                 pretty(to)}
           </small>
         )}
+        {totals && narrowed && !!past.length && (
+          <div className="fin-totals">
+            <span>
+              Uscite <b className="amount">{money(-totals.spending)}</b>
+            </span>
+            <span>
+              Entrate <b className="amount">{money(totals.income)}</b>
+            </span>
+            <span>
+              Netto{' '}
+              <b className="amount">
+                {totals.income > totals.spending ? '+' : ''}
+                {money(totals.income - totals.spending)}
+              </b>
+            </span>
+            <small>
+              Fino a oggi, sui risultati trovati. Esclusi giroconti, rettifiche, acquisti di titoli e
+              operazioni previste.
+            </small>
+          </div>
+        )}
         {!rows.length ? (
-          <p className="muted">
-            {recurring ? 'Nessuna ricorrenza.' : 'Nessun movimento nel periodo selezionato.'}
-          </p>
+          <div className="fin-row">
+            <p className="muted">
+              {recurring
+                ? 'Nessuna ricorrenza.'
+                : filter.period === 'all'
+                  ? 'Nessun movimento nello storico.'
+                  : 'Nessun movimento nel periodo selezionato.'}
+            </p>
+            {!recurring && !pendingOnly && narrowed && filter.period !== 'all' && (
+              <button onClick={() => apply({ period: 'all', from: '', to: '' })}>
+                <Search size={15} />
+                Cerca in tutto lo storico
+              </button>
+            )}
+          </div>
         ) : (
           <>
             {!recurring && editable.length > 0 && (
@@ -627,6 +757,45 @@ function Ledger(props: Props) {
           </>
         )}
       </div>
+      {naming && (
+        <Modal title="Salva filtro" onClose={() => ask(false)}>
+          <form
+            className="fin-stack"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const name = String(new FormData(e.currentTarget).get('name')).trim()
+              if (
+                !name ||
+                (savedFilters.some((f) => f.name === name) && !confirm('Sostituire il filtro esistente?'))
+              )
+                return
+              const filters = Object.fromEntries(
+                Object.entries(filter).flatMap(([k, v]) => (v ? [[k, String(v)]] : [])),
+              )
+              const next = replaceOrAppend(savedFilters, { name, filters }, (f) => f.name === name)
+              if (await save({ ...data, ledgerFilters: next })) {
+                chooseSaved(name)
+                ask(false)
+              }
+            }}
+          >
+            <label>
+              Nome
+              <input name="name" required maxLength={60} />
+            </label>
+            <small className="muted">
+              {filter.from || filter.to
+                ? 'Il filtro conserva la ricerca, i filtri e le date scelte.'
+                : 'Il filtro conserva la ricerca e i filtri. Il periodo resta relativo: ' +
+                  (filter.period ? periodNames[filter.period].toLowerCase() : 'mese visualizzato') +
+                  '.'}
+            </small>
+            <DraftActions>
+              <button className="primary">Salva</button>
+            </DraftActions>
+          </form>
+        </Modal>
+      )}
       {edit && (
         <MoveForm
           {...props}

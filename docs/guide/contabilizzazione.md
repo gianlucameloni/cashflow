@@ -42,6 +42,8 @@ Senza modifiche, i nuovi movimenti di oggi sono già contabilizzati. Puoi attiva
 
 **Movimenti** mostra per prime le operazioni fino a oggi. Stime e date future sono in **In arrivo e stime**, che indica anche quante stime sono da verificare. Una ricerca o un filtro apre la sezione. Da telefono conto e categoria si trovano in **Filtri**.
 
+In **Periodo** scegli il mese, l’anno in corso o **Tutto lo storico**. Se una ricerca non trova nulla puoi estenderla con **Cerca in tutto lo storico**. Con una ricerca o un filtro vedi uscite, entrate e netto dei risultati fino a oggi, senza giroconti, rettifiche, acquisti di titoli e operazioni previste. I rimborsi riducono le uscite. **Salva filtro** conserva la ricerca nell’archivio e nei backup. Mese e anno in corso si aggiornano da soli.
+
 **Stimato** identifica gli importi calcolati dai contratti di conti e vincoli, inclusi interessi, ritenute, bollo e commissioni. Le stime sono già nelle previsioni. Apri la voce per controllare data, conto e importo. In **Filtri** scegli **Stato → Stimato** per isolarle o **Nascondi stime bancarie** per escluderle. Con il filtro per data contabile le stime sono escluse.
 
 Dalla data prevista, apri la voce e scegli **Collega movimento** se hai già importato l’operazione, oppure **Registra liquidazione** per inserire l’importo effettivo. Il movimento contabilizzato sostituisce la stima collegata. Finché non li colleghi, un movimento importato e la stima restano distinti. Puoi controllare gli abbinamenti anche in **Interessi**.
