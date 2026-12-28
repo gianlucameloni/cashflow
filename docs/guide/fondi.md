@@ -11,7 +11,7 @@ La quota mensile facoltativa parte dalla prima data indicata e si ferma al tragu
 ## Collegare le spese
 
 - **Accantona** riserva altro denaro. **Libera** lo rende di nuovo disponibile.
-- In **Nuovo movimento**, per una spesa singola anche futura, scegli **Usa un fondo virtuale**. Compaiono i fondi con saldo positivo sul conto scelto o sul conto di addebito della carta. Puoi indicare una quota specifica. Lasciandola vuota usi il minore tra l’importo della spesa e il saldo del fondo.
+- In **Nuovo movimento**, per una spesa singola anche futura, apri **Dettagli** e scegli **Usa un fondo virtuale**. Compaiono i fondi con saldo positivo sul conto scelto o sul conto di addebito della carta. Puoi indicare una quota specifica. Lasciandola vuota usi il minore tra l’importo della spesa e il saldo del fondo.
 - Per una spesa già registrata, anche una singola occorrenza di una serie, scegli **Usa per una spesa** sul fondo. Seleziona data, operazione e importo. Puoi ripartire la copertura tra fondi senza superare il costo complessivo.
 - Per correggere un collegamento apri **Storico e impegni del fondo** e annulla la variazione prima di eliminare o spostare la spesa. Annullare la variazione lascia la spesa sul conto. I periodi consolidati restano protetti.
 

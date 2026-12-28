@@ -48,6 +48,7 @@ test('converte un obiettivo, usa il fondo su una spesa esistente e verifica il m
   await page.getByRole('button', { name: 'Nuovo movimento' }).click()
   await dialog.getByLabel('Descrizione').fill('Cena di viaggio')
   await dialog.getByLabel('Importo (€)').fill('31')
+  await dialog.getByText('Dettagli Variabile').click()
   await dialog.getByLabel('Usa un fondo virtuale').selectOption({ index: 1 })
   await dialog.getByLabel('Quota coperta').fill('20')
   await dialog.getByRole('button', { name: 'Salva movimento' }).click()

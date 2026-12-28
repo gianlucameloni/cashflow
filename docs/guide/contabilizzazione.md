@@ -6,11 +6,13 @@ Un’entrata in attesa diventa disponibile all’accredito. La data valuta, quan
 
 ## Categorie ed esercenti
 
-In **Nuovo movimento** apri **Categoria** o **Esercente o beneficiario** per scegliere un suggerimento. Scrivi per filtrare l’elenco o inserire un valore nuovo. Da tastiera usa le frecce e **Invio** per scegliere, **Esc** per chiudere l’elenco. Lo stesso vale per le singole quote di **Dividi tra categorie**.
+**Nuovo movimento** mostra subito tipo, importo, descrizione, conto, data, categoria ed esercente. Rimborso e rettifica sono in **Altro**. **Ricorrenza**, **Contabilizzazione e date** e **Dettagli** riassumono i valori scelti e si aprono per modificarli.
+
+Apri **Categoria** o **Esercente o beneficiario** per scegliere un suggerimento. Scrivi per filtrare l’elenco o inserire un valore nuovo. Da tastiera usa le frecce e **Invio** per scegliere, **Esc** per chiudere l’elenco. Lo stesso vale per le singole quote di **Dividi tra categorie**.
 
 ## Stipendio e budget del mese successivo
 
-In **Nuovo movimento** scegli **Entrata** e la categoria **Stipendio**. Se lo stipendio del 27 dicembre serve per gennaio, mantieni la data del 27 dicembre e seleziona **Usa per il budget del mese successivo**. Con **Ogni mese** la scelta si applica a ogni scadenza. Puoi usarla anche per altre entrate. È disattivata in origine.
+In **Nuovo movimento** scegli **Entrata** e la categoria **Stipendio**. Se lo stipendio del 27 dicembre serve per gennaio, mantieni la data del 27 dicembre, apri **Contabilizzazione e date** e seleziona **Usa per il budget del mese successivo**. Con **Ogni mese** la scelta si applica a ogni scadenza. Puoi usarla anche per altre entrate. È disattivata in origine.
 
 In **Budget → Entrate per il budget** trovi le entrate confermate e quelle attese. Apri il dettaglio per vedere la data originale e il mese a cui hai destinato ciascuna entrata. Lo stipendio dell’esempio rientra solo nel totale di gennaio e nel nuovo anno. Il confronto con i limiti di spesa include le entrate attese ed esclude i residui riportati. Mantieni i limiti che hai impostato per categoria.
 
