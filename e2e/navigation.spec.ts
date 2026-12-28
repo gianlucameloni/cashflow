@@ -29,6 +29,43 @@ test('ogni collegamento precedente apre la pagina nella sua sezione', async ({ p
   }
 })
 
+test('barra laterale con sezioni e preferiti su una riga anche sul desktop stretto', async ({
+  page,
+  archive,
+}) => {
+  await archive.write(demo('2026-08'))
+  await page.addInitScript(
+    (ids) => localStorage.setItem('nav-stars', JSON.stringify(ids)),
+    pages.map((p) => p.id),
+  )
+  await visit(page, archive, 'calendar', date)
+  const links = page.locator('aside .cf-links button span')
+  await expect(links).toHaveCount(sections.length + pages.length)
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [1440, 1251, 1100, 961]) {
+    await page.setViewportSize({ width, height: 900 })
+    const broken = await links.evaluateAll((labels) =>
+      labels
+        .filter((label) => {
+          const range = document.createRange()
+          range.selectNodeContents(label)
+          return (
+            range.getClientRects().length !== 1 ||
+            label.scrollWidth > label.clientWidth ||
+            label.getBoundingClientRect().right > label.parentElement!.getBoundingClientRect().right
+          )
+        })
+        .map((label) => label.textContent),
+    )
+    expect(broken, String(width)).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await page.getByRole('button', { name: 'Comprimi menu' }).click()
+  await expect(page.locator('aside')).toHaveCSS('width', '74px')
+  await page.getByRole('button', { name: 'Espandi menu' }).click()
+  await expect(links.first()).toBeVisible()
+})
+
 test('schede da tastiera, Indietro, ricerca e preferiti', async ({ page, archive }) => {
   await archive.write(demo('2026-08'))
   await visit(page, archive, 'budget', date)
@@ -94,7 +131,9 @@ test.describe('telefono', () => {
         await expect(page.locator('h1')).toHaveText(pages[0].title)
         const wide = await page
           .locator('.section-tabs')
-          .evaluate((e) => Math.max(...[e, ...e.querySelectorAll('*')].map((x) => x.getBoundingClientRect().right)))
+          .evaluate((e) =>
+            Math.max(...[e, ...e.querySelectorAll('*')].map((x) => x.getBoundingClientRect().right)),
+          )
         expect(wide, pages[0].id + ' ' + size).toBeLessThanOrEqual(390)
       }
     }
