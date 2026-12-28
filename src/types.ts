@@ -117,6 +117,7 @@ export type Data = {
   goals: { id: string; name: string; target: number; saved: number; date: string }[]
   assets: Asset[]
   reports: { name: string; filters: Record<string, string> }[]
+  ledgerFilters?: { name: string; filters: Record<string, string> }[]
 }
 export type Entry = { item: Move; date: string; account: string; sum: number; card?: Card; pay?: string }
 export type Bill = {

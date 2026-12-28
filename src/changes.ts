@@ -10,6 +10,7 @@ export const sections = {
   goals: 'Obiettivi',
   assets: 'Patrimonio',
   reports: 'Report',
+  ledgerFilters: 'Filtri dei movimenti',
   rates: 'Tassi',
   locks: 'Vincoli',
   duties: 'Costi',

@@ -110,6 +110,10 @@ export function addCategories(data: Data, names: string[]) {
 export function renameCategory(data: Data, from: string, to: Data['categories'][number]): Data {
   const rename = (s: string) =>
     s === from || s.startsWith(from + ' / ') ? to.name + s.slice(from.length) : s
+  const renameFilter = (r: Data['reports'][number]) => ({
+    ...r,
+    filters: r.filters.category ? { ...r.filters, category: rename(r.filters.category) } : r.filters,
+  })
   return {
     ...data,
     categories: data.categories.map((c) => (c.name === from ? to : { ...c, name: rename(c.name) })),
@@ -120,9 +124,7 @@ export function renameCategory(data: Data, from: string, to: Data['categories'][
     })),
     rules: data.rules.map((r) => ({ ...r, category: rename(r.category) })),
     budgets: data.budgets.map((b) => ({ ...b, category: rename(b.category) })),
-    reports: data.reports.map((r) => ({
-      ...r,
-      filters: r.filters.category ? { ...r.filters, category: rename(r.filters.category) } : r.filters,
-    })),
+    reports: data.reports.map(renameFilter),
+    ...(data.ledgerFilters && { ledgerFilters: data.ledgerFilters.map(renameFilter) }),
   }
 }

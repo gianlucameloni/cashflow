@@ -1,6 +1,6 @@
 import { stateAt } from './posting.js'
 import { book } from './invest.js'
-import type { Data, Entry, Asset, Row } from './types.js'
+import type { Data, Entry, Asset, Move, Row } from './types.js'
 export type Range = { from: string; to: string }
 
 export function offsetDays(key: string, n: number) {
@@ -76,6 +76,20 @@ export function matches(category: string, parent: string) {
 export const spend = (e: Entry) => (e.item.kind === 'refund' || e.sum < 0 ? -e.sum : 0)
 export const income = (e: Entry) => (spend(e) === 0 ? e.sum : 0)
 export const sum = <T>(items: T[], value: (item: T) => number) => items.reduce((a, t) => a + value(t), 0)
+
+// Listed occurrences, classified as in reports: no transfers, adjustments,
+// asset purchases, cancelled or planned entries.
+export function listedTotals(rows: { item: Move; date: string }[], category = '') {
+  const lines = splitEntries(
+    rows
+      .filter(
+        ({ item: m }) =>
+          !m.to && m.kind !== 'adjustment' && m.status !== 'planned' && m.status !== 'cancelled',
+      )
+      .map(({ item, date }) => ({ item, date, account: item.account, sum: item.value })),
+  ).filter((e) => matches(e.item.category, category))
+  return { income: sum(lines, income), spending: sum(lines, spend) }
+}
 
 export function within(items: Entry[], range: Range) {
   return items.filter((e) => e.date >= range.from && e.date <= range.to)
