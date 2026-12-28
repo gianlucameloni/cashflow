@@ -688,7 +688,7 @@ function Overview({
   )
   return (
     <>
-      <div className="cf-yield-metrics">
+      <div className="cf-yield-metrics metric-grid">
         <Metric
           label="Capitale remunerato"
           value={money(capital)}

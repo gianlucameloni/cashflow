@@ -368,6 +368,52 @@ th {
 .grid4 > * {
   min-width: 0;
 }
+/* Let large text reduce the column count before splitting monetary values. */
+.grid4.metric-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+}
+@media (max-width: 1050px) {
+  .grid4.metric-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(10.6rem, (100% - var(--space)) / 2)), 1fr));
+  }
+}
+/* Each line of cards shares label, value and optional note tracks. */
+:where(.metric-grid > *) {
+  row-gap: 0;
+}
+.metric-grid > * {
+  display: grid;
+  align-self: stretch;
+  align-items: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@supports (grid-template-rows: subgrid) {
+  .metric-grid > * {
+    grid-template-rows: subgrid;
+    grid-row: span 2;
+  }
+  .metric-grid:has(> * > :nth-child(3)) > * {
+    grid-row: span 3;
+  }
+}
+@media (min-width: 731px) {
+  .calendar-summary {
+    container-type: inline-size;
+  }
+  .calendar-summary > .panel {
+    align-items: start;
+    overflow-wrap: anywhere;
+  }
+  @container (width < 60rem) {
+    .calendar-summary > .panel {
+      display: grid;
+      justify-content: stretch;
+      grid-template-rows: subgrid;
+      grid-row: span 2;
+    }
+  }
+}
 .row,
 .between {
   display: flex;

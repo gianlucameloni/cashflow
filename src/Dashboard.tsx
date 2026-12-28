@@ -301,7 +301,7 @@ export function Dashboard({
         {controls}
       </div>
       {visible('numbers') && (
-        <div className="grid4 totals">
+        <div className="grid4 totals metric-grid">
           {(
             [
               ['Patrimonio netto', wealth.net, Landmark, 'wealth', 'purple'],

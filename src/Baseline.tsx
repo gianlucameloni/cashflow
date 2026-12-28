@@ -194,7 +194,7 @@ function Review({ draft, date, jump }: { draft: Data; date: string; jump: (step:
           I totali includono i movimenti confermati fino a questa data. I saldi iniziali e lo sblocco dei
           vincoli non generano entrate.
         </p>
-        <div className="grid3">
+        <div className="grid3 metric-grid">
           {(
             [
               ['Saldo dei conti', row.total],

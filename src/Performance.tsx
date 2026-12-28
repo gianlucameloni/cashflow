@@ -86,7 +86,7 @@ export function Performance({ data, go }: Props) {
             ))}
           </div>
         </div>
-        <div className="grid3">
+        <div className="grid3 metric-grid">
           {metrics.map(([label, value]) => (
             <div key={label} className="perf-kpi">
               <p>{label}</p>

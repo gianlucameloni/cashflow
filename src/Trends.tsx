@@ -100,7 +100,7 @@ export function Trends({ data, go }: Props) {
       {r.observed > r.from && (
         <p className="alert">Storico parziale. Primo conto dal {pretty(r.observed)}.</p>
       )}
-      <div className="grid4">
+      <div className="grid4 metric-grid">
         {['Entrate', 'Spese nette', 'Tasso di risparmio', 'Spesa al giorno'].map((title, i) => (
           <div key={title} className="panel stack">
             <small>{title}</small>
