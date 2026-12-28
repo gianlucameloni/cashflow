@@ -1,3 +1,4 @@
+import { defaultSource } from './defaults'
 import { useListOrder } from './ListOrderControl'
 import { useMemo, useState } from 'react'
 import { ArrowRight, ChartNoAxesCombined, TriangleAlert } from 'lucide-react'
@@ -130,7 +131,7 @@ export function Simulator(props: Props) {
 
 function Planner({ data, accounts }: Props & { accounts: Account[] }) {
   const order = useListOrder()
-  const [id, select] = useState(accounts[0].id)
+  const [id, select] = useState(() => defaultSource(data, { date: today(), banks: accounts }))
   const account = accounts.find((a) => a.id === id) ?? accounts[0]
   const [mode, choose] = useState('Ordinario')
   const [margin, pad] = useState('0'),

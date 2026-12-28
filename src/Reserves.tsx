@@ -5,6 +5,7 @@ import { DraftActions, Chart, Modal, AccountNotice, PrivateInput } from './ui'
 import { chartText } from './ReportChart'
 import { today, money, cents, records, uid, forecast } from './model'
 import { pretty } from './MoveForm'
+import { defaultSource } from './defaults'
 import { sum } from './analytics'
 import { fundHistory, fundAt, linkable, validateFunds, fundSchema, type Fund } from './funds'
 import { investible } from './simulation'
@@ -363,7 +364,7 @@ function Funds({ data, save, go, accounts }: Props & { accounts: Account[] }) {
                 </label>
                 <label>
                   Conto
-                  <select name="account" defaultValue={fund?.account ?? accounts[0]?.id}>
+                  <select name="account" defaultValue={fund?.account ?? defaultSource(data, { date: today(), banks: accounts })}>
                     {order('accounts', data.accounts)
                       .filter((a) => accounts.includes(a) || a.id === fund?.account)
                       .map((a) => (
@@ -420,7 +421,7 @@ function Capacity({ accounts, data, go }: Props & { accounts: Account[] }) {
   const now = today()
   const [days, range] = useState(90)
   const order = useListOrder()
-  const [source, choose] = useState(accounts[0].id)
+  const [source, choose] = useState(() => defaultSource(data, { date: now, banks: accounts }))
   const [inputMargin, pad] = useState('0')
   const margin = cents(inputMargin)
   const valid = Number.isFinite(margin) && margin >= 0 && margin <= 1e13
