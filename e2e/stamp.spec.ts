@@ -282,6 +282,7 @@ test('Movimenti distingue bollo stimato e bollo carta, filtra e riconcilia una s
   expect((await archive.read()).data.moves).toHaveLength(0)
   await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'))
   await page.reload()
+  await page.getByRole('button', { name: /In arrivo e stime \(1\) · 1 da verificare/ }).tap()
   await deposit.getByRole('button', { name: /Dettagli stima/ }).tap()
   await dialog.getByRole('button', { name: 'Registra liquidazione' }).tap()
   await expect(dialog).toBeHidden()

@@ -250,6 +250,7 @@ test('la modifica vale solo per la selezione corrente e mostra la conferma futur
   await state.selectOption('cancelled')
   await btn(page, 'Chiudi').tap()
   await btn(page, 'Deseleziona').tap()
+  await page.getByRole('button', { name: /In arrivo e stime \(1\)/ }).tap()
   await page.getByLabel(/Seleziona Luce/).tap()
   const transfer = page.getByLabel(/Seleziona Giroconto/)
   await transfer.tap()

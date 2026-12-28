@@ -526,3 +526,40 @@ fieldset.fin-fields {
     background-position-x: right 4px;
   }
 }
+
+.fin-upcoming > button {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 44px;
+  background: var(--bg);
+}
+.fin-upcoming > button span {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.fin-upcoming > button b {
+  margin-left: auto;
+}
+.fin-upcoming > button svg {
+  flex: none;
+}
+.fin-upcoming > button[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.fin-upcoming > .fin-divider {
+  padding-block: 12px;
+}
+.fin-until {
+  font-size: 14px;
+}
+@media (max-width: 730px) {
+  .fin-search > label:first-child {
+    flex-basis: 100%;
+  }
+  .fin-search.filters-closed > label:not(:first-child) {
+    display: none;
+  }
+}
+.fin-check-note {
+  color: var(--accent);
+}

@@ -2,7 +2,7 @@ import { useListOrder } from './ListOrderControl'
 import { accountSubtitle } from './accountOptions'
 import { brandStyle } from './BrandColor'
 import { liquidityWarnings } from './liquidity'
-import { cashStart, earliest, observedFrom } from './monitoring'
+import { cashStart, earliest, observedFrom, wealthStart } from './monitoring'
 import { pendingEntries } from './model'
 import { book, cents as tradeAmount } from './invest'
 import { chartText } from './ReportChart'
@@ -291,6 +291,50 @@ export function Dashboard({
     .slice(0, 5)
   const end = forecast(data, m).rows.at(-1)!
   const pending = pendingEntries(data, now)
+  const locked = Object.values(actual.locked ?? {}).reduce((n, x) => n + x, 0)
+  const yields = visible('cash') && !!(data.locks?.length || data.rates?.length || data.duties?.length)
+  const liquidity = (yields || !!pending.length || !!actual.transit) && (
+    <div className="liquidity">
+      <span>
+        Libera <b className="amount">{money(actual.available ?? actual.total)}</b>
+      </span>
+      {yields && (
+        <>
+          <span>
+            Vincolata <b className="amount">{money(locked)}</b>
+          </span>
+          <span>
+            Interessi netti da incassare <b className="amount">{money(actual.accrued ?? 0)}</b>
+          </span>
+        </>
+      )}
+      {!!actual.transit && (
+        <span>
+          In transito <b className="amount">{money(actual.transit)}</b>
+        </span>
+      )}
+      {!!pending.length && (
+        <button onClick={() => go('moves', '@pending')}>
+          {pending.length} {pending.length === 1 ? 'operazione' : 'operazioni'} in attesa <ArrowRight />
+        </button>
+      )}
+      {yields && (
+        <button onClick={() => go('returns')}>
+          Rendimenti <ArrowRight />
+        </button>
+      )}
+      <small>Oggi · libera da vincoli e uscite in attesa, prima del saldo carte</small>
+    </div>
+  )
+  const lastMonth = shift(m, -1)
+  const since = wealthStart(data)
+  const change =
+    since && lastMonth >= since.slice(0, 7)
+      ? wealth.net -
+        wealthAt(data.assets, forecast(data, lastMonth, '', true).rows.at(-1)!, history, data.invest).net
+      : undefined
+  const saved = inc - exp
+  const period = labelDate(m + '-01', { month: 'long', year: 'numeric' })
   return (
     <div className="stack">
       <Warning rows={future} data={data} />
@@ -310,12 +354,31 @@ export function Dashboard({
         <div className="grid4 totals metric-grid">
           {(
             [
-              ['Patrimonio netto', wealth.net, Landmark, 'wealth', 'purple'],
-              ['Entrate del mese', inc, ArrowDownLeft, 'reports', 'mint'],
-              ['Spese del mese', exp, ArrowUpRight, 'reports', 'pink'],
-              ['Risparmio', inc - exp, Wallet, 'budget', 'gold'],
+              [
+                'Patrimonio netto',
+                money(wealth.net),
+                change === undefined
+                  ? 'Oggi'
+                  : (change > 0 ? '+' : '') + money(change) + ' da fine mese scorso',
+                Landmark,
+                'wealth',
+                'purple',
+              ],
+              ['Entrate del mese', money(inc), period, ArrowDownLeft, 'reports', 'mint'],
+              ['Spese del mese', money(exp), period, ArrowUpRight, 'reports', 'pink'],
+              [
+                'Risparmio',
+                (saved > 0 ? '+' : '') + money(saved),
+                inc > 0
+                  ? (saved / inc).toLocaleString('it-IT', { style: 'percent', maximumFractionDigits: 1 }) +
+                    ' delle entrate'
+                  : period,
+                Wallet,
+                'budget',
+                'gold',
+              ],
             ] as const
-          ).map(([label, n, Icon, page, tone]) => (
+          ).map(([label, value, detail, Icon, page, tone]) => (
             <button key={label} className="panel kpi" onClick={() => go(page)}>
               <span className="row">
                 <i className={'tile ' + tone}>
@@ -323,101 +386,13 @@ export function Dashboard({
                 </i>
                 {label}
               </span>
-              <b className="amount">{money(n)}</b>
+              <b className="amount">{value}</b>
+              <small className={detail === period ? 'cap' : 'amount'}>{detail}</small>
             </button>
           ))}
         </div>
       )}
-      {visible('growth') && investmentStart && investmentStart <= now && (
-        <section className="panel stack">
-          <div className="between" style={{ flexWrap: 'wrap' }}>
-            <div>
-              <h2>Risparmio e titoli</h2>
-              <small>Da inizio mese · Dividendi e costi nel risparmio</small>
-            </div>
-            <span>
-              Risparmio <b className="amount">{money(inc - exp)}</b>
-            </span>
-            <span>
-              Risultato lordo titoli{' '}
-              <b className="amount">
-                {currentGain == null ? 'Dati insufficienti' : money(currentGain * 100)}
-              </b>
-            </span>
-            <button onClick={() => go('investments')}>
-              Portafogli <ArrowRight />
-            </button>
-          </div>
-          <Chart
-            height={200}
-            option={{
-              legend,
-              yAxis,
-              grid: { left: 4, right: 10, top: 10, bottom: 40, containLabel: true },
-              tooltip: {
-                trigger: 'axis',
-                valueFormatter: (x: number | null) => (x === null ? '—' : money(x * 100)),
-              },
-              xAxis: {
-                type: 'category',
-                axisLabel,
-                data: months.map((month) => labelDate(month + '-01', { month: 'short' })),
-              },
-              series: [
-                { name: 'Risparmio', type: 'bar', data: savings, barMaxWidth: 28 },
-                { name: 'Titoli', type: 'bar', data: gains, barMaxWidth: 28 },
-              ],
-            }}
-          />
-          {gains.some(
-            (v, i) => v === null && investmentStart && months[i] >= investmentStart.slice(0, 7),
-          ) && (
-            <small>Alcune quotazioni mancano. Il risultato dei titoli è omesso nei mesi interessati.</small>
-          )}
-        </section>
-      )}
-      {visible('cash') && (data.locks?.length || data.rates?.length || data.duties?.length) ? (
-        <section className="panel between">
-          <div>
-            <h2>Liquidità</h2>
-            <small>Oggi · prima del saldo carte</small>
-          </div>
-          <div>
-            Libera <b className="amount">{money(actual.available ?? actual.total)}</b>
-          </div>
-          <div>
-            Vincolata{' '}
-            <b className="amount">{money(Object.values(actual.locked ?? {}).reduce((n, x) => n + x, 0))}</b>
-          </div>
-          <div>
-            Interessi netti da incassare <b className="amount">{money(actual.accrued ?? 0)}</b>
-          </div>
-          <button onClick={() => go('returns')}>
-            Rendimenti <ArrowRight />
-          </button>
-        </section>
-      ) : null}
-      {(!!pending.length || !!actual.transit) && (
-        <section className="panel fin-stack">
-          <div className="fin-between">
-            <h2>Disponibile stimato</h2>
-            <strong className="amount">{money(actual.available ?? actual.total)}</strong>
-          </div>
-          <small>
-            Saldo contabile al netto di vincoli e uscite in attesa, prima degli addebiti delle carte.
-          </small>
-          {!!actual.transit && (
-            <div className="fin-between">
-              In transito <b className="amount">{money(actual.transit)}</b>
-            </div>
-          )}
-          {!!pending.length && (
-            <button onClick={() => go('moves', '@pending')}>
-              {pending.length} {pending.length === 1 ? 'operazione' : 'operazioni'} in attesa <ArrowRight />
-            </button>
-          )}
-        </section>
-      )}
+      {!visible('trend') && liquidity && <section className="panel">{liquidity}</section>}
       <div className="dashboard">
         {visible('trend') && (
           <section className="hero">
@@ -432,6 +407,7 @@ export function Dashboard({
               </div>
             </div>
             <strong className="big amount">{money(actual.total)}</strong>
+            {liquidity}
             <div className="legend row">
               <span>Saldo effettivo</span>
               <span>Previsione</span>
@@ -571,6 +547,54 @@ export function Dashboard({
           </section>
         )}
       </div>
+      {visible('growth') && investmentStart && investmentStart <= now && (
+        <section className="panel stack">
+          <div className="between" style={{ flexWrap: 'wrap' }}>
+            <div>
+              <h2>Risparmio e titoli</h2>
+              <small>Da inizio mese · Dividendi e costi nel risparmio</small>
+            </div>
+            <span>
+              Risparmio <b className="amount">{money(inc - exp)}</b>
+            </span>
+            <span>
+              Risultato lordo titoli{' '}
+              <b className="amount">
+                {currentGain == null ? 'Dati insufficienti' : money(currentGain * 100)}
+              </b>
+            </span>
+            <button onClick={() => go('investments')}>
+              Portafogli <ArrowRight />
+            </button>
+          </div>
+          <Chart
+            height={200}
+            option={{
+              legend,
+              yAxis,
+              grid: { left: 4, right: 10, top: 10, bottom: 40, containLabel: true },
+              tooltip: {
+                trigger: 'axis',
+                valueFormatter: (x: number | null) => (x === null ? '—' : money(x * 100)),
+              },
+              xAxis: {
+                type: 'category',
+                axisLabel,
+                data: months.map((month) => labelDate(month + '-01', { month: 'short' })),
+              },
+              series: [
+                { name: 'Risparmio', type: 'bar', data: savings, barMaxWidth: 28 },
+                { name: 'Titoli', type: 'bar', data: gains, barMaxWidth: 28 },
+              ],
+            }}
+          />
+          {gains.some(
+            (v, i) => v === null && investmentStart && months[i] >= investmentStart.slice(0, 7),
+          ) && (
+            <small>Alcune quotazioni mancano. Il risultato dei titoli è omesso nei mesi interessati.</small>
+          )}
+        </section>
+      )}
     </div>
   )
 }

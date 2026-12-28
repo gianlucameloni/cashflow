@@ -40,7 +40,9 @@ Senza modifiche, i nuovi movimenti di oggi sono già contabilizzati. Puoi attiva
 
 ## Stime bancarie in Movimenti
 
-In **Movimenti**, **Stimato** identifica gli importi calcolati dai contratti di conti e vincoli, inclusi interessi, ritenute, bollo e commissioni. Le stime sono già nelle previsioni. Apri la voce per controllare data, conto e importo. In **Filtri** scegli **Stato → Stimato** per isolarle o **Nascondi stime bancarie** per escluderle. Con il filtro per data contabile le stime sono escluse.
+**Movimenti** mostra per prime le operazioni fino a oggi. Stime e date future sono in **In arrivo e stime**, che indica anche quante stime sono da verificare. Una ricerca o un filtro apre la sezione. Da telefono conto e categoria si trovano in **Filtri**.
+
+**Stimato** identifica gli importi calcolati dai contratti di conti e vincoli, inclusi interessi, ritenute, bollo e commissioni. Le stime sono già nelle previsioni. Apri la voce per controllare data, conto e importo. In **Filtri** scegli **Stato → Stimato** per isolarle o **Nascondi stime bancarie** per escluderle. Con il filtro per data contabile le stime sono escluse.
 
 Dalla data prevista, apri la voce e scegli **Collega movimento** se hai già importato l’operazione, oppure **Registra liquidazione** per inserire l’importo effettivo. Il movimento contabilizzato sostituisce la stima collegata. Finché non li colleghi, un movimento importato e la stima restano distinti. Puoi controllare gli abbinamenti anche in **Interessi**.
 

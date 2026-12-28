@@ -492,6 +492,7 @@ test('bollo per carta, guida da tastiera e voce unica nell’estratto', async ({
   await expect(form.getByText('Imposta di bollo estratto conto', { exact: false })).toHaveCount(1)
   await page.keyboard.press('Escape')
   await page.locator('[data-page=moves]').first().click()
+  await page.getByRole('button', { name: /In arrivo e stime/ }).click()
   await expect(
     page.locator('.fin-ledger').filter({ hasText: 'Imposta di bollo estratto conto' }),
   ).toHaveCount(1)

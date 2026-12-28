@@ -1,7 +1,18 @@
 import { useListOrder } from './ListOrderControl'
 import { useState, type FormEvent, type ComponentProps } from 'react'
 import { bookingDate, stateAt, changeState } from './posting'
-import { Eye, Copy, Pause, Pencil, Play, Plus, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react'
+import {
+  ChevronDown,
+  Copy,
+  Eye,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Repeat2,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react'
 import type { Data, Move, Props } from './types'
 import { Settlement } from './Returns'
 import { StampDetails } from './StampDetails'
@@ -61,6 +72,7 @@ function Ledger(props: Props) {
   const [editingSelection, editSelection] = useState(false)
   const [busy, setBusy] = useState(false)
   const [take, setTake] = useState(100)
+  const [nextOpen, openNext] = useState<boolean>()
   const order = useListOrder()
   const sources = [...order('accounts', data.accounts), ...order('cards', data.cards)]
   const source = (id: string) => sources.find((a) => a.id === id)?.name
@@ -155,7 +167,21 @@ function Ledger(props: Props) {
         .filter((row) => !filter.status || (row.estimate ? 'estimate' : row.state) === filter.status)
     })
     .sort((a, b) => b.date.localeCompare(a.date))
-  const visible = rows.slice(0, take)
+  // Estimates and future dates stay in their own section, nearest first.
+  const upcoming = recurring ? [] : rows.filter((r) => r.estimate || r.date > now).reverse()
+  const past = recurring ? rows : rows.filter((r) => !r.estimate && r.date <= now)
+  const activeFilters = Object.entries(filter).filter(
+    ([k, v]) => v && k !== 'q' && (k !== 'to' || !filter.from),
+  ).length
+  const toCheck = upcoming.filter((r) => r.date <= now).length
+  const showUpcoming = nextOpen ?? (!past.length || !!activeFilters || !!filter.q.trim())
+  const nextTotal = upcoming
+    .filter((r) => !r.item.to && r.state !== 'cancelled')
+    .reduce((n, r) => n + r.item.value, 0)
+  const nextVisible = showUpcoming ? upcoming.slice(0, take) : []
+  const pastVisible = past.slice(0, take)
+  const listed = showUpcoming ? rows : past
+  const visible = [...nextVisible, ...pastVisible]
   const editable = visible.filter((r) => !r.estimate && !r.item.investId && !r.item.automaticStamp)
   const chosen = rows.filter(
     (r) => !r.estimate && !r.item.investId && !r.item.automaticStamp && checked.includes(r.key),
@@ -191,6 +217,128 @@ function Ledger(props: Props) {
     setBusy(true)
     await save({ ...data, moves: data.moves.map((item) => (item.id === m.id ? { ...m, ...patch } : item)) })
     setBusy(false)
+  }
+  function line({ item: m, date, key, state, estimate, debit }: (typeof rows)[number]) {
+    const amount = m.to && m.to === filter.source ? -m.value : m.value
+    const cat =
+      m.splits?.map((s) => s.category).join(', ') ||
+      m.category ||
+      (m.to ? 'Giroconto' : 'Rettifica')
+    const color = data.categories.find((c) => c.name === m.category)?.color
+    const status = estimate
+      ? 'Stimato'
+      : m.paused && recurring
+        ? 'In pausa'
+        : m.end && m.end < now && recurring
+          ? 'Terminata'
+          : !recurring && date > now && m.status === 'confirmed'
+            ? 'Confermato'
+            : statusNames[state]
+    const account = source(m.account) + (m.to ? ' → ' + source(m.to) : '')
+    const open = () => {
+      if (estimate) showDetail(estimate)
+      else if (m.automaticStamp) props.go('cards', m.account)
+      else if (m.investId) props.go(m.frequency ? 'plans' : 'trades')
+      else setEdit({ date, move: m, series: recurring })
+    }
+    return (
+      <div className="fin-ledger" key={key}>
+        {estimate ? (
+          <span title="Stima da verificare">≈</span>
+        ) : m.automaticStamp ? (
+          <span title="Calcolato alla chiusura">↗</span>
+        ) : m.investId ? (
+          <span title="Gestito in Investimenti">↗</span>
+        ) : recurring ? (
+          <Repeat2 size={16} />
+        ) : (
+          <label className="select-move">
+            <input
+              type="checkbox"
+              aria-label={'Seleziona ' + m.name + ' ' + pretty(date)}
+              checked={checked.includes(key)}
+              onChange={(e) =>
+                select(e.target.checked ? [...checked, key] : checked.filter((k) => k !== key))
+              }
+            />
+          </label>
+        )}
+        <button className="fin-action fin-name" onClick={open}>
+          <strong>{m.name}</strong>
+          <small>
+            {recurring ? rhythm(m) + ' · dal ' : ''}
+            {pretty(date)}
+            {estimate && date <= now && ' · Da verificare'}
+            {debit && ' · Addebito ' + pretty(debit)}
+            {!recurring &&
+              date > now &&
+              m.status === 'confirmed' &&
+              ' · In previsione fino a questa data'}
+            {recurring && m.end ? ' al ' + pretty(m.end) : ''}
+            {m.merchant && m.merchant !== m.name ? ' · ' + m.merchant : ''}
+            {!recurring && <PostingDetail item={m} date={date} now={now} />}
+            <span className="fin-status"> · {account}</span>
+          </small>
+        </button>
+        <span className="fin-truncate fin-category" title={cat}>
+          {color && <i className="fin-dot" style={{ background: color }} />}
+          {cat}
+        </span>
+        <span className="fin-truncate fin-source" title={account}>
+          {account}
+        </span>
+        <span className="fin-value">
+          <strong
+            className={
+              'amount fin-money ' +
+              (m.status === 'cancelled' || m.to ? 'muted' : m.value > 0 ? 'positive' : 'negative')
+            }
+          >
+            {m.estimated ? '≈ ' : ''}
+            {amount > 0 ? '+' : ''}
+            {money(amount)}
+          </strong>
+          <br />
+          <small className="fin-sub">
+            {m.frequency && !recurring && <Repeat2 size={12} />} {status}
+          </small>
+        </span>
+        <div className="fin-row fin-tight fin-opts">
+          {estimate || m.investId || m.automaticStamp ? null : recurring ? (
+            <button
+              className="icon"
+              title={m.paused ? 'Riprendi da oggi' : 'Sospendi da oggi'}
+              disabled={busy}
+              onClick={() => void toggle(m)}
+            >
+              {m.paused ? <Play size={15} /> : <Pause size={15} />}
+            </button>
+          ) : (
+            <button
+              className="icon"
+              title="Duplica"
+              aria-label={'Duplica ' + m.name}
+              onClick={() => setEdit({ date, move: m, duplicate: true })}
+            >
+              <Copy size={15} />
+            </button>
+          )}
+          <button
+            className="icon"
+            aria-label={
+              (estimate
+                ? 'Dettagli stima · '
+                : m.automaticStamp
+                  ? 'Gestisci sulla carta · '
+                  : 'Modifica ') + m.name
+            }
+            onClick={open}
+          >
+            {estimate ? <Eye size={15} /> : <Pencil size={15} />}
+          </button>
+        </div>
+      </div>
+    )
   }
   return (
     <div className="fin-stack">
@@ -252,7 +400,7 @@ function Ledger(props: Props) {
         </span>
       </div>
       <div className="panel fin-stack">
-        <div className="fin-row">
+        <div className={'fin-row fin-search' + (more ? '' : ' filters-closed')}>
           <label className="fin-grow">
             <input
               aria-label="Cerca movimenti"
@@ -292,7 +440,7 @@ function Ledger(props: Props) {
           </label>
           <button aria-expanded={more} onClick={() => setMore(!more)}>
             <SlidersHorizontal size={15} />
-            Filtri
+            Filtri{activeFilters > 0 && ' (' + activeFilters + ')'}
           </button>
           {Object.values(filter).some(Boolean) && (
             <button className="ghost" onClick={() => apply(blank)}>
@@ -419,13 +567,13 @@ function Ledger(props: Props) {
                     checked={editable.every((r) => checked.includes(r.key))}
                     onChange={(e) => select(e.target.checked ? editable.map((r) => r.key) : [])}
                   />
-                  {editable.length === rows.length
-                    ? rows.length === 1
+                  {editable.length === listed.length
+                    ? listed.length === 1
                       ? 'Seleziona movimento'
-                      : 'Seleziona tutti (' + rows.length + ')'
+                      : 'Seleziona tutti (' + listed.length + ')'
                     : visible.length !== editable.length
-                      ? 'Seleziona modificabili (' + editable.length + ' su ' + rows.length + ')'
-                      : 'Seleziona i ' + editable.length + ' caricati su ' + rows.length}
+                      ? 'Seleziona modificabili (' + editable.length + ' su ' + listed.length + ')'
+                      : 'Seleziona i ' + editable.length + ' caricati su ' + listed.length}
                 </label>
               </div>
             )}
@@ -450,131 +598,32 @@ function Ledger(props: Props) {
                 apply={bulk}
               />
             )}
-            <div className="fin-divider">
-              {visible.map(({ item: m, date, key, state, estimate, debit }) => {
-                const amount = m.to && m.to === filter.source ? -m.value : m.value
-                const cat =
-                  m.splits?.map((s) => s.category).join(', ') ||
-                  m.category ||
-                  (m.to ? 'Giroconto' : 'Rettifica')
-                const color = data.categories.find((c) => c.name === m.category)?.color
-                const status = estimate
-                  ? 'Stimato'
-                  : m.paused && recurring
-                    ? 'In pausa'
-                    : m.end && m.end < now && recurring
-                      ? 'Terminata'
-                      : !recurring && date > now && m.status === 'confirmed'
-                        ? 'Confermato'
-                        : statusNames[state]
-                const account = source(m.account) + (m.to ? ' → ' + source(m.to) : '')
-                const open = () => {
-                  if (estimate) showDetail(estimate)
-                  else if (m.automaticStamp) props.go('cards', m.account)
-                  else if (m.investId) props.go(m.frequency ? 'plans' : 'trades')
-                  else setEdit({ date, move: m, series: recurring })
-                }
-                return (
-                  <div className="fin-ledger" key={key}>
-                    {estimate ? (
-                      <span title="Stima da verificare">≈</span>
-                    ) : m.automaticStamp ? (
-                      <span title="Calcolato alla chiusura">↗</span>
-                    ) : m.investId ? (
-                      <span title="Gestito in Investimenti">↗</span>
-                    ) : recurring ? (
-                      <Repeat2 size={16} />
-                    ) : (
-                      <label className="select-move">
-                        <input
-                          type="checkbox"
-                          aria-label={'Seleziona ' + m.name + ' ' + pretty(date)}
-                          checked={checked.includes(key)}
-                          onChange={(e) =>
-                            select(e.target.checked ? [...checked, key] : checked.filter((k) => k !== key))
-                          }
-                        />
-                      </label>
-                    )}
-                    <button className="fin-action fin-name" onClick={open}>
-                      <strong>{m.name}</strong>
-                      <small>
-                        {recurring ? rhythm(m) + ' · dal ' : ''}
-                        {pretty(date)}
-                        {estimate && date <= now && ' · Da verificare'}
-                        {debit && ' · Addebito ' + pretty(debit)}
-                        {!recurring &&
-                          date > now &&
-                          m.status === 'confirmed' &&
-                          ' · In previsione fino a questa data'}
-                        {recurring && m.end ? ' al ' + pretty(m.end) : ''}
-                        {m.merchant && m.merchant !== m.name ? ' · ' + m.merchant : ''}
-                        {!recurring && <PostingDetail item={m} date={date} now={now} />}
-                        <span className="fin-status"> · {account}</span>
-                      </small>
-                    </button>
-                    <span className="fin-truncate fin-category" title={cat}>
-                      {color && <i className="fin-dot" style={{ background: color }} />}
-                      {cat}
-                    </span>
-                    <span className="fin-truncate fin-source" title={account}>
-                      {account}
-                    </span>
-                    <span className="fin-value">
-                      <strong
-                        className={
-                          'amount fin-money ' +
-                          (m.status === 'cancelled' || m.to ? 'muted' : m.value > 0 ? 'positive' : 'negative')
-                        }
-                      >
-                        {m.estimated ? '≈ ' : ''}
-                        {amount > 0 ? '+' : ''}
-                        {money(amount)}
-                      </strong>
-                      <br />
-                      <small className="fin-sub">
-                        {m.frequency && !recurring && <Repeat2 size={12} />} {status}
-                      </small>
-                    </span>
-                    <div className="fin-row fin-tight fin-opts">
-                      {estimate || m.investId || m.automaticStamp ? null : recurring ? (
-                        <button
-                          className="icon"
-                          title={m.paused ? 'Riprendi da oggi' : 'Sospendi da oggi'}
-                          disabled={busy}
-                          onClick={() => void toggle(m)}
-                        >
-                          {m.paused ? <Play size={15} /> : <Pause size={15} />}
-                        </button>
-                      ) : (
-                        <button
-                          className="icon"
-                          title="Duplica"
-                          aria-label={'Duplica ' + m.name}
-                          onClick={() => setEdit({ date, move: m, duplicate: true })}
-                        >
-                          <Copy size={15} />
-                        </button>
-                      )}
-                      <button
-                        className="icon"
-                        aria-label={
-                          (estimate
-                            ? 'Dettagli stima · '
-                            : m.automaticStamp
-                              ? 'Gestisci sulla carta · '
-                              : 'Modifica ') + m.name
-                        }
-                        onClick={open}
-                      >
-                        {estimate ? <Eye size={15} /> : <Pencil size={15} />}
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-            {take < rows.length && <button onClick={() => setTake(take + 100)}>Mostra altri</button>}
+            {!!upcoming.length && (
+              <section className="fin-upcoming">
+                <button
+                  aria-expanded={showUpcoming}
+                  onClick={() => {
+                    openNext(!showUpcoming)
+                    // Never keep a selection the person can no longer see.
+                    if (showUpcoming) select(checked.filter((k) => past.some((r) => r.key === k)))
+                  }}
+                >
+                  <ChevronDown size={16} />
+                  <span>
+                    In arrivo e stime ({upcoming.length})
+                    {toCheck > 0 && <strong className="fin-check-note"> · {toCheck} da verificare</strong>}
+                  </span>
+                  <b className="amount">
+                    {nextTotal > 0 ? '+' : ''}
+                    {money(nextTotal)}
+                  </b>
+                </button>
+                {showUpcoming && <div className="fin-divider">{nextVisible.map(line)}</div>}
+              </section>
+            )}
+            {!!upcoming.length && !!past.length && <h2 className="fin-until">Movimenti fino a oggi</h2>}
+            <div className="fin-divider">{pastVisible.map(line)}</div>
+            {take < Math.max(past.length, showUpcoming ? upcoming.length : 0) && <button onClick={() => setTake(take + 100)}>Mostra altri</button>}
           </>
         )}
       </div>
