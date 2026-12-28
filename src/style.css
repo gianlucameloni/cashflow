@@ -494,7 +494,7 @@ aside {
 nav {
   flex: 1;
   overflow: auto;
-  padding: 0 14px 20px;
+  padding: 0 14px 12px;
   scrollbar-width: thin;
 }
 nav small {
@@ -1409,11 +1409,6 @@ body:has(.modal) .error {
   }
   .modal {
     max-height: 94dvh;
-  }
-  nav .cf-star {
-    color: var(--accent);
-    background: var(--soft);
-    margin-top: 6px;
   }
   nav .cf-search kbd {
     display: none;

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { open as openPage } from './archive'
 import { blank } from '../src/data'
 import { schema, validate } from '../src/schema'
 import { forecast, shift } from '../src/model'
@@ -20,10 +21,7 @@ async function open(page: Page) {
   await page.goto('/')
   const dialog = page.getByRole('dialog')
   const navigate = (name: string) =>
-    page
-      .locator('[data-page="' + name + '"]')
-      .first()
-      .click()
+    openPage(page, name)
   const save = async (name: string) => {
     await dialog.getByRole('button', { name, exact: true }).click()
     await expect(dialog).toBeHidden()

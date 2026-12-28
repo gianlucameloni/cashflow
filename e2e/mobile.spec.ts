@@ -180,7 +180,7 @@ test('svincolo con altezza ridotta: verifica economica, annullamento e conferma'
   await archive.write(demo('2026-08'))
   await visit(page, archive, 'home', date)
   await btn(page, 'Altro').tap()
-  await btn(page, 'I miei vincoli').tap()
+  await btn(page, 'Vincoli').tap()
   await btn(page, 'Simula svincolo').tap()
   await page.getByLabel('Capitale da svincolare').fill('400')
   await page.setViewportSize({ width: 384, height: 420 })

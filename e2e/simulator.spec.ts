@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { open as openPage } from './archive'
 
 test('mobile simulation compares two offers and splits capital without modifying the ledger', async ({
   page,
@@ -8,7 +9,7 @@ test('mobile simulation compares two offers and splits capital without modifying
   await page.getByText('Esplora la demo').click()
   const original = await (await page.request.get('/api')).json()
   await page.getByRole('button', { name: 'Altro', exact: true }).click()
-  await page.locator('[data-page=simulator]').click()
+  await openPage(page, 'simulator')
   await page.getByLabel('Scenario').selectOption({ label: 'Personalizzato' })
   await page.getByLabel('Entrate incerte').fill('40')
   await page.getByLabel('Capitale da simulare').fill('999999999')

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { open as openPage } from './archive'
 import { blank } from '../src/data'
 import { schema, validate } from '../src/schema'
 import { today } from '../src/ledger'
@@ -40,7 +41,7 @@ test('debito pregresso e nuove condizioni con anteprima per carta e serie', asyn
     await dialog.getByRole('button', { name, exact: true }).click()
     await expect(dialog).toBeHidden()
   }
-  await page.locator('[data-page=cards]').first().click()
+  await openPage(page, 'cards')
   await page.getByRole('button', { name: 'Nuova carta' }).click()
   await dialog.getByLabel('Nome', { exact: true }).fill('Carta A')
   await dialog.getByLabel('Debito iniziale (€)').fill('250')
@@ -57,7 +58,7 @@ test('debito pregresso e nuove condizioni con anteprima per carta e serie', asyn
   await save('Salva carta')
   expect(archive.data.cards[0].openingDue).toBe('2098-01-01')
   expect(archive.data.cards[0].changes?.[0]).toMatchObject({ pay: 21, start: '2099-01-01' })
-  await page.locator('[data-page=recurring]').first().click()
+  await openPage(page, 'recurring')
   await page.getByRole('button', { name: 'Modifica Affitto' }).click()
   await expect(dialog.getByLabel('Modifica dal')).toHaveValue(today())
   await dialog.getByLabel('Modifica dal').fill('2098-12-10')

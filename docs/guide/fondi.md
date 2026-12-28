@@ -2,7 +2,7 @@
 
 ## Scegliere quanto tenere da parte
 
-In **Pianificazione → Fondi virtuali** assegna una parte del saldo di un conto a uno scopo, per esempio emergenze o vacanze. Indica data iniziale, traguardo e somma già accantonata. In alternativa usa **Converti in fondo** per sostituire un obiettivo manuale e trasferirne nome, scadenza, traguardo e risparmio. Gli obiettivi manuali rimangono esclusi dalla stima della liquidità investibile fino alla conversione.
+In **Budget e obiettivi → Fondi virtuali** assegna una parte del saldo di un conto a uno scopo, per esempio emergenze o vacanze. Indica data iniziale, traguardo e somma già accantonata. In alternativa usa **Converti in fondo** per sostituire un obiettivo manuale e trasferirne nome, scadenza, traguardo e risparmio. Gli obiettivi manuali rimangono esclusi dalla stima della liquidità investibile fino alla conversione.
 
 Gli accantonamenti riducono la disponibilità nei simulatori. I soldi restano sul conto, conservano le condizioni di remunerazione e continuano a far parte del patrimonio. Il calendario e il budget registrano solo le operazioni economiche. Cashflow avvisa se fondi e soglia del conto superano la liquidità libera.
 

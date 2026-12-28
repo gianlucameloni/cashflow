@@ -2,39 +2,19 @@ import { useEffect, useState, useRef } from 'react'
 import { afterLayers, navigateTo } from './mobile'
 import { createRoot } from 'react-dom/client'
 import {
-  TrendingUp,
-  Percent,
-  LockKeyhole,
-  Coins,
-  Clock3,
-  CalendarClock,
-  Calculator,
-  LayoutDashboard,
-  CalendarDays,
-  ChartSpline,
-  Landmark,
-  CreditCard,
   ArrowRightLeft,
-  Repeat,
-  Target,
-  ChartPie,
-  Store,
-  Receipt,
-  Wallet,
-  Plus,
-  Menu,
-  PanelLeft,
-  EyeOff,
-  Eye,
-  Sun,
-  Moon,
-  Tags,
-  Settings,
-  Layers,
-  ChartColumn,
-  ShieldCheck,
-  Flag,
   CalendarCheck,
+  CalendarDays,
+  Eye,
+  EyeOff,
+  LayoutDashboard,
+  Menu,
+  Moon,
+  PanelLeft,
+  Plus,
+  ShieldCheck,
+  Star,
+  Sun,
   X,
 } from 'lucide-react'
 import type { Data, Props } from './types'
@@ -45,13 +25,14 @@ import { schema, validate } from './schema'
 import { Operations } from './Operations'
 import { Investments, SyncQuotes } from './Investments'
 import { Performance, Rebalance } from './Performance'
-import { Navigation, type Action } from './Navigation'
+import { Navigation, useList, type Action } from './Navigation'
+import { pages, sectionOf } from './pages'
+import { SectionTabs, tabId } from './SectionTabs'
 import { Maintenance } from './Maintenance'
 import { Notifications } from './Notifications'
 import { Reserves } from './Reserves'
 import { Reconciliation } from './Reconciliation'
 import { Trends } from './Trends'
-import { Bell, ArchiveRestore, Scale, PiggyBank, Gauge } from 'lucide-react'
 import { Dashboard } from './Dashboard'
 import { Calendar } from './Calendar'
 import { Booking } from './Booking'
@@ -68,48 +49,6 @@ import { Periods, BlockedChange } from './Periods'
 import { checkClosingUpdate, ClosedHistoryError, lastClosed } from './closing'
 import './style.css'
 
-const pages = [
-  ['home', 'Dashboard', LayoutDashboard, 'Panoramica'],
-  ['calendar', 'Calendario', CalendarDays],
-  ['forecast', 'Previsioni', ChartSpline],
-  ['notifications', 'Centro notifiche', Bell],
-  ['accounts', 'Conti', Landmark, 'Finanze'],
-  ['cards', 'Carte di credito', CreditCard],
-  ['moves', 'Movimenti', ArrowRightLeft],
-  ['recurring', 'Ricorrenze', Repeat],
-  ['reconcile', 'Riconciliazione', Scale],
-  ['budget', 'Budget', Wallet, 'Pianificazione'],
-  ['goals', 'Obiettivi', Target],
-  ['funds', 'Fondi virtuali', PiggyBank],
-  ['capacity', 'Liquidità investibile', Gauge],
-  ['reports', 'Report', ChartPie, 'Analisi'],
-  ['trends', 'Indicatori', ChartSpline],
-  ['merchants', 'Esercenti', Store],
-  ['subscriptions', 'Abbonamenti', Receipt],
-  ['returns', 'Panoramica rendimenti', TrendingUp, 'Rendimenti'],
-  ['rates', 'Tassi e costi', Percent],
-  ['locks', 'Vincoli', LockKeyhole],
-  ['interest', 'Interessi', Coins],
-  ['maturities', 'Scadenziario', CalendarClock],
-  ['simulator', 'Simulatore', Calculator],
-  ['investments', 'Panoramica ETF', ChartSpline, 'Investimenti'],
-  ['portfolios', 'Portafogli', Wallet],
-  ['instruments', 'Strumenti', Layers],
-  ['trades', 'Operazioni', ArrowRightLeft],
-  ['plans', 'Piani di accumulo', Repeat],
-  ['dividends', 'Dividendi', Coins],
-  ['quotes', 'Quotazioni', TrendingUp],
-  ['performance', 'Performance', ChartColumn],
-  ['rebalance', 'Ribilanciamento', ChartPie],
-  ['wealth', 'Patrimonio netto', ChartColumn, 'Patrimonio'],
-  ['assets', 'Attività e passività', Layers],
-  ['categories', 'Categorie e regole', Tags, 'Preferenze'],
-  ['booking', 'Contabilizzazione', Clock3],
-  ['baseline', 'Situazione iniziale', Flag],
-  ['periods', 'Periodi', CalendarCheck],
-  ['settings', 'Dati e backup', Settings],
-  ['maintenance', 'Manutenzione', ArchiveRestore],
-] as const
 function App() {
   const [, refreshDay] = useState(today)
   useEffect(() => {
@@ -134,6 +73,7 @@ function App() {
     [privateMode, hide] = useState(() => sessionStorage.getItem('private') === 'true'),
     [dark, theme] = useState(localStorage.theme === 'dark')
 
+  const [favorites, star] = useList('nav-stars')
   const dirty = useRef(false)
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -256,7 +196,10 @@ function App() {
     tryDemo(demo(today().slice(0, 7)))
     go('home')
   }
-  const title = pages.find((p) => p[0] === page)?.[1] ?? 'Dashboard'
+  const title = pages.find((p) => p.id === page)?.title ?? 'Dashboard'
+  const section = sectionOf(page)
+  const tabbed = section && section.pages.length > 1
+  const starred = favorites.includes(page)
   const togglePrivacy = () => {
     sessionStorage.setItem('private', String(!privateMode))
     hide(!privateMode)
@@ -280,7 +223,7 @@ function App() {
     ],
     [dark ? 'Passa al tema chiaro' : 'Passa al tema scuro', dark ? Sun : Moon, closing(toggleTheme)],
   ]
-  const navigation = <Navigation pages={pages} actions={actions} {...props} />
+  const navigation = <Navigation favorites={favorites} actions={actions} {...props} />
   const screen = (
     <div
       onClickCapture={(e) => {
@@ -318,6 +261,17 @@ function App() {
             </button>
 
             <h1>{title}</h1>
+            {section && (
+              <button
+                className="icon ghost page-star"
+                aria-label={starred ? 'Rimuovi preferito' : 'Aggiungi preferito'}
+                title={starred ? 'Rimuovi preferito' : 'Aggiungi preferito'}
+                aria-pressed={starred}
+                onClick={() => star(page)}
+              >
+                <Star fill={starred ? 'currentColor' : 'none'} />
+              </button>
+            )}
           </div>
           <div className="row">
             <span className="desktop cap muted">
@@ -346,7 +300,13 @@ function App() {
             )}
           </div>
         </header>
-        <div className="content" key={page + !!example}>
+        {tabbed && <SectionTabs section={section} page={page} go={go} />}
+        <div
+          className="content"
+          key={page + !!example}
+          id="page-content"
+          {...(tabbed && { role: 'tabpanel', 'aria-labelledby': tabId(page) })}
+        >
           {example && (
             <div className="demo between">
               Demo · le modifiche sono temporanee
@@ -450,7 +410,9 @@ function App() {
           <LayoutDashboard />
           <span>Dashboard</span>
         </button>
-        <button aria-current={page === 'calendar' ? 'page' : undefined} onClick={() => go('calendar')}>
+        <button
+          aria-current={section?.pages[0].id === 'calendar' ? 'page' : undefined}
+          onClick={() => go('calendar')}>
           <CalendarDays />
           <span>Calendario</span>
         </button>

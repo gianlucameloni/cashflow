@@ -3,6 +3,7 @@ import serve from '@fastify/static'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { sectionOf } from '../src/pages'
 import { server } from '../src/server'
 import type { Data } from '../src/types'
 
@@ -59,4 +60,21 @@ export async function visit(page: Page, archive: Archive, section: string, date 
   await page.clock.setFixedTime(new Date(date + 'T12:00:00Z'))
   await page.goto(archive.url + '/#' + section)
   await expect(page.locator('h1')).toBeVisible()
+}
+
+// Reach a page as a person does: its section in the menu, then its tab. A long
+// section uses a list on phones. Open the menu first when it is collapsed.
+export async function open(page: Page, id: string) {
+  const { pages } = sectionOf(id)!
+  await page
+    .locator('[data-page=' + pages[0].id + ']')
+    .first()
+    .click()
+  if (id === pages[0].id) return
+  const tab = page.locator('#tab-' + id)
+  const list = page.locator('.section-tabs select')
+  await expect(tab.or(list).filter({ visible: true })).toHaveCount(1)
+  if (await tab.isVisible()) await tab.click()
+  else await list.selectOption(id)
+  await expect(page).toHaveURL(new RegExp('#' + id + '$'))
 }

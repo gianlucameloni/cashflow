@@ -1,13 +1,14 @@
 import { useListOrder } from './ListOrderControl'
 import { accountSubtitle } from './accountOptions'
 import { useEffect, useState, type KeyboardEvent as KeyPress } from 'react'
-import { ChevronDown, LockKeyhole, Search, Star, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { ChevronDown, Search, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import type { Data, Props } from './types'
+import { groups, pages, sectionOf, type Page } from './pages'
 import { Modal } from './ui'
 import { allMoves, money } from './ledger'
 import './navigation.css'
 
-function useList(key: string) {
+export function useList(key: string) {
   const [list, set] = useState<string[]>(() => {
     try {
       const values = JSON.parse(localStorage.getItem(key) ?? '[]')
@@ -22,7 +23,6 @@ function useList(key: string) {
   }
   return [list, toggle] as const
 }
-type Page = readonly [string, string, LucideIcon, string?]
 export type Action = readonly [name: string, icon: LucideIcon, run: () => void]
 type Result = {
   name: string
@@ -79,25 +79,15 @@ function moveFocus(e: KeyPress<HTMLDivElement>) {
   next.scrollIntoView({ block: 'nearest' })
 }
 export function Navigation({
-  pages,
+  favorites,
   page,
   data,
   go,
   setMonth,
   actions,
-}: Props & { pages: readonly Page[]; actions: readonly Action[] }) {
-  const [favorites, star] = useList('nav-stars')
+}: Props & { favorites: string[]; actions: readonly Action[] }) {
   const [folded, toggle] = useList('nav-folded')
   const [query, search] = useState<string>()
-  const groups = new Map<string, Page[]>()
-  let group = ''
-  for (const p of pages) {
-    if (p[3]) {
-      group = p[3]
-      groups.set(group, [])
-    }
-    groups.get(group)!.push(p)
-  }
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
       if (
@@ -115,18 +105,27 @@ export function Navigation({
   const q = query?.toLowerCase().trim() ?? ''
   const order = useListOrder()
   const results = q ? matches(data, q, order) : []
-  const filtered = pages.filter((p) => p[1].toLowerCase().includes(q))
+  // A section name finds its pages too. Direct matches come first.
+  const named = (p: Page) => p.title.toLowerCase().includes(q)
+  const context = (p: Page) => {
+    const label = sectionOf(p.id)!.label
+    return label === p.title ? '' : label
+  }
+  const filtered = [
+    ...pages.filter(named),
+    ...pages.filter((p) => !named(p) && context(p).toLowerCase().includes(q)),
+  ]
   const commands = q ? actions.filter(([name]) => name.toLowerCase().includes(q)) : []
-  const destination = ([id, text, Icon]: Page, fav = false) => (
+  const destination = (id: string, label: string, Icon: LucideIcon, fav = false) => (
     <button
       key={id}
-      title={text}
+      title={label}
       data-page={fav ? undefined : id}
-      aria-current={page === id ? 'page' : undefined}
+      aria-current={(fav ? page === id : sectionOf(page)?.pages[0].id === id) ? 'page' : undefined}
       onClick={() => go(id)}
     >
       <Icon />
-      <span>{id === 'returns' && !fav ? 'Panoramica' : text}</span>
+      <span>{label}</span>
     </button>
   )
   return (
@@ -137,33 +136,25 @@ export function Navigation({
           <span>Cerca</span>
           <kbd>{navigator.platform.startsWith('Mac') ? '⌘ K' : 'Ctrl K'}</kbd>
         </button>
-        <button
-          className="cf-star"
-          aria-pressed={favorites.includes(page)}
-          title="Pagina preferita"
-          onClick={() => star(page)}
-        >
-          <Star fill={favorites.includes(page) ? 'currentColor' : 'none'} />
-          <span>{favorites.includes(page) ? 'Rimuovi preferito' : 'Aggiungi preferito'}</span>
-        </button>
-        {!!data.locks?.length && !favorites.includes('locks') && (
-          <button className="mobile" onClick={() => go('locks')}>
-            <LockKeyhole />I miei vincoli
-          </button>
-        )}
         {!!favorites.length && (
           <div className="cf-pinned">
             <small>Preferiti</small>
-            {pages.filter((p) => favorites.includes(p[0])).map((p) => destination(p, true))}
+            <div className="cf-links">
+              {pages
+                .filter((p) => favorites.includes(p.id))
+                .map((p) => destination(p.id, p.title, p.icon, true))}
+            </div>
           </div>
         )}
-        {[...groups].map(([name, list]) => (
+        {groups.map(({ name, sections }) => (
           <div key={name}>
             <button className="cf-group" aria-expanded={!folded.includes(name)} onClick={() => toggle(name)}>
               {name}
               <ChevronDown size={14} />
             </button>
-            <div className={folded.includes(name) ? 'cf-folded' : ''}>{list.map((p) => destination(p))}</div>
+            <div className={folded.includes(name) ? 'cf-folded' : 'cf-links'}>
+              {sections.map((s) => destination(s.pages[0].id, s.label, s.icon))}
+            </div>
           </div>
         ))}
       </nav>
@@ -179,16 +170,19 @@ export function Navigation({
               onChange={(e) => search(e.target.value)}
             />
             <div className="cf-hits">
-              {filtered.map(([id, text, Icon]) => (
+              {filtered.map((p) => (
                 <button
-                  key={id}
+                  key={p.id}
                   onClick={() => {
                     search(undefined)
-                    go(id)
+                    go(p.id)
                   }}
                 >
-                  <Icon />
-                  {text}
+                  <p.icon />
+                  <span>
+                    {p.title}
+                    {context(p) && <small>{context(p)}</small>}
+                  </span>
                 </button>
               ))}
               {commands.map(([name, Icon, run]) => (

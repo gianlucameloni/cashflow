@@ -20,7 +20,7 @@ Il saldo segue la contabilizzazione. L’entrata rimane nei report di dicembre e
 
 ## Imposta una regola
 
-In **Preferenze → Contabilizzazione** scegli lo stato iniziale per uscite e giroconti e per entrate e rimborsi. Per applicare tempi diversi a una carta o a un conto, selezionalo in **Regole per** e attiva **Personalizza per questo strumento**. Salva le preferenze. Puoi anche scegliere lo strumento preferito e attivare i suggerimenti dagli acquisti precedenti.
+In **Configurazione → Contabilizzazione** scegli lo stato iniziale per uscite e giroconti e per entrate e rimborsi. Per applicare tempi diversi a una carta o a un conto, selezionalo in **Regole per** e attiva **Personalizza per questo strumento**. Salva le preferenze. Puoi anche scegliere lo strumento preferito e attivare i suggerimenti dagli acquisti precedenti.
 
 Senza modifiche, i nuovi movimenti di oggi sono già contabilizzati. Puoi attivare il passaggio automatico per quelli in attesa dopo 0–365 giorni dall’operazione. Con il conteggio da lunedì a venerdì, due giorni da venerdì portano a martedì. Le festività infrasettimanali contano. Ogni ricorrenza calcola la propria scadenza. Le modifiche ai tempi valgono per i nuovi inserimenti. **Avvisa dopo** controlla le operazioni ancora in attesa in giorni solari.
 
