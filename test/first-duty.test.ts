@@ -119,7 +119,7 @@ it('gestisce il primo trimestre parziale e il bisestile, protegge periodi e sogl
 it('un avviso di soglia non nasconde il successivo ammanco e un giroconto lo copre', () => {
   const d = setup('2026-01-01')
   d.accounts[0].min = 2000
-  expect(notificationCenter(d, start).alerts.map((a) => a.kind)).toEqual(['cash', 'shortfall'])
+  expect(notificationCenter(d, start).alerts.map((a) => a.kind)).toEqual(['shortfall', 'cash'])
   const transfer = {
     id: 'm',
     account: 'b',

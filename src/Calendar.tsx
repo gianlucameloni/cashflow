@@ -3,7 +3,7 @@ import { freeAt } from './liquidity'
 import { StampDetails } from './StampDetails'
 import { cashStart, observedFrom } from './monitoring'
 import { useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays, ArrowRightLeft } from 'lucide-react'
 import { AccountNotice, Month, labelDate, PrivateInput } from './ui'
 import { bookingDate, stateAt } from './posting'
 import { MoveForm, statusNames } from './MoveForm'
@@ -359,6 +359,8 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
             {list.map((r, i) => {
               const short = data.accounts.some((a) => !a.archived && a.start <= r.date && freeAt(r, a.id) < 0)
               const net = r.events.reduce((s, e) => s + e.sum, 0)
+              const cash = r.events.filter((e) => e.sum !== 0)
+              const transferOnly = !net && cash.length > 0 && cash.every((e) => e.entry?.item.to)
               return (
                 <button
                   key={r.date}
@@ -368,7 +370,15 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                   aria-pressed={r.date === selected}
                   aria-description={[
                     short ? 'Liquidità insufficiente' : '',
-                    net < 0 ? 'Uscite nette' : net > 0 ? 'Entrate nette' : r.events.length ? 'Movimenti' : '',
+                    net < 0
+                      ? 'Uscite nette'
+                      : net > 0
+                        ? 'Entrate nette'
+                        : transferOnly
+                          ? 'Giroconto'
+                          : r.events.length
+                            ? 'Movimenti'
+                            : '',
                     r.purchases.length ? 'Acquisti con carta' : '',
                     r.reservations?.length ? 'Contabilizzazione separata' : '',
                   ]
@@ -395,14 +405,20 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
                       V
                     </span>
                   )}
-                  {r.events.some((e) => e.sum !== 0) && (
-                    <b
-                      data-sign={net < 0 ? '−' : net > 0 ? '+' : '='}
-                      className={'amount ' + (net < 0 ? 'negative' : 'positive')}
-                    >
-                      {net > 0 ? '+' : ''}
-                      {money(net)}
-                    </b>
+                  {transferOnly ? (
+                    <span className="day-transfer" title="Giroconto">
+                      <ArrowRightLeft />
+                    </span>
+                  ) : (
+                    cash.length > 0 && (
+                      <b
+                        data-sign={net < 0 ? '−' : net > 0 ? '+' : '='}
+                        className={'amount ' + (net < 0 ? 'negative' : net > 0 ? 'positive' : 'muted')}
+                      >
+                        {net > 0 ? '+' : ''}
+                        {money(net)}
+                      </b>
+                    )
                   )}
                   {!!r.reservations?.length && (
                     <span className="badge" title="Contabilizzazione separata">

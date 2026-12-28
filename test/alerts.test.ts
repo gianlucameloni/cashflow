@@ -38,6 +38,24 @@ test('la spesa usa il budget a febbraio, il saldo della carta incide sul conto a
   data.payments['visa:2024-02-29'] = { date: '2024-03-01', paid: true }
   expect(notificationCenter(data, '2024-02-28').alerts.some((a) => a.kind === 'card')).toBe(false)
 })
+test('un budget è urgente solo quando lo supera la spesa effettiva', () => {
+  const data = sample()
+  const budget = (value: number, day: string) => {
+    data.budgets[0].value = value
+    return notificationCenter(data, day).alerts.find((a) => a.kind === 'budget')
+  }
+  // 160 € spesi il 29 febbraio, altri 15 € solo previsti.
+  expect(budget(16500, '2024-02-29')).toMatchObject({ severity: 'warning', title: 'Supererai il budget' })
+  expect(budget(17500, '2024-02-29')).toMatchObject({ severity: 'warning' })
+  expect(budget(17500, '2024-02-29')?.title).toBeUndefined()
+  expect(budget(16000, '2024-02-29')).toMatchObject({ severity: 'warning', title: 'Supererai il budget' })
+  expect(budget(15999, '2024-02-29')).toMatchObject({ severity: 'critical', title: 'Budget superato' })
+  // Il giorno prima gli stessi importi sono ancora impegni.
+  expect(budget(15999, '2024-02-28')).toMatchObject({ severity: 'warning', title: 'Supererai il budget' })
+  const order = notificationCenter({ ...data, budgets: [{ ...data.budgets[0], value: 100 }] }, '2024-02-29')
+  expect(order.alerts[0]).toMatchObject({ kind: 'budget', severity: 'critical' })
+  expect(order.alerts.length).toBeGreaterThan(1)
+})
 test('rate saltate, scadenze e prezzi fermi', () => {
   const d = demo('2024-02')
   const inv = d.invest!

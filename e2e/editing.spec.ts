@@ -228,7 +228,7 @@ test('priorità delle tipologie, tre criteri, conti fissati e subtotali separati
   const groups = page.locator('.wallet-group')
   await expect(groups).toHaveCount(3)
   await expect(groups.first().locator(':scope > summary')).toContainText('In evidenza')
-  await expect(groups.locator('summary .amount')).toHaveText([/1000,00/, /2000,00/, /10.000,00/])
+  await expect(groups.locator('summary .amount')).toHaveText([/1\.000,00/, /2\.000,00/, /10.000,00/])
   await groups.last().locator(':scope > summary').tap()
   await expect(titles.last()).toBeHidden()
   await groups.last().locator(':scope > summary').tap()

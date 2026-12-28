@@ -88,7 +88,7 @@ test('posizioni con fonte lunga, prezzi e risultati allineati anche con quotazio
   await expect(numbers).toHaveCount(4)
   await expect(numbers.nth(1)).toContainText('103,75')
   await expect(numbers.nth(2)).toContainText('12.968,75')
-  await expect(numbers.nth(3)).toContainText('+2656,25')
+  await expect(numbers.nth(3)).toContainText('+2.656,25')
   await page.evaluate(() => document.fonts.ready)
   for (const width of [1440, 1010, 390, 360]) {
     await page.setViewportSize({ width, height: 900 })

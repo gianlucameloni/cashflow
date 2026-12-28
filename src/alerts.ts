@@ -28,8 +28,24 @@ export const alertTitles = {
   price: 'Quotazione da aggiornare',
 }
 export type AlertKind = keyof typeof alertTitles
+const severities = ['critical', 'warning', 'info'] as const
+export type Severity = (typeof severities)[number]
+const severityOf: Record<AlertKind, Severity> = {
+  shortfall: 'critical',
+  pending: 'warning',
+  cash: 'warning',
+  card: 'warning',
+  budget: 'warning',
+  release: 'info',
+  renew: 'info',
+  rate: 'info',
+  plan: 'info',
+  price: 'info',
+}
 export type Alert = {
   kind: AlertKind
+  severity: Severity
+  title?: string
   date: string
   label: string
   action: string
@@ -50,6 +66,8 @@ export type ChannelStatus = {
 
 export function notificationCenter(data: Data, day = today()): Center {
   const alerts: Alert[] = []
+  const push = (a: Omit<Alert, 'severity'> & { severity?: Severity }) =>
+    alerts.push({ severity: severityOf[a.kind], ...a })
   const month = day.slice(0, 7)
   const rows: Row[] = []
   const horizon = offsetDays(day, 29)
@@ -59,7 +77,7 @@ export function notificationCenter(data: Data, day = today()): Center {
   for (const { item, date } of pendingEntries(data, day)) {
     const days = ruleFor(data, item.account).remind
     if (days && afterDays(date, days) <= day)
-      alerts.push({
+      push({
         kind: 'pending',
         date,
         label: item.name,
@@ -71,7 +89,7 @@ export function notificationCenter(data: Data, day = today()): Center {
   const bank = (id: string) => data.accounts.find((a) => a.id === id)?.name ?? ''
   for (const a of data.accounts) {
     for (const warning of liquidityWarnings(a, rows)) {
-      alerts.push(
+      push(
         warning.shortfall
           ? {
               kind: 'shortfall',
@@ -99,7 +117,7 @@ export function notificationCenter(data: Data, day = today()): Center {
     if (r.date > offsetDays(day, 7)) break
     for (const { bill, yieldEvent: e } of r.events) {
       if (bill && bill.sum < 0 && r.date <= offsetDays(day, 3) && !data.payments[bill.id]?.paid) {
-        alerts.push({
+        push({
           kind: 'card',
           date: r.date,
           label: bill.card.name + ' · ' + bank(bill.card.account),
@@ -109,7 +127,7 @@ export function notificationCenter(data: Data, day = today()): Center {
         })
       }
       if (e && (e.kind === 'release' || e.kind === 'renew')) {
-        alerts.push({
+        push({
           kind: e.kind,
           date: r.date,
           label: (e.arrival === r.date ? 'Accredito capitale' : e.name) + ' · ' + bank(e.account),
@@ -133,7 +151,7 @@ export function notificationCenter(data: Data, day = today()): Center {
     if (rate.end) next.push(rate.end)
     const end = next.sort()[0]
     if (end && end >= day && end <= offsetDays(day, 15))
-      alerts.push({
+      push({
         kind: 'rate',
         date: end,
         label: bank(rate.account),
@@ -148,7 +166,7 @@ export function notificationCenter(data: Data, day = today()): Center {
       if (!move.frequency) continue
       const due = occurrences(move, start, day, 1)[0]
       if (due)
-        alerts.push({
+        push({
           kind: 'plan',
           date: due,
           label: move.name + ' · ' + bank(move.account),
@@ -165,7 +183,7 @@ export function notificationCenter(data: Data, day = today()): Center {
     for (const stock of data.invest.instruments) {
       const p = positions.get(stock.id)
       if (!p || (p.quoteDate && p.quoteDate > offsetDays(day, -5))) continue
-      alerts.push({
+      push({
         kind: 'price',
         date: p.quoteDate ?? day,
         label: stock.ticker + ' · ' + stock.market,
@@ -189,8 +207,14 @@ export function notificationCenter(data: Data, day = today()): Center {
     const amount = spent + reserved
     if (amount > 0 && amount >= (cap * (budget.threshold ?? 80)) / 100) {
       const detail = cap ? Math.round((amount * 100) / cap) + '% con impegni' : 'Oltre il limite'
-      alerts.push({
+      push({
         kind: 'budget',
+        // Commitments can still be cancelled. Only actual spending is urgent.
+        ...(spent > cap
+          ? { severity: 'critical' as const, title: 'Budget superato' }
+          : amount > cap
+            ? { title: 'Supererai il budget' }
+            : {}),
         date: day,
         label:
           (budget.category || 'Totale') +
@@ -215,7 +239,10 @@ export function notificationCenter(data: Data, day = today()): Center {
     }
   }
   return {
-    alerts: alerts.sort((a, b) => a.date.localeCompare(b.date)),
+    alerts: alerts.sort(
+      (a, b) =>
+        severities.indexOf(a.severity) - severities.indexOf(b.severity) || a.date.localeCompare(b.date),
+    ),
     week: summarize(week),
     month: summarize(previous),
   }

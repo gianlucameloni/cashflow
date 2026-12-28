@@ -1,10 +1,10 @@
 import { useListOrder } from './ListOrderControl'
 import { accountSubtitle } from './accountOptions'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type KeyboardEvent as KeyPress } from 'react'
 import { ChevronDown, LockKeyhole, Search, Star, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import type { Data, Props } from './types'
 import { Modal } from './ui'
-import { allMoves } from './ledger'
+import { allMoves, money } from './ledger'
 import './navigation.css'
 
 function useList(key: string) {
@@ -23,13 +23,23 @@ function useList(key: string) {
   return [list, toggle] as const
 }
 type Page = readonly [string, string, LucideIcon, string?]
-type Result = { name: string; page: string; detail: string; month?: string; focus?: string }
+export type Action = readonly [name: string, icon: LucideIcon, run: () => void]
+type Result = {
+  name: string
+  page: string
+  detail: string
+  month?: string
+  focus?: string
+  amount?: number
+  source?: string
+}
 function matches(data: Data, q: string, order: ReturnType<typeof useListOrder>): Result[] {
   const results: Result[] = []
-  const add = (name: string, page: string, detail: string, focus?: string, month?: string) => {
+  const add = (name: string, page: string, detail: string, focus?: string, rest?: Partial<Result>) => {
     if (results.length < 40 && (name + ' ' + detail).toLowerCase().includes(q))
-      results.push({ name, page, detail, focus, month })
+      results.push({ name, page, detail, focus, ...rest })
   }
+  const names = new Map([...data.accounts, ...data.cards].map((a) => [a.id, a.name]))
   for (const a of order('accounts', data.accounts)) add(a.name, 'accounts', accountSubtitle(a), a.id)
   for (const c of order('cards', data.cards)) add(c.name, 'cards', 'Carta', c.id)
   for (const i of order('instruments', data.invest?.instruments ?? []))
@@ -42,12 +52,40 @@ function matches(data: Data, q: string, order: ReturnType<typeof useListOrder>):
     const detail = [m.start.split('-').reverse().join('/'), m.category, m.merchant, m.tags?.join(' ')]
       .filter(Boolean)
       .join(' · ')
-    add(m.name, m.frequency ? 'recurring' : 'moves', detail, m.name, m.start.slice(0, 7))
+    add(m.name, m.frequency ? 'recurring' : 'moves', detail, m.name, {
+      month: m.start.slice(0, 7),
+      amount: m.to ? Math.abs(m.value) : m.value,
+      source: [names.get(m.account), m.to && names.get(m.to)].filter(Boolean).join(' → '),
+    })
     if (results.length >= 40) break
   }
   return results
 }
-export function Navigation({ pages, page, data, go, setMonth }: Props & { pages: readonly Page[] }) {
+// Arrows move between the field and the results. Enter in the field opens the first one.
+function moveFocus(e: KeyPress<HTMLDivElement>) {
+  if (e.nativeEvent.isComposing || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('input, .cf-hits button')]
+  const index = items.indexOf(document.activeElement as HTMLElement)
+  if (e.key === 'Enter') {
+    if (index !== 0) return
+    // A dialog opened by the click would receive the rest of this key press.
+    e.preventDefault()
+    items[1]?.click()
+    return
+  }
+  e.preventDefault()
+  const next = items[(index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]
+  next.focus()
+  next.scrollIntoView({ block: 'nearest' })
+}
+export function Navigation({
+  pages,
+  page,
+  data,
+  go,
+  setMonth,
+  actions,
+}: Props & { pages: readonly Page[]; actions: readonly Action[] }) {
   const [favorites, star] = useList('nav-stars')
   const [folded, toggle] = useList('nav-folded')
   const [query, search] = useState<string>()
@@ -78,6 +116,7 @@ export function Navigation({ pages, page, data, go, setMonth }: Props & { pages:
   const order = useListOrder()
   const results = q ? matches(data, q, order) : []
   const filtered = pages.filter((p) => p[1].toLowerCase().includes(q))
+  const commands = q ? actions.filter(([name]) => name.toLowerCase().includes(q)) : []
   const destination = ([id, text, Icon]: Page, fav = false) => (
     <button
       key={id}
@@ -130,7 +169,7 @@ export function Navigation({ pages, page, data, go, setMonth }: Props & { pages:
       </nav>
       {query !== undefined && (
         <Modal title="Cerca in Cashflow" onClose={() => search(undefined)}>
-          <div className="stack">
+          <div className="stack" onKeyDown={moveFocus}>
             <input
               autoFocus
               type="search"
@@ -152,6 +191,18 @@ export function Navigation({ pages, page, data, go, setMonth }: Props & { pages:
                   {text}
                 </button>
               ))}
+              {commands.map(([name, Icon, run]) => (
+                <button
+                  key={name}
+                  onClick={() => {
+                    search(undefined)
+                    run()
+                  }}
+                >
+                  <Icon />
+                  {name}
+                </button>
+              ))}
               {results.map((r, index) => (
                 <button
                   key={index}
@@ -163,11 +214,12 @@ export function Navigation({ pages, page, data, go, setMonth }: Props & { pages:
                 >
                   <span>
                     {r.name}
-                    <small>{r.detail}</small>
+                    <small>{[r.source, r.detail].filter(Boolean).join(' · ')}</small>
                   </span>
+                  {r.amount !== undefined && <b className="amount">{money(r.amount)}</b>}
                 </button>
               ))}
-              {!filtered.length && !results.length && <p>Nessun risultato.</p>}
+              {!filtered.length && !commands.length && !results.length && <p>Nessun risultato.</p>}
               {results.length === 40 && <small>Primi 40 risultati. Affina la ricerca.</small>}
             </div>
           </div>

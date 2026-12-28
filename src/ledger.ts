@@ -15,8 +15,13 @@ export const onDay = (month: string, day: number) => month + '-' + pad(Math.min(
 export const uid = (): string =>
   crypto.randomUUID?.() ??
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')
-const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' })
-export const money = (n: number) => euro.format(n / 100)
+const euro = new Intl.NumberFormat('it-IT', {
+  style: 'currency',
+  currency: 'EUR',
+  useGrouping: 'always',
+})
+// Adding zero turns -0 into 0, which would otherwise print a minus sign.
+export const money = (n: number) => euro.format(n / 100 + 0)
 export function cents(str: string) {
   const raw = String(str).replace(/[\s€]/g, '')
   const s = raw.includes(',') ? raw.replaceAll('.', '').replace(',', '.') : raw
