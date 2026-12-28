@@ -848,6 +848,36 @@ main .draft-actions {
 .lineitem b {
   margin-left: auto;
 }
+/* Day details list many operations: one row of padding, without the gap of the surrounding stack. */
+.day-rows {
+  --row-gap: 10px;
+}
+.day-rows > * + * {
+  border-top: 1px solid var(--line);
+}
+.day-rows .lineitem {
+  gap: var(--row-gap);
+  padding: 8px 0;
+}
+.day-rows > .lineitem,
+.day-rows > div > .lineitem {
+  border-bottom: 0;
+}
+.day-rows .lineitem small {
+  margin-top: 1px;
+}
+.day-rows .lineitem svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+.day-rows > div > :not(.lineitem) {
+  margin: 0 0 8px calc(18px + var(--row-gap));
+}
+.day-rows details {
+  font-size: 0.8125rem;
+}
 .separated {
   border-top: 1px solid var(--line);
   padding-top: 16px;

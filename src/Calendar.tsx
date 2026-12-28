@@ -3,7 +3,17 @@ import { freeAt } from './liquidity'
 import { StampDetails } from './StampDetails'
 import { cashStart, observedFrom } from './monitoring'
 import { useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays, ArrowRightLeft, SlidersHorizontal } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  CreditCard,
+  CalendarDays,
+  ArrowRightLeft,
+  Landmark,
+  SlidersHorizontal,
+  Wallet,
+} from 'lucide-react'
 import { AccountNotice, Month, labelDate, PrivateInput } from './ui'
 import { defaultSource } from './defaults'
 import { bookingDate, stateAt } from './posting'
@@ -73,6 +83,14 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
     </select>
   )
   if (page === 'forecast') return <Simulation {...props} account={account} picker={picker} />
+  function accountIcon(id: string, item?: Move) {
+    if (item?.to) return <ArrowRightLeft aria-hidden="true" />
+    return data.accounts.find((a) => a.id === id)?.kind === 'cash' ? (
+      <Wallet aria-hidden="true" />
+    ) : (
+      <Landmark aria-hidden="true" />
+    )
+  }
   function detail(r: Row) {
     return (
       <section className="panel stack" tabIndex={-1} key={r.date}>
@@ -101,122 +119,130 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
         {!r.events.length && !r.purchases.length && !r.reservations?.length && (
           <p>Nessun movimento previsto.</p>
         )}
-        {r.reservations?.map((p) => (
-          <button
-            className="lineitem"
-            key={p.item.id}
-            onClick={() => (p.item.investId ? props.go('trades') : form({ date: p.date, move: p.item }))}
-          >
-            <span>
-              {p.item.name}
-              <small>
-                {data.accounts.find((a) => a.id === p.item.account)?.name} · Operazione del giorno ·{' '}
-                {statusNames[stateAt(p.item, p.date, now)]}
-              </small>
-              <small>
-                {bookingDate(p.item, p.date)
-                  ? 'Data contabile ' + labelDate(bookingDate(p.item, p.date)!)
-                  : 'In attesa di conferma'}
-              </small>
-            </span>
-            <b className="amount">{money(p.sum)}</b>
-          </button>
-        ))}
-        {r.events.map((e, i) => (
-          <div key={i}>
-            <button
-              className="lineitem"
-              onClick={() =>
-                e.yieldEvent
-                  ? props.go(e.sum ? 'interest' : 'maturities')
-                  : e.bill
-                    ? props.go('cards')
-                    : e.entry?.item.investId
-                      ? props.go(e.entry.item.frequency ? 'plans' : 'trades')
-                      : form({ date: e.entry?.date ?? e.date, move: e.entry?.item })
-              }
-            >
-              <span>
-                {e.name}
-                <small>
-                  {data.accounts.find((a) => a.id === e.account)?.name} ·{' '}
-                  {e.yieldEvent
-                    ? e.sum
-                      ? 'Stima'
-                      : 'Capitale'
-                    : e.bill
-                      ? e.bill.paid
-                        ? 'Pagato'
-                        : 'Previsto'
-                      : e.entry
-                        ? statusNames[stateAt(e.entry.item, e.entry.date, now)]
-                        : 'Previsto'}
-                </small>
-              </span>
-              <b className={'amount ' + (e.sum < 0 ? 'negative' : 'positive')}>
-                {money(e.sum || e.yieldEvent?.sum || 0)}
-              </b>
-            </button>
-            {e.yieldEvent && (
-              <StampDetails event={e.yieldEvent} review={() => props.go('rates', e.account)} />
-            )}
-            {e.bill && (e.bill.lines.length > 0 || e.bill.opening) && (
-              <details>
-                <summary>
-                  Estratto conto{!e.bill.opening && ' · ' + e.bill.lines.length + ' operazioni'}
-                  {e.bill.lines
-                    .filter((l) => l.item.automaticStamp)
-                    .map((l) => (
-                      <span key={l.item.id}>
-                        {' '}
-                        · Bollo incluso <b className="amount">{money(-l.sum)}</b>
-                      </span>
-                    ))}
-                </summary>
-                {!!e.bill.opening && (
-                  <div className="between">
-                    Spese iniziali dell’estratto <b className="amount">{money(-e.bill.opening)}</b>
-                  </div>
+        {(r.events.length > 0 || r.purchases.length > 0 || !!r.reservations?.length) && (
+          <div className="day-rows">
+            {r.reservations?.map((p) => (
+              <button
+                className="lineitem"
+                key={p.item.id}
+                onClick={() => (p.item.investId ? props.go('trades') : form({ date: p.date, move: p.item }))}
+              >
+                {accountIcon(p.account, p.item)}
+                <span>
+                  {p.item.name}
+                  <small>
+                    {data.accounts.find((a) => a.id === p.item.account)?.name} · Operazione del giorno ·{' '}
+                    {statusNames[stateAt(p.item, p.date, now)]}
+                  </small>
+                  <small>
+                    {bookingDate(p.item, p.date)
+                      ? 'Data contabile ' + labelDate(bookingDate(p.item, p.date)!)
+                      : 'In attesa di conferma'}
+                  </small>
+                </span>
+                <b className="amount">{money(p.sum)}</b>
+              </button>
+            ))}
+            {r.events.map((e, i) => (
+              <div key={i}>
+                <button
+                  className="lineitem"
+                  onClick={() =>
+                    e.yieldEvent
+                      ? props.go(e.sum ? 'interest' : 'maturities')
+                      : e.bill
+                        ? props.go('cards')
+                        : e.entry?.item.investId
+                          ? props.go(e.entry.item.frequency ? 'plans' : 'trades')
+                          : form({ date: e.entry?.date ?? e.date, move: e.entry?.item })
+                  }
+                >
+                  {accountIcon(e.account, e.entry?.item)}
+                  <span>
+                    {e.name}
+                    <small>
+                      {data.accounts.find((a) => a.id === e.account)?.name} ·{' '}
+                      {e.yieldEvent
+                        ? e.sum
+                          ? 'Stima'
+                          : 'Capitale'
+                        : e.bill
+                          ? e.bill.paid
+                            ? 'Pagato'
+                            : 'Previsto'
+                          : e.entry
+                            ? statusNames[stateAt(e.entry.item, e.entry.date, now)]
+                            : 'Previsto'}
+                    </small>
+                  </span>
+                  <b className={'amount ' + (e.sum < 0 ? 'negative' : 'positive')}>
+                    {money(e.sum || e.yieldEvent?.sum || 0)}
+                  </b>
+                </button>
+                {e.yieldEvent && (
+                  <StampDetails event={e.yieldEvent} review={() => props.go('rates', e.account)} />
                 )}
-                {e.bill.lines.map((l) => (
-                  <button
-                    className="lineitem"
-                    key={l.item.id + l.date}
-                    onClick={() =>
-                      l.item.automaticStamp
-                        ? props.go('cards', l.item.account)
-                        : form({ move: l.item, date: l.date })
-                    }
-                  >
-                    <span>
-                      {labelDate(l.date)} · {l.item.name}
-                    </span>
-                    <b className="amount">{money(l.sum)}</b>
-                  </button>
-                ))}
-              </details>
-            )}
+                {e.bill && (e.bill.lines.length > 0 || e.bill.opening) && (
+                  <details>
+                    <summary>
+                      Estratto conto{!e.bill.opening && ' · ' + e.bill.lines.length + ' operazioni'}
+                      {e.bill.lines
+                        .filter((l) => l.item.automaticStamp)
+                        .map((l) => (
+                          <span key={l.item.id}>
+                            {' '}
+                            · Bollo incluso <b className="amount">{money(-l.sum)}</b>
+                          </span>
+                        ))}
+                    </summary>
+                    {!!e.bill.opening && (
+                      <div className="between">
+                        Spese iniziali dell’estratto <b className="amount">{money(-e.bill.opening)}</b>
+                      </div>
+                    )}
+                    {e.bill.lines.map((l) => (
+                      <button
+                        className="lineitem"
+                        key={l.item.id + l.date}
+                        onClick={() =>
+                          l.item.automaticStamp
+                            ? props.go('cards', l.item.account)
+                            : form({ move: l.item, date: l.date })
+                        }
+                      >
+                        <span>
+                          {labelDate(l.date)} · {l.item.name}
+                        </span>
+                        <b className="amount">{money(l.sum)}</b>
+                      </button>
+                    ))}
+                  </details>
+                )}
+              </div>
+            ))}
+            {r.purchases.map((p) => (
+              <button
+                key={p.item.id}
+                className="lineitem"
+                onClick={() =>
+                  p.item.automaticStamp
+                    ? props.go('cards', p.item.account)
+                    : form({ move: p.item, date: r.date })
+                }
+              >
+                <CreditCard aria-hidden="true" />
+                <span>
+                  {p.item.name}
+                  <small>
+                    {p.card?.name} · {statusNames[stateAt(p.item, p.date, now)]} ·{' '}
+                    {bookingDate(p.item, p.date) ? 'Addebito ' + labelDate(p.pay!) : 'Estratto da definire'}
+                  </small>
+                </span>
+                <b className="amount">{money(p.sum)}</b>
+              </button>
+            ))}
           </div>
-        ))}
-        {r.purchases.map((p) => (
-          <button
-            key={p.item.id}
-            className="lineitem"
-            onClick={() =>
-              p.item.automaticStamp ? props.go('cards', p.item.account) : form({ move: p.item, date: r.date })
-            }
-          >
-            <CreditCard />
-            <span>
-              {p.item.name}
-              <small>
-                {p.card?.name} · {statusNames[stateAt(p.item, p.date, now)]} ·{' '}
-                {bookingDate(p.item, p.date) ? 'Addebito ' + labelDate(p.pay!) : 'Estratto da definire'}
-              </small>
-            </span>
-            <b className="amount">{money(p.sum)}</b>
-          </button>
-        ))}
+        )}
         {since && r.date < since ? (
           <p>Monitoraggio dal {labelDate(since, { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
         ) : (
