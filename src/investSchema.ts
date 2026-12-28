@@ -33,6 +33,12 @@ export const investSchema = z.object({
       region: name,
       provider: z.enum(['manual', 'twelve', 'eodhd']),
       symbol: z.union([code, z.literal('')]),
+      gainTaxRate: z
+        .number()
+        .min(0)
+        .max(100)
+        .refine((v) => Math.round(v * 100) / 100 === v)
+        .optional(),
       ter: z.number().min(0).max(100).optional(),
       distribution: z.enum(['acc', 'dist']).optional(),
     }),

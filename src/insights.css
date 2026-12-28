@@ -158,3 +158,27 @@
 .cf-income-date {
   display: block;
 }
+
+.cf-liquidation {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cf-liquidation strong {
+  font-size: 1.25rem;
+}
+.cf-liquidation .cf-liquidation-title {
+  flex-wrap: nowrap;
+}
+.cf-liquidation .cf-liquidation-totals {
+  column-gap: 2rem;
+}
+.cf-liquidation summary {
+  color: var(--accent);
+}
+@media (max-width: 730px) {
+  .cf-liquidation-totals > div {
+    width: 100%;
+  }
+}
