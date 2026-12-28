@@ -405,3 +405,64 @@ test('primo trimestre parziale al costo e liquidità insufficiente', () => {
   expect(row.events[0].yieldEvent).toMatchObject({ sum: -874, stampParts: [{ days: 32, atCost: true }] })
   expect(row.free?.a).toBe(-774)
 })
+
+test('il primo bollo titoli può precedere il monitoraggio senza retrodatare il conto', () => {
+  const start = '2026-12-28'
+  const invest = sample()
+  invest.trades = [{ ...buy, date: start, kind: 'opening', quantity: 500, price: 100, fees: 0 }]
+  invest.portfolios[0].duty = { start, interval: 12, rate: 0.2 }
+  const old = schema.parse({
+    ...blank(),
+    accounts: [{ ...accounts[0], start, kind: 'broker', value: 50000 }],
+    invest,
+  })
+  const original = forecast(old, '2026-12').rows.at(-1)!.events[0].yieldEvent!
+  expect(original).toMatchObject({ sum: -110, stampParts: [{ days: 4 }] })
+  invest.portfolios[0].duty.firstPeriodStart = '2026-01-01'
+  const data = schema.parse({ ...old, invest })
+  validate(data)
+  const rows = forecast(data, '2026-12').rows
+  expect(rows[26].total).toBe(0)
+  expect(rows[27].total).toBe(50000)
+  const last = rows[30]
+  expect(last.events[0].yieldEvent).toMatchObject({
+    key: original.key,
+    sum: -10000,
+    stampParts: [{ days: 365, basis: 5000000, from: '2026-01-01' }],
+  })
+  expect(last.free?.a).toBe(40000)
+  expect(wealthAt([], last, [], invest).net).toBe(5040000)
+  expect(records(data, '2026-01-01', last.date)).toEqual([])
+  const budget = { id: 'b', month: '2026-12', value: 20000, category: 'Imposte' }
+  expect(budgetSummary(budget, [budget], entries(data, '2026-01-01', last.date), start)).toMatchObject({
+    spent: 0,
+    reserved: 10000,
+  })
+  expect(forecast(data, '2027-12').rows.at(-1)!.events[0].yieldEvent).toMatchObject({
+    sum: -10000,
+    stampParts: [{ from: '2027-01-01', days: 365 }],
+  })
+})
+
+test('limita il primo bollo al trimestre di decorrenza e protegge le chiusure', () => {
+  const invest = sample()
+  const duty = { start: '2024-02-29', interval: 3 as const, rate: 0.2, firstPeriodStart: '2024-01-01' }
+  invest.portfolios[0].duty = duty
+  invest.trades = [{ ...buy, kind: 'opening', quantity: 500, price: 100, fees: 0 }]
+  const data = { ...blank(), accounts, invest }
+  validate(data)
+  expect(forecast(data, '2024-03').rows.at(-1)!.events[0].yieldEvent).toMatchObject({
+    stampParts: [{ days: 91, yearDays: 366 }],
+  })
+  expect(forecast(data, '2024-06').rows.at(-1)!.events[0].yieldEvent).toMatchObject({
+    stampParts: [{ days: 91, from: '2024-04-01' }],
+  })
+  const closed = { ...data, closings: [closing(data, '2024-03')] }
+  const changed = structuredClone(closed)
+  changed.invest.portfolios[0].duty!.firstPeriodStart = '2024-02-01'
+  expect(() => checkClosingUpdate(closed, changed)).toThrow(/consolidato/)
+  for (const date of ['2023-12-31', '2024-03-01']) {
+    changed.invest.portfolios[0].duty!.firstPeriodStart = date
+    expect(() => validate(changed)).toThrow(/primo periodo/)
+  }
+})

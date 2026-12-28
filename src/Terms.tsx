@@ -1,3 +1,4 @@
+import { FirstStamp } from './FirstStamp'
 import { updateById } from './financeOps'
 import { firstPeriod } from './duty'
 import { StampDetails } from './StampDetails'
@@ -314,56 +315,6 @@ function RateFields({ item, patch }: { item: Rate; patch: (s: Partial<Rate>) => 
         </button>
       </div>
     </details>
-  )
-}
-
-function FirstStamp({
-  item,
-  earliest,
-  patch,
-  editing,
-}: {
-  item: Duty
-  earliest: string
-  patch: (d: Partial<Duty>) => void
-  editing: boolean
-}) {
-  return (
-    <section className="cf-details stack">
-      <strong>
-        Primo periodo di bollo
-        <HelpTip label="Primo periodo di bollo">
-          Se hai iniziato a monitorare il conto a dicembre ma la banca rendiconta tutto l’anno, usa il 1°
-          gennaio. Se il deposito è stato aperto a metà periodo, indica il primo giorno rendicontato dalla
-          banca. Il saldo iniziale e le operazioni precedenti restano invariati.
-        </HelpTip>
-      </strong>
-      <label>
-        Inizio del primo periodo di bollo
-        <input
-          type="date"
-          min={earliest}
-          max={item.start}
-          required={!editing}
-          value={item.firstPeriodStart ?? ''}
-          onChange={(e) => patch({ firstPeriodStart: e.target.value || undefined })}
-        />
-      </label>
-      <div className="row">
-        <button type="button" onClick={() => patch({ firstPeriodStart: earliest })}>
-          Intero periodo dal {date(earliest)}
-        </button>
-        <button type="button" onClick={() => patch({ firstPeriodStart: item.start })}>
-          Dalla decorrenza del {date(item.start)}
-        </button>
-      </div>
-      <small>
-        {editing &&
-          !item.firstPeriodStart &&
-          'Senza una scelta, il calcolo parte dal ' + date(item.start) + '. '}
-        La data riguarda solo il primo bollo. Commissioni e monitoraggio restano invariati.
-      </small>
-    </section>
   )
 }
 
@@ -1783,6 +1734,7 @@ export function Terms(props: Props) {
           .map((a) => {
             const canAddRate = !a.archived && accountOptions(data, a).rates
             const rates = (data.rates ?? []).filter((t) => t.account === a.id)
+            const portfolios = data.invest?.portfolios.filter((p) => p.account === a.id) ?? []
             const duties = (data.duties ?? []).filter((t) => t.account === a.id)
             if ((a.archived || a.kind === 'cash') && !rates.length && !duties.length) return null
             return (
@@ -1815,7 +1767,7 @@ export function Terms(props: Props) {
                   )}
                   <div className="stack">
                     <div className="between">
-                      <h3>Bollo e commissioni</h3>
+                      <h3>{portfolios.length ? 'Bollo e commissioni sul conto' : 'Bollo e commissioni'}</h3>
                       {!a.archived && (
                         <button onClick={() => edit(newItem('duties', a, props.baselineDate))}>
                           <Plus />
@@ -1826,10 +1778,45 @@ export function Terms(props: Props) {
                     {duties.length ? (
                       <History terms={duties} edit={edit} remove={remove} />
                     ) : (
-                      <p>Nessun addebito impostato.</p>
+                      <p>
+                        {portfolios.length
+                          ? 'Nessun bollo o commissione sulla liquidità.'
+                          : 'Nessun addebito impostato.'}
+                      </p>
                     )}
                   </div>
                 </div>
+                {portfolios.length > 0 && (
+                  <div className="stack">
+                    <div className="between">
+                      <h3>Bollo sul portafoglio titoli</h3>
+                      {!props.baselineDate && (
+                        <button onClick={() => go('portfolios')}>Gestisci portafogli</button>
+                      )}
+                    </div>
+                    {portfolios.map(({ id, name, duty }) => (
+                      <div key={id}>
+                        <strong>{name}</strong>
+                        {duty ? (
+                          <>
+                            <span>
+                              {' '}
+                              · {pct(duty.rate)} annuo · {cycle(duty.interval)}
+                            </span>
+                            <br />
+                            <small>
+                              Dal {date(duty.start)} · Primo bollo dal{' '}
+                              {date(duty.firstPeriodStart ?? duty.start)}
+                            </small>
+                          </>
+                        ) : (
+                          <span> · Nessun profilo impostato</span>
+                        )}
+                      </div>
+                    ))}
+                    <small>Il bollo si calcola sul valore dei titoli e si addebita su questo conto.</small>
+                  </div>
+                )}
               </section>
             )
           })
