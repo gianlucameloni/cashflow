@@ -899,7 +899,7 @@ export function Returns(props: Props) {
         <div className="row">
           <button onClick={() => go('rates')}>
             <Percent />
-            Condizioni
+            Tassi e costi
           </button>
           <button onClick={() => go('locks')}>
             <CalendarCheck />
@@ -920,7 +920,7 @@ export function Returns(props: Props) {
             accredito.
           </p>
           <button className="primary" onClick={() => go('rates')}>
-            Configura remunerazione
+            Apri Tassi e costi
           </button>
         </section>
       )}
