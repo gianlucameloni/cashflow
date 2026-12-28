@@ -36,6 +36,26 @@ const states = {
 }
 const date = (s: string) => s.split('-').reverse().join('/')
 
+export function AlertBell({ data, page, go }: Props) {
+  const day = today()
+  const alerts = useMemo(() => notificationCenter(data, day).alerts, [data, day])
+  const urgent = alerts.filter((a) => a.severity === 'critical').length
+  const label =
+    'Avvisi · ' + alerts.length + (urgent ? ', ' + urgent + (urgent === 1 ? ' urgente' : ' urgenti') : '')
+  return (
+    <button
+      className="icon ghost alert-bell"
+      data-page="notifications"
+      aria-label={label}
+      title={label}
+      aria-current={page === 'notifications' ? 'page' : undefined}
+      onClick={() => go('notifications')}
+    >
+      <Bell />
+      {alerts.length > 0 && <b className={urgent ? 'urgent' : undefined}>{alerts.length}</b>}
+    </button>
+  )
+}
 export function Notifications({ data, go, setMonth }: Props) {
   const [filter, choose] = useState('')
   const [settings, load] = useState<ChannelStatus | null>()

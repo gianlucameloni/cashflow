@@ -184,3 +184,44 @@ nav .cf-search kbd {
     margin-top: 3px;
   }
 }
+.cf-alone {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.alert-bell {
+  position: relative;
+}
+.alert-bell[aria-current] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.alert-bell b {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--panel);
+  font-size: 11px;
+  line-height: 17px;
+  text-align: center;
+}
+.alert-bell b.urgent {
+  background: var(--red);
+}
+/* Keep the bell and the other icons beside a long title, which wraps instead. */
+@media (max-width: 730px) {
+  header.between,
+  header.between > .row {
+    flex-wrap: nowrap;
+  }
+  header.between > .row:first-child {
+    min-width: 0;
+  }
+  header.between > .row:last-child {
+    flex-shrink: 0;
+  }
+}

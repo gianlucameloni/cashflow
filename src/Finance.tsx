@@ -451,7 +451,7 @@ function Ledger(props: Props) {
             {rows.length} {recurring ? 'serie' : rows.length === 1 ? 'movimento' : 'movimenti'}
           </span>
           {!recurring && !pendingOnly && !props.baselineDate && (
-            <button onClick={() => props.go('settings', filter.source || undefined)}>
+            <button onClick={() => props.go('import', filter.source || undefined)}>
               <FileUp size={16} />
               Importa estratto conto
             </button>

@@ -111,7 +111,7 @@ export function Navigation({
   }
   const found: Found[] = q
     ? findPages(q)
-    : pages.map((page) => ({ page, hint: context(page), byTask: false }))
+    : pages.map((page) => ({ page, hint: context(page), loose: false }))
   const commands = q ? actions.filter(([name]) => name.toLowerCase().includes(q)) : []
   const pageHit = ({ page: p, hint }: Found) => (
     <button
@@ -158,17 +158,23 @@ export function Navigation({
             </div>
           </div>
         )}
-        {groups.map(({ name, sections }) => (
-          <div key={name}>
-            <button className="cf-group" aria-expanded={!folded.includes(name)} onClick={() => toggle(name)}>
-              {name}
-              <ChevronDown size={14} />
-            </button>
-            <div className={folded.includes(name) ? 'cf-folded' : 'cf-links'}>
-              {sections.map((s) => destination(s.pages[0].id, s.label, s.icon))}
+        {groups.map(({ name, sections }) => {
+          const alone = sections.length === 1 && sections[0].label === name
+          const closed = !alone && folded.includes(name)
+          return (
+            <div key={name} className={alone ? 'cf-alone' : undefined}>
+              {!alone && (
+                <button className="cf-group" aria-expanded={!closed} onClick={() => toggle(name)}>
+                  {name}
+                  <ChevronDown size={14} />
+                </button>
+              )}
+              <div className={closed ? 'cf-folded' : 'cf-links'}>
+                {sections.map((s) => destination(s.pages[0].id, s.label, s.icon))}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </nav>
       {query !== undefined && (
         <Modal title="Cerca in Cashflow" onClose={() => search(undefined)}>
@@ -182,7 +188,7 @@ export function Navigation({
               onChange={(e) => search(e.target.value)}
             />
             <div className="cf-hits">
-              {found.filter((f) => !f.byTask).map(pageHit)}
+              {found.filter((f) => !f.loose).map(pageHit)}
               {commands.map(([name, Icon, run]) => (
                 <button
                   key={name}
@@ -195,7 +201,7 @@ export function Navigation({
                   {name}
                 </button>
               ))}
-              {found.filter((f) => f.byTask).map(pageHit)}
+              {found.filter((f) => f.loose).map(pageHit)}
               {results.map((r, index) => (
                 <button
                   key={index}

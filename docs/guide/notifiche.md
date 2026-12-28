@@ -1,5 +1,7 @@
 # Centro notifiche
 
+Apri il centro dalla campanella in alto. Il numero indica gli avvisi attivi e diventa rosso se almeno uno è urgente.
+
 Il centro funziona anche senza collegamenti esterni. Gli avvisi si ricavano dai dati presenti quando apri la pagina e si aggiornano quando l’archivio cambia. Seleziona un avviso per raggiungere la sezione collegata. Gli avvisi urgenti compaiono per primi.
 
 - **Liquidità insufficiente** indica la prima giornata dei prossimi 30 giorni, incluso oggi, in cui il conto scende sotto zero. L’importo indica quanto manca a fine giornata, dopo aver sottratto capitale vincolato e uscite in attesa. Conta la liquidità del singolo conto. Un saldo positivo su altri conti non copre il pagamento. Apri **Conti** o il giorno indicato in **Calendario** per controllare gli addebiti, inclusi bolli, commissioni, rate, carte e giroconti.

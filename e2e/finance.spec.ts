@@ -166,11 +166,13 @@ test('menu rendimenti, filtri calendario e tastiera nella nuova ricorrenza', asy
 
 test('un solo conto abilita il CSV ma non consente un giroconto', async ({ page }) => {
   const { navigate, dialog } = await open(page)
-  await navigate('settings')
+  await navigate('import')
   await expect(page.getByLabel('Strumento')).toBeEnabled()
   await expect(page.getByLabel('File CSV')).toBeEnabled()
   await expect(page.getByText('Vai ai conti')).toHaveCount(0)
+  await navigate('settings')
   await expect(page.getByRole('button', { name: 'Esporta CSV' })).toBeDisabled()
+  await navigate('import')
   await page.getByLabel('File CSV').setInputFiles({
     name: 'banca.csv',
     mimeType: 'text/csv',

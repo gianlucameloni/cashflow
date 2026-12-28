@@ -48,7 +48,7 @@ function download(file: string, type: string, str: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
-export function Tools({ data, save, go, showDemo, focusAccount }: Props & { showDemo: () => void }) {
+export function Tools({ page, data, save, go, showDemo, focusAccount }: Props & { showDemo: () => void }) {
   const order = useListOrder()
   const [rows, load] = useState<Record<string, string>[]>([])
   const [account, set] = useState(
@@ -241,278 +241,273 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
           {message}
         </div>
       )}
-      <section className="panel between">
-        <div>
-          <h2>Situazione iniziale e periodi</h2>
-          <p>Imposta saldi, vincoli e debiti iniziali o consolida i mesi verificati.</p>
-        </div>
-        <div className="row">
-          <button onClick={() => go('baseline')}>Situazione iniziale</button>
-          <button onClick={() => go('periods')}>Periodi</button>
-        </div>
-      </section>
-      <section className="stack panel">
-        <div className="between">
-          <h2>Importa estratto conto</h2>
-          <button onClick={() => go('reconcile')}>Verifica saldi</button>
-        </div>
-        {!source && (
-          <AccountNotice onOpen={() => go('accounts')}>
-            <span id="import-hint">
-              Per importare un CSV, aggiungi un conto. Poi torna qui per scegliere dove registrare i
-              movimenti.
-            </span>
-          </AccountNotice>
-        )}
-        <p>
-          CSV con intestazioni, data italiana o ISO e importi con segno negativo per le spese. La mappatura
-          delle colonne rimane nel browser per ogni conto.
-        </p>
-        <div className="grid2">
-          <label>
-            Strumento
-            <select
-              aria-describedby={!source ? 'import-hint' : undefined}
-              disabled={!source}
-              value={account}
-              onChange={(e) => {
-                generation.current++
-                set(e.target.value)
-                load([])
-              }}
-            >
-              {!source && <option value="">Nessun conto disponibile</option>}
-              {[...order('accounts', data.accounts), ...order('cards', data.cards)].map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            File CSV
-            <input
-              key={account}
-              type="file"
-              accept=".csv,text/csv"
-              aria-describedby={!source ? 'import-hint' : undefined}
-              disabled={!source}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) parse(file)
-                e.target.value = ''
-              }}
-            />
-          </label>
-        </div>
-        {!!rows.length && (
-          <>
-            <div className="grid3">
-              {keys.map((k) => (
-                <label key={k}>
-                  {labels[k]}
-                  <select
-                    value={mapping[k]}
-                    onChange={(e) => {
-                      choose({})
-                      map({ ...mapping, [k]: e.target.value })
-                    }}
-                  >
-                    <option value="">—</option>
-                    {headers.map((h) => (
-                      <option key={h}>{h}</option>
-                    ))}
-                  </select>
-                </label>
-              ))}
+      {page === 'import' ? (
+          <section className="stack panel">
+            <div className="between">
+              <h2>Importa estratto conto</h2>
+              <button onClick={() => go('reconcile')}>Verifica saldi</button>
             </div>
-            <h3>
-              Anteprima · {added.length} di {rows.length} selezionati
-            </h3>
-            {duplicateField && <p role="alert">Abbina ciascuna colonna a un solo campo.</p>}
-            {conflict && <p role="alert">Usa ciascun abbinamento una sola volta.</p>}
+            {!source && (
+              <AccountNotice onOpen={() => go('accounts')}>
+                <span id="import-hint">
+                  Per importare un CSV, aggiungi un conto. Poi torna qui per scegliere dove registrare i
+                  movimenti.
+                </span>
+              </AccountNotice>
+            )}
             <p>
-              Per le corrispondenze scegli l’azione dal menu. Spuntare una riga esclusa crea un nuovo
-              movimento. Confermare una ricorrenza aggiorna solo la singola data. I giroconti collegano i due
-              conti e le carte si saldano senza generare spese aggiuntive.
+              CSV con intestazioni, data italiana o ISO e importi con segno negativo per le spese. La mappatura
+              delle colonne rimane nel browser per ogni conto.
             </p>
-            <label className="verify-filter">
-              <input type="checkbox" checked={onlyReview} onChange={(e) => filter(e.target.checked)} /> Solo
-              righe da verificare ({preview.filter((p) => p.reason || p.invalid).length})
-            </label>
-            {preview.some((row) => row.invalid) && (
-              <p>
-                Per includere le righe non valide, verifica la mappatura di data, descrizione e importo. Le
-                date non possono precedere il saldo iniziale dello strumento.
-              </p>
-            )}
-            {!added.length && preview.some((row) => !row.invalid) && (
-              <p role="status">
-                Seleziona almeno una riga valida. I possibili duplicati sono esclusi in automatico.
-              </p>
-            )}
-            <div className="verify-preview">
-              {toShow
-                .slice(0, limit)
-                .map(({ item, invalid, targets, choice, reason, blocked, learned, checked, i, next }) => (
-                  <div key={i} className="verify-item">
-                    <input
-                      aria-label={'Riga ' + (i + 1)}
-                      type="checkbox"
-                      disabled={invalid}
-                      checked={checked}
-                      onChange={() => choose({ ...choices, [i]: checked ? 'skip' : 'new' })}
-                    />
-                    <div>
-                      <b>{item.name || 'Senza descrizione'}</b>
-                      <small>
-                        Riga {i + 1} · {item.start ? pretty(item.start) : 'Data non valida'} ·{' '}
-                        {next.to ? 'Giroconto' : item.category}
-                        {learned && !next.to ? ' · Dallo storico' : ''}
-                        {next.merchant ? ' · ' + next.merchant : ''}
-                      </small>
-                      {reason && <small>{reason}</small>}
-                    </div>
-                    <b className="amount">{Number.isFinite(item.value) ? money(item.value) : '—'}</b>
-                    {invalid ? (
-                      <small>
-                        {blocked ? 'Periodo consolidato' : 'Riga non valida · verifica campi e divisa EUR'}
-                      </small>
-                    ) : (
+            <div className="grid2">
+              <label>
+                Strumento
+                <select
+                  aria-describedby={!source ? 'import-hint' : undefined}
+                  disabled={!source}
+                  value={account}
+                  onChange={(e) => {
+                    generation.current++
+                    set(e.target.value)
+                    load([])
+                  }}
+                >
+                  {!source && <option value="">Nessun conto disponibile</option>}
+                  {[...order('accounts', data.accounts), ...order('cards', data.cards)].map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                File CSV
+                <input
+                  key={account}
+                  type="file"
+                  accept=".csv,text/csv"
+                  aria-describedby={!source ? 'import-hint' : undefined}
+                  disabled={!source}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) parse(file)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </div>
+            {!!rows.length && (
+              <>
+                <div className="grid3">
+                  {keys.map((k) => (
+                    <label key={k}>
+                      {labels[k]}
                       <select
-                        className={targets.length ? 'verify-sensitive' : ''}
-                        aria-label={'Azione riga ' + (i + 1)}
-                        value={choice}
-                        onChange={(e) => choose({ ...choices, [i]: e.target.value })}
+                        value={mapping[k]}
+                        onChange={(e) => {
+                          choose({})
+                          map({ ...mapping, [k]: e.target.value })
+                        }}
                       >
-                        <option value="skip">Ignora</option>
-                        <option value="new">Nuovo movimento</option>
-                        {targets.map((t) => (
-                          <option value={t.key} key={t.key}>
-                            {t.label} · {pretty(t.date)} · {money(t.amount)}
-                          </option>
+                        <option value="">—</option>
+                        {headers.map((h) => (
+                          <option key={h}>{h}</option>
                         ))}
-                        {bank &&
-                          order('accounts', data.accounts)
-                            .filter((a) => a.id !== account && a.start <= item.start)
-                            .map((a) => (
-                              <option key={a.id} value={'transfer:' + a.id}>
-                                Giroconto {item.value < 0 ? 'a' : 'da'} {a.name}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+                <h3>
+                  Anteprima · {added.length} di {rows.length} selezionati
+                </h3>
+                {duplicateField && <p role="alert">Abbina ciascuna colonna a un solo campo.</p>}
+                {conflict && <p role="alert">Usa ciascun abbinamento una sola volta.</p>}
+                <p>
+                  Per le corrispondenze scegli l’azione dal menu. Spuntare una riga esclusa crea un nuovo
+                  movimento. Confermare una ricorrenza aggiorna solo la singola data. I giroconti collegano i due
+                  conti e le carte si saldano senza generare spese aggiuntive.
+                </p>
+                <label className="verify-filter">
+                  <input type="checkbox" checked={onlyReview} onChange={(e) => filter(e.target.checked)} /> Solo
+                  righe da verificare ({preview.filter((p) => p.reason || p.invalid).length})
+                </label>
+                {preview.some((row) => row.invalid) && (
+                  <p>
+                    Per includere le righe non valide, verifica la mappatura di data, descrizione e importo. Le
+                    date non possono precedere il saldo iniziale dello strumento.
+                  </p>
+                )}
+                {!added.length && preview.some((row) => !row.invalid) && (
+                  <p role="status">
+                    Seleziona almeno una riga valida. I possibili duplicati sono esclusi in automatico.
+                  </p>
+                )}
+                <div className="verify-preview">
+                  {toShow
+                    .slice(0, limit)
+                    .map(({ item, invalid, targets, choice, reason, blocked, learned, checked, i, next }) => (
+                      <div key={i} className="verify-item">
+                        <input
+                          aria-label={'Riga ' + (i + 1)}
+                          type="checkbox"
+                          disabled={invalid}
+                          checked={checked}
+                          onChange={() => choose({ ...choices, [i]: checked ? 'skip' : 'new' })}
+                        />
+                        <div>
+                          <b>{item.name || 'Senza descrizione'}</b>
+                          <small>
+                            Riga {i + 1} · {item.start ? pretty(item.start) : 'Data non valida'} ·{' '}
+                            {next.to ? 'Giroconto' : item.category}
+                            {learned && !next.to ? ' · Dallo storico' : ''}
+                            {next.merchant ? ' · ' + next.merchant : ''}
+                          </small>
+                          {reason && <small>{reason}</small>}
+                        </div>
+                        <b className="amount">{Number.isFinite(item.value) ? money(item.value) : '—'}</b>
+                        {invalid ? (
+                          <small>
+                            {blocked ? 'Periodo consolidato' : 'Riga non valida · verifica campi e divisa EUR'}
+                          </small>
+                        ) : (
+                          <select
+                            className={targets.length ? 'verify-sensitive' : ''}
+                            aria-label={'Azione riga ' + (i + 1)}
+                            value={choice}
+                            onChange={(e) => choose({ ...choices, [i]: e.target.value })}
+                          >
+                            <option value="skip">Ignora</option>
+                            <option value="new">Nuovo movimento</option>
+                            {targets.map((t) => (
+                              <option value={t.key} key={t.key}>
+                                {t.label} · {pretty(t.date)} · {money(t.amount)}
                               </option>
                             ))}
-                      </select>
-                    )}
-                  </div>
-                ))}
-              {limit < toShow.length && <button onClick={() => more(limit + 100)}>Mostra altre righe</button>}
+                            {bank &&
+                              order('accounts', data.accounts)
+                                .filter((a) => a.id !== account && a.start <= item.start)
+                                .map((a) => (
+                                  <option key={a.id} value={'transfer:' + a.id}>
+                                    Giroconto {item.value < 0 ? 'a' : 'da'} {a.name}
+                                  </option>
+                                ))}
+                          </select>
+                        )}
+                      </div>
+                    ))}
+                  {limit < toShow.length && <button onClick={() => more(limit + 100)}>Mostra altre righe</button>}
+                </div>
+                <button className="primary" disabled={!added.length || busy || conflict} onClick={apply}>
+                  Importa {added.length} {added.length === 1 ? 'movimento' : 'movimenti'}
+                </button>
+              </>
+            )}
+            {batches.map((b) => {
+              const items = data.moves.filter((m) => m.batch === b)
+              const dates = items.map((m) => m.start).sort()
+              const accounts = [
+                ...new Set(
+                  items.map((m) => [...data.accounts, ...data.cards].find((a) => a.id === m.account)?.name),
+                ),
+              ]
+              const period = pretty(dates[0]) + (dates[0] === dates.at(-1) ? '' : ' – ' + pretty(dates.at(-1)!))
+              const scope = accounts.join(', ') + ' · ' + period
+              const count = items.length === 1 ? '1 movimento aggiunto' : items.length + ' movimenti aggiunti'
+              return (
+                <div className="stack" key={b}>
+                  <strong>{scope}</strong>
+                  <small>Lotto {b?.slice(0, 8)} · Gli abbinamenti resteranno attivi.</small>
+                  <button
+                    onClick={() =>
+                      confirm(
+                        'Eliminare ' +
+                          count +
+                          ' (' +
+                          scope +
+                          '), incluse le modifiche successive a queste voci? Gli abbinamenti restano attivi. Per annullarli verifica la versione precedente in Manutenzione. Il ripristino riguarda tutto l’archivio.',
+                      ) && save({ ...data, moves: data.moves.filter((m) => m.batch !== b) })
+                    }
+                  >
+                    <Undo2 /> Elimina {count}
+                  </button>
+                </div>
+              )
+            })}
+          </section>
+      ) : (
+        <>
+          <section className="panel stack">
+            <div className="between">
+              <h2>Esportazione e backup</h2>
+              <button onClick={() => go('maintenance')}>Backup automatici</button>
             </div>
-            <button className="primary" disabled={!added.length || busy || conflict} onClick={apply}>
-              Importa {added.length} {added.length === 1 ? 'movimento' : 'movimenti'}
-            </button>
-          </>
-        )}
-        {batches.map((b) => {
-          const items = data.moves.filter((m) => m.batch === b)
-          const dates = items.map((m) => m.start).sort()
-          const accounts = [
-            ...new Set(
-              items.map((m) => [...data.accounts, ...data.cards].find((a) => a.id === m.account)?.name),
-            ),
-          ]
-          const period = pretty(dates[0]) + (dates[0] === dates.at(-1) ? '' : ' – ' + pretty(dates.at(-1)!))
-          const scope = accounts.join(', ') + ' · ' + period
-          const count = items.length === 1 ? '1 movimento aggiunto' : items.length + ' movimenti aggiunti'
-          return (
-            <div className="stack" key={b}>
-              <strong>{scope}</strong>
-              <small>Lotto {b?.slice(0, 8)} · Gli abbinamenti resteranno attivi.</small>
+            <p>
+              Il CSV elenca i movimenti e le regole ricorrenti. Il backup JSON comprende tutti i dati finanziari.
+              Conservalo in un luogo sicuro.
+            </p>
+            {!movements.length && (
+              <p id="export-hint">
+                Per esportare un CSV, registra o importa almeno un movimento. Puoi già creare o ripristinare un
+                backup JSON.
+              </p>
+            )}
+            <div className="row">
+              <button
+                aria-describedby={!movements.length ? 'export-hint' : undefined}
+                onClick={exportCSV}
+                disabled={!movements.length}
+              >
+                <Download />
+                Esporta CSV
+              </button>
               <button
                 onClick={() =>
-                  confirm(
-                    'Eliminare ' +
-                      count +
-                      ' (' +
-                      scope +
-                      '), incluse le modifiche successive a queste voci? Gli abbinamenti restano attivi. Per annullarli verifica la versione precedente in Manutenzione. Il ripristino riguarda tutto l’archivio.',
-                  ) && save({ ...data, moves: data.moves.filter((m) => m.batch !== b) })
+                  download('cashflow-' + today() + '.json', 'application/json', JSON.stringify(backupFile(data)))
                 }
               >
-                <Undo2 /> Elimina {count}
+                <Download />
+                Backup JSON
               </button>
             </div>
-          )
-        })}
-      </section>
-      <section className="panel stack">
-        <div className="between">
-          <h2>Esportazione e backup</h2>
-          <button onClick={() => go('maintenance')}>Backup automatici</button>
-        </div>
-        <p>
-          Il CSV elenca i movimenti e le regole ricorrenti. Il backup JSON comprende tutti i dati finanziari.
-          Conservalo in un luogo sicuro.
-        </p>
-        {!movements.length && (
-          <p id="export-hint">
-            Per esportare un CSV, registra o importa almeno un movimento. Puoi già creare o ripristinare un
-            backup JSON.
-          </p>
-        )}
-        <div className="row">
-          <button
-            aria-describedby={!movements.length ? 'export-hint' : undefined}
-            onClick={exportCSV}
-            disabled={!movements.length}
-          >
-            <Download />
-            Esporta CSV
-          </button>
-          <button
-            onClick={() =>
-              download('cashflow-' + today() + '.json', 'application/json', JSON.stringify(backupFile(data)))
-            }
-          >
-            <Download />
-            Backup JSON
-          </button>
-        </div>
-        <label>
-          Ripristina backup JSON
-          <input
-            type="file"
-            accept=".json"
-            onChange={async (e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (!file) return
-              try {
-                const restored = schema.parse(backupData(JSON.parse(await file.text())))
-                validate(restored)
-                if (
-                  confirm(
-                    'Sostituire tutti i dati con il backup? In Manutenzione puoi recuperare le ultime 30 modifiche dell’archivio locale.',
-                  ) &&
-                  (await save(restored, undefined, true))
-                ) {
-                  generation.current++
-                  load([])
-                  set(defaultSource(restored, { date: today() }))
-                  tell('Backup ripristinato.')
-                }
-              } catch {
-                tell('Backup non valido.')
-              }
-            }}
-          />
-        </label>
-      </section>
-      <section className="panel between">
-        <div>
-          <h2>Modalità dimostrativa</h2>
-          <p>I dati di esempio restano separati dai tuoi.</p>
-        </div>
-        <button onClick={showDemo}>Esplora la demo</button>
-      </section>
+            <label>
+              Ripristina backup JSON
+              <input
+                type="file"
+                accept=".json"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (!file) return
+                  try {
+                    const restored = schema.parse(backupData(JSON.parse(await file.text())))
+                    validate(restored)
+                    if (
+                      confirm(
+                        'Sostituire tutti i dati con il backup? In Manutenzione puoi recuperare le ultime 30 modifiche dell’archivio locale.',
+                      ) &&
+                      (await save(restored, undefined, true))
+                    ) {
+                      generation.current++
+                      load([])
+                      set(defaultSource(restored, { date: today() }))
+                      tell('Backup ripristinato.')
+                    }
+                  } catch {
+                    tell('Backup non valido.')
+                  }
+                }}
+              />
+            </label>
+          </section>
+          <section className="panel between">
+            <div>
+              <h2>Modalità dimostrativa</h2>
+              <p>I dati di esempio restano separati dai tuoi.</p>
+            </div>
+            <button onClick={showDemo}>Esplora la demo</button>
+          </section>
+        </>
+      )}
     </div>
   )
 }

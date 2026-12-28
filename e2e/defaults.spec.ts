@@ -92,7 +92,7 @@ test('le altre pagine partono dalla scelta generale', async ({ page, archive }) 
   await archive.write(d)
   const chosen = (id: string) =>
     page.locator('.content select').filter({ has: page.locator('option:checked[value="' + id + '"]') })
-  await visit(page, archive, 'settings', date)
+  await visit(page, archive, 'import', date)
   await expect(chosen('k').first()).toBeVisible()
   // Dove serve un conto, la carta indica quello di addebito.
   await page.evaluate(() => (location.hash = 'reconcile'))
@@ -107,7 +107,7 @@ test('le altre pagine partono dalla scelta generale', async ({ page, archive }) 
 
 test.describe('telefono', () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } })
-  test('la carta delle spese si sceglie anche da Contabilizzazione', async ({ page, archive }) => {
+  test('la carta delle spese si sceglie anche dalle Impostazioni', async ({ page, archive }) => {
     await archive.write(sample())
     await visit(page, archive, 'booking', date)
     await expect(page.getByRole('combobox', { name: 'Entrate', exact: true }).locator('option')).toHaveCount(4)

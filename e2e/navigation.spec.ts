@@ -7,8 +7,8 @@ const date = '2026-08-15'
 const sections = groups.flatMap((g) => g.sections)
 
 test('ogni collegamento precedente apre la pagina nella sua sezione', async ({ page, archive }) => {
-  expect(new Set(pages.map((p) => p.id)).size).toBe(40)
-  expect(sections).toHaveLength(16)
+  expect(new Set(pages.map((p) => p.id)).size).toBe(41)
+  expect(sections).toHaveLength(10)
   await page.setViewportSize({ width: 1440, height: 900 })
   await archive.write(demo('2026-08'))
   await visit(page, archive, 'home', date)
@@ -21,7 +21,11 @@ test('ogni collegamento precedente apre la pagina nella sua sezione', async ({ p
     await page.evaluate((hash) => (location.hash = hash), id)
     await expect(page.locator('h1')).toHaveText(title)
     const section = sectionOf(id)!
-    await expect(nav.locator('[aria-current=page]')).toHaveText(section.label)
+    const bell = page.locator('.alert-bell')
+    if (id === 'notifications') {
+      await expect(nav.locator('[aria-current=page]')).toHaveCount(0)
+      await expect(bell).toHaveAttribute('aria-current', 'page')
+    } else await expect(nav.locator('[aria-current=page]')).toHaveText(section.label)
     if (section.pages.length > 1) {
       await expect(page.getByRole('tab', { selected: true })).toHaveText(tab)
       await expect(page.getByRole('tabpanel', { name: tab, exact: true })).toBeVisible()
@@ -107,9 +111,9 @@ test.describe('telefono', () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } })
   test('le sezioni lunghe usano un elenco e quelle brevi le schede', async ({ page, archive }) => {
     await archive.write(demo('2026-08'))
-    await visit(page, archive, 'accounts', date)
-    await page.getByRole('tab', { name: 'Carte di credito' }).tap()
-    await expect(page).toHaveURL(/#cards$/)
+    await visit(page, archive, 'calendar', date)
+    await page.getByRole('tab', { name: 'Previsioni' }).tap()
+    await expect(page).toHaveURL(/#forecast$/)
     for (const { label, pages } of sections.filter((s) => s.pages.length > 3)) {
       await page.evaluate((hash) => (location.hash = hash), pages[0].id)
       const list = page.getByRole('combobox', { name: label, exact: true })
@@ -118,8 +122,27 @@ test.describe('telefono', () => {
       await expect(page.locator('h1')).toHaveText(pages.at(-1)!.title)
     }
     await page.getByRole('button', { name: 'Altro', exact: true }).tap()
-    await page.getByRole('navigation').getByRole('button', { name: 'Vincoli', exact: true }).tap()
+    await page.getByRole('navigation').getByRole('button', { name: 'Conti e carte', exact: true }).tap()
+    await page.getByRole('combobox', { name: 'Conti e carte', exact: true }).selectOption('locks')
     await expect(page).toHaveURL(/#locks$/)
+    await page.getByRole('button', { name: /^Avvisi · \d/ }).first().tap()
+    await expect(page).toHaveURL(/#notifications$/)
+  })
+  test('la campanella resta accanto ai titoli lunghi', async ({ page, archive }) => {
+    await page.setViewportSize({ width: 360, height: 780 })
+    await archive.write(demo('2026-08'))
+    await visit(page, archive, 'settings', date)
+    for (const { id, title } of pages) {
+      await page.evaluate((hash) => (location.hash = hash), id)
+      await expect(page.locator('h1')).toHaveText(title)
+      const [name, bell] = await Promise.all([
+        page.locator('h1').boundingBox(),
+        page.locator('.alert-bell').boundingBox(),
+      ])
+      expect(bell!.y, id).toBeLessThan(name!.y + name!.height)
+      expect(bell!.x, id).toBeGreaterThanOrEqual(name!.x + name!.width)
+      expect(await page.evaluate(() => document.body.scrollWidth - innerWidth), id).toBeLessThanOrEqual(0)
+    }
   })
   test('nessuna scheda esce dallo schermo, anche con testo al 200%', async ({ page, archive }) => {
     await archive.write(demo('2026-08'))

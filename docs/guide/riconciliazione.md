@@ -12,7 +12,7 @@ In **Conti → Rettifica saldo…** puoi registrare una rettifica se, dopo le ve
 
 Se hai già registrato una spesa in attesa, verifica la proposta **Abbina e contabilizza** anche quando la data automatica è passata. La [data di acquisto](contabilizzazione.md) resta invariata. Il saldo segue la data dell’estratto.
 
-Scegli **Importa estratto conto** in **Movimenti** o **Riconciliazione**, oppure apri **Dati e backup**. Verifica il conto o la carta, poi scegli un CSV con intestazioni univoche, importi in euro e segno negativo per gli addebiti. Il limite è 2 MB per file. Le mappature delle colonne vengono conservate nel browser per singolo conto, carta o portafoglio.
+Apri **Movimenti → Importa**, oppure scegli **Importa estratto conto** in **Movimenti** o **Riconciliazione**. Verifica il conto o la carta, poi scegli un CSV con intestazioni univoche, importi in euro e segno negativo per gli addebiti. Il limite è 2 MB per file. Le mappature delle colonne vengono conservate nel browser per singolo conto, carta o portafoglio.
 
 - Verifica data, descrizione, importo e gli eventuali campi facoltativi. Se disponibile, abbina la divisa per escludere le righe diverse da EUR. La categoria e l’esercente seguono il CSV, poi le regole e infine lo storico coerente con descrizione e segno del movimento.
 - **Solo righe da verificare** mostra le anomalie e le corrispondenze. Il filtro conserva le altre selezioni. Il totale nell’anteprima riguarda tutto il file.

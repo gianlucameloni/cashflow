@@ -78,7 +78,7 @@ export function Reconciliation({ data, save, go, focusAccount, statement }: Prop
       <section className="panel stack">
         <div className="between">
           <h2>Ultima verifica per conto</h2>
-          <button onClick={() => go('settings', account.id)}>Importa estratto conto</button>
+          <button onClick={() => go('import', account.id)}>Importa estratto conto</button>
         </div>
         <p>
           Confronta il saldo contabile di fine giornata della banca con i movimenti confermati. Le differenze
