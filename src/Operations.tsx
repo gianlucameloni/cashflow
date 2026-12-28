@@ -6,10 +6,19 @@ import { listingLabel, type Source } from './listings'
 import { earliest } from './monitoring'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { FileUp, PencilLine, Plus, Trash2 } from 'lucide-react'
-import { DraftActions, Modal, Chart, PrivateInput } from './ui'
+import { DraftActions, Modal, Chart, HelpTip, PrivateInput } from './ui'
 import { money, occurrences, today, uid } from './ledger'
 import { pretty } from './MoveForm'
-import { cashMoves, emptyInvest, gross, type Invest, type Trade, type Instrument, type Plan } from './invest'
+import {
+  cashMoves,
+  defaultGainTaxRate,
+  emptyInvest,
+  gross,
+  type Invest,
+  type Trade,
+  type Instrument,
+  type Plan,
+} from './invest'
 import { validateInvest } from './investSchema'
 import { BrokerImport } from './BrokerImport'
 import { decimal } from './brokerParser'
@@ -152,7 +161,10 @@ function EditorForm({
         next.portfolios = updated(invest.portfolios, { id: p?.id ?? uid(), name, account })
         return commit(next, { newAccount })
       }
-      case 'instruments':
+      case 'instruments': {
+        const rate = decimal(get('gainTaxRate'), 2)
+        if (!Number.isFinite(rate) || rate < 0 || rate > 100)
+          return warn('Inserisci un’aliquota tra 0 e 100 con al massimo due decimali.')
         if (needsTest) return warn('Testa la quotazione prima di salvare.')
         next.instruments = updated<Instrument>(invest.instruments, {
           id: i?.id ?? uid(),
@@ -164,9 +176,11 @@ function EditorForm({
           symbol: verified?.symbol ?? '',
           quoteMarket: verified?.quoteMarket,
           distribution: get('distribution') === 'acc' ? 'acc' : 'dist',
+          gainTaxRate: rate,
           ter: get('ter') ? decimal(get('ter')) : undefined,
         })
         break
+      }
       case 'quotes':
         next.quotes = updated(invest.quotes, {
           instrument,
@@ -367,7 +381,16 @@ function EditorForm({
             {field('Classe di attività', 'assetClass', s?.assetClass)}
             {field('Area geografica', 'region', s?.region)}
             {num('TER (%) · Facoltativo', 'ter', s?.ter, false)}
-            <label>
+            {num('Aliquota sulle plusvalenze (%)', 'gainTaxRate', s?.gainTaxRate ?? defaultGainTaxRate)}
+            <div className="row fin-wide">
+              <small>Solo per la stima in Patrimonio netto.</small>
+              <HelpTip label="Aliquota sulle plusvalenze">
+                Imposta l’aliquota effettiva per questo strumento, anche se agevolata. Con il 26% su 100 € di
+                guadagno la stima è 26 €. Con zero escludi l’imposta. L’aliquota vale per tutte le date
+                simulate e lascia invariate le imposte registrate.
+              </HelpTip>
+            </div>
+            <label className="fin-wide">
               Fonte quotazioni
               <select
                 value={provider}

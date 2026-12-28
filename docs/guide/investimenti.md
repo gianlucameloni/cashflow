@@ -16,6 +16,16 @@ Esempio con valori inventati. Con 500 € sul conto e 10 quote già possedute a 
 
 In **Patrimonio netto**, la liquidità del broker è in **Conti e carte**. Sotto, **Titoli inclusi nelle attività** mostra il valore dei soli titoli per portafoglio alla data selezionata. **Al costo** indica che manca una quotazione. Evita di aggiungere il totale del portafoglio come attività manuale.
 
+## Quanto resterebbe dopo la vendita dei titoli?
+
+In **Patrimonio netto**, sotto i quattro totali, trovi **Patrimonio dopo la vendita dei titoli** quando hai posizioni aperte alla data selezionata. Il patrimonio netto principale continua a includere il valore dei titoli alla stessa data. La simulazione sottrae solo le imposte potenziali sulle posizioni ancora aperte. Le imposte effettivamente pagate sulle vendite sono già comprese nei saldi.
+
+Apri **Calcolo per posizione** per controllare il portafoglio, lo strumento, la data della quotazione, il valore e il costo delle quote rimaste. CashFlow applica l’aliquota alla differenza positiva tra valore e costo, arrotonda al centesimo per posizione e somma gli importi. Ad esempio, con un patrimonio di 40.000 €, titoli del valore di 12.000 € acquistati a 10.000 € e aliquota del 26%, l’imposta stimata è 520 €. Dopo la vendita resterebbero 39.480 €.
+
+- In **Investimenti → Strumenti** modifica **Aliquota sulle plusvalenze (%)** per ciascuno strumento. Il valore proposto è 26% anche per gli strumenti esistenti. Puoi indicare un’aliquota effettiva diversa, con due decimali, oppure zero. Verifica le condizioni applicabili con il broker. L’app usa le aliquote attualmente impostate anche se selezioni una data passata.
+- La simulazione usa l’ultima quotazione disponibile entro la data scelta e segnala i prezzi più vecchi di cinque giorni. Se manca un prezzo, puoi controllare le singole stime disponibili. Il totale dopo la vendita resta nascosto finché tutti i titoli hanno un prezzo.
+- Il costo medio registrato esclude commissioni e imposte e può differire dal costo fiscale. La simulazione non considera commissioni di vendita, compensazioni di perdite o regimi speciali automatici. Le attività manuali restano al loro valore registrato. Storico, budget, saldi previsti e periodi consolidati restano invariati.
+
 ## Prezzi automatici facoltativi
 
 Configura sul server una chiave personale. I Compose inclusi inoltrano già queste variabili. Se usi un tuo stack, aggiungi sotto `services.cashflow.environment` la sola riga del servizio scelto e ricrea il container.

@@ -2,7 +2,7 @@ import { useListOrder } from './ListOrderControl'
 import { accountSubtitle } from './accountOptions'
 import { updateById } from './financeOps'
 import { cashStart, wealthStart } from './monitoring'
-import { book } from './invest'
+import { book, liquidationEstimate, type Invest, type Position } from './invest'
 import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, CalendarCheck, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Asset, Data, Entry, Props } from './types'
@@ -535,7 +535,114 @@ function Goals({ data, save, go }: Props) {
 const assets = ['Investimenti', 'Immobile', 'Veicolo', 'Credito', 'Bene materiale', 'Altra attività']
 const debts = ['Mutuo', 'Prestito', 'Finanziamento', 'Altro debito']
 
-function Wealth({ data, save, page, baselineDate }: Props) {
+function Liquidation({
+  invest,
+  positions,
+  at,
+  net,
+  go,
+}: {
+  invest: Invest
+  positions: Position[]
+  at: string
+  net: number
+  go: Props['go']
+}) {
+  const { lines, gains, tax, missing, afterTax } = liquidationEstimate(positions, invest.instruments, net)
+  const portfolios = new Map(invest.portfolios.map((p) => [p.id, p.name]))
+  const staleBefore = offsetDays(at, -5)
+  const stale = lines.some(({ position }) => position.quoteDate && position.quoteDate < staleBefore)
+  return (
+    <section className="panel cf-liquidation" aria-label="Simulazione di vendita">
+      <div className="between">
+        <div className="row cf-liquidation-title">
+          <h2>Patrimonio dopo la vendita dei titoli</h2>
+          <HelpTip label="Patrimonio dopo la vendita">
+            Dal patrimonio netto sottraiamo le imposte stimate sui guadagni delle posizioni aperte. Usiamo il
+            costo medio registrato, che può differire da quello fiscale. La simulazione esclude commissioni di
+            vendita e compensazioni con perdite. Non genera movimenti.
+          </HelpTip>
+        </div>
+        {afterTax === undefined ? (
+          <b>Stima incompleta</b>
+        ) : (
+          <div className="row">
+            <span className="badge">Stima</span>
+            <strong className="amount">{money(afterTax)}</strong>
+          </div>
+        )}
+      </div>
+      {missing > 0 && (
+        <div className="between">
+          <span>
+            {missing === lines.length ? 'Nessuna quotazione disponibile' : 'Quotazioni incomplete'} al{' '}
+            {date(at)}.{missing < lines.length && ' Importi parziali per i soli titoli quotati.'}
+          </span>
+          <button className="cf-link" onClick={() => go('quotes')}>
+            Apri Quotazioni
+          </button>
+        </div>
+      )}
+      {missing < lines.length && (
+        <div className="row cf-liquidation-totals">
+          <div className="between">
+            <span className="muted">Plusvalenze latenti</span>
+            <b className="amount">{money(gains)}</b>
+          </div>
+          <div className="between">
+            <span className="muted">Imposte stimate</span>
+            <b className="amount">{money(tax ? -tax : 0)}</b>
+          </div>
+        </div>
+      )}
+      {stale && <small>Alcune quotazioni risalgono a più di 5 giorni prima della data selezionata.</small>}
+      <details>
+        <summary>Calcolo per posizione al {date(at)}</summary>
+        <div className="stack">
+          {lines.map(({ position: p, instrument, rate, gain, tax }) => (
+            <div className="between cf-divider" key={p.portfolio + ':' + p.instrument}>
+              <div>
+                <b>
+                  {instrument.ticker} · {instrument.market} · {portfolios.get(p.portfolio)}
+                </b>
+                <div className="muted">
+                  {p.quoteDate ? (
+                    <>
+                      Prezzo del {date(p.quoteDate)}
+                      {p.quoteDate < staleBefore && ' · Da verificare'}
+                      <div>
+                        Valore <span className="amount">{money(p.value)}</span> · Costo{' '}
+                        <span className="amount">{money(p.cost)}</span>
+                      </div>
+                    </>
+                  ) : (
+                    'Quotazione mancante'
+                  )}
+                </div>
+              </div>
+              <div>
+                {gain === undefined ? (
+                  'Imposta non stimabile'
+                ) : (
+                  <>
+                    <span className="amount">{money(gain)}</span> × {rate.toLocaleString('it-IT')}% ={' '}
+                    <b className="amount">{money(tax)}</b>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+          <div className="between">
+            <small>Si applicano le aliquote attuali ai soli guadagni, anche nelle simulazioni passate.</small>
+            <button onClick={() => go('instruments')}>Modifica aliquote in Strumenti</button>
+          </div>
+        </div>
+      </details>
+    </section>
+  )
+}
+
+function Wealth({ data, save, page, baselineDate, go }: Props) {
   const order = useListOrder()
   const [draft, set] = useState<Asset>()
   const [duration, span] = useState(12)
@@ -652,6 +759,9 @@ function Wealth({ data, save, page, baselineDate }: Props) {
               detail="Esclusi immobili, veicoli e beni materiali"
             />
           </div>
+          {page === 'wealth' && data.invest && positions.length > 0 && (
+            <Liquidation invest={data.invest} positions={positions} at={dateKey} net={latest.net} go={go} />
+          )}
           {page === 'wealth' && (
             <section className="panel stack">
               <div className="between">

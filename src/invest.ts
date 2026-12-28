@@ -13,6 +13,7 @@ export type Instrument = {
   symbol: string
   quoteMarket?: string
   ter?: number
+  gainTaxRate?: number
   distribution?: 'acc' | 'dist'
 }
 type Holding = { portfolio: string; instrument: string }
@@ -156,6 +157,33 @@ export function book(invest: Invest, date: string): Position[] {
     row.value = q ? cents(row.quantity, q.price) : row.cost
   }
   return [...positions.values()]
+}
+
+export const defaultGainTaxRate = 26
+
+// A sale simulation only. Never feed potential taxes into cashMoves or closed periods.
+export function liquidationEstimate(positions: Position[], instruments: Instrument[], net: number) {
+  const byId = new Map(instruments.map((i) => [i.id, i]))
+  let gains = 0
+  let tax = 0
+  let missing = 0
+  const lines = positions
+    .filter((p) => p.quantity > 0)
+    .map((position) => {
+      const instrument = byId.get(position.instrument)!
+      const rate = instrument.gainTaxRate ?? defaultGainTaxRate
+      const base = { position, instrument, rate }
+      if (!position.quoteDate) {
+        missing++
+        return { ...base, gain: undefined, tax: undefined }
+      }
+      const gain = Math.max(0, position.value - position.cost)
+      const amount = round(BigInt(gain) * BigInt(Math.round(rate * 100)), 10_000n)
+      gains += gain
+      tax += amount
+      return { ...base, gain, tax: amount }
+    })
+  return { lines, gains, tax, missing, afterTax: missing ? undefined : net - tax }
 }
 
 // Derive entries from the source operation on each projection. Never persist

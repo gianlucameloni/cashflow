@@ -1,5 +1,13 @@
 import { test, expect } from 'vitest'
-import { book, cashMoves, cents, emptyInvest, type Invest, type Trade } from '../src/invest'
+import {
+  book,
+  cashMoves,
+  cents,
+  emptyInvest,
+  liquidationEstimate,
+  type Invest,
+  type Trade,
+} from '../src/invest'
 import { validateInvest } from '../src/investSchema'
 import { blank } from '../src/data'
 import { forecast, records } from '../src/model'
@@ -254,4 +262,84 @@ test('la sede di quotazione cambia solo la valorizzazione dalla data della chius
   expect(forecast(data, '2024-02').rows).toEqual(cash)
   expect(wealthAt([], cash.at(-2)!, [], invest).net).toBe(99850)
   expect(wealthAt([], cash.at(-1)!, [], invest).net).toBe(102100)
+})
+
+test('la vendita simulata considera il costo residuo senza ripetere le imposte già pagate', () => {
+  const invest = sample()
+  invest.trades.push({
+    ...buy,
+    id: 'exit',
+    date: '2024-02-29',
+    kind: 'sell',
+    quantity: 1,
+    price: 110,
+    fees: 0,
+    tax: 195,
+  })
+  invest.quotes = [{ instrument: 's', date: '2024-02-28', price: 120, source: 'manual' }]
+  const data = { ...blank(), accounts, invest }
+  const row = forecast(data, '2024-02').rows.at(-1)!
+  const positions = book(invest, row.date)
+  const { net } = wealthAt([], row, [], invest)
+  expect(row.total).toBe(79905)
+  expect(net).toBe(103905)
+  expect(liquidationEstimate(positions, invest.instruments, net)).toMatchObject({
+    gains: 3500,
+    tax: 910,
+    afterTax: 102995,
+  })
+  const original = { ...data, closings: [closing(data, '2024-02')] }
+  const edited = schema.parse(JSON.parse(JSON.stringify(original)))
+  edited.invest!.instruments[0].gainTaxRate = 12.5
+  validate(edited)
+  checkClosingUpdate(original, edited)
+  const restored = schema.parse(JSON.parse(JSON.stringify(edited)))
+  expect(liquidationEstimate(positions, restored.invest!.instruments, net)).toMatchObject({
+    gains: 3500,
+    tax: 438,
+    afterTax: 103467,
+  })
+  const history = records(restored, start, row.date)
+  expect(history).toEqual(records(data, start, row.date))
+  const budget = { id: 'b', category: '', month: '2024-02', value: 10000 }
+  expect(budgetSummary(budget, [budget], history, row.date)).toMatchObject({ spent: 195, reserved: 0 })
+  expect(forecast(restored, '2024-03').rows[0].total).toBe(row.total)
+  expect(closing(restored, '2024-02')).toEqual(original.closings[0])
+})
+
+test('aliquote per strumento, minusvalenze, quotazioni mancanti e chiusura della posizione', () => {
+  const invest = sample()
+  invest.instruments.push({ ...invest.instruments[0], id: 'otherFund', market: 'XAMS', gainTaxRate: 0 })
+  invest.trades = [
+    { ...buy, kind: 'opening', fees: 0, price: 100 },
+    { ...buy, id: 'otherTrade', portfolio: 'other', quantity: 1, price: 150 },
+    { ...buy, id: 'taxFree', instrument: 'otherFund', quantity: 1, price: 100 },
+    { ...buy, id: 'sold', date: '2024-02-02', kind: 'sell', price: 110 },
+  ]
+  invest.quotes = [
+    { instrument: 's', date: start, price: 120, source: 'manual' },
+    { instrument: 'otherFund', date: '2024-02-01', price: 140, source: 'manual' },
+  ]
+  expect(validateInvest(invest, accounts)).toBeUndefined()
+  const estimate = (date: string) => liquidationEstimate(book(invest, date), invest.instruments, 100000)
+  expect(estimate(start)).toMatchObject({ gains: 6000, tax: 1560, missing: 1, afterTax: undefined })
+  expect(estimate('2024-02-01')).toMatchObject({
+    gains: 10000,
+    tax: 1560,
+    missing: 0,
+    afterTax: 98440,
+    lines: [{ tax: 1560 }, { gain: 0, tax: 0 }, { gain: 4000, tax: 0 }],
+  })
+  expect(estimate('2024-02-02')).toMatchObject({ gains: 4000, tax: 0, afterTax: 100000 })
+  expect(estimate('2024-02-02').lines).toHaveLength(2)
+})
+
+test('l’aliquota accetta da zero a cento con due decimali anche nel backup', () => {
+  const invest = sample()
+  const accepted = (rate: number) => {
+    invest.instruments[0].gainTaxRate = rate
+    return schema.safeParse({ ...blank(), accounts, invest }).success
+  }
+  for (const rate of [0, 12.5, 26.01, 100]) expect(accepted(rate)).toBe(true)
+  for (const rate of [-1, 100.01, 12.345]) expect(accepted(rate)).toBe(false)
 })
