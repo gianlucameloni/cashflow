@@ -20,7 +20,7 @@ Il saldo segue la contabilizzazione. L’entrata rimane nei report di dicembre e
 
 ## Scegli i conti predefiniti
 
-In **Conti** o **Carte di credito** premi **Usa come predefinito** e indica per cosa: spese e rimborsi, entrate, giroconti in uscita o in arrivo, tutto il resto. Trovi le stesse scelte in **Configurazione → Contabilizzazione**. Le carte valgono per spese e rimborsi e per tutto il resto.
+In **Conti** premi **Usa come predefinito** e scegli gli usi. **Giroconti in uscita** propone il conto da cui parte il denaro. **Giroconti in entrata** propone il conto che lo riceve. In **Carte di credito** premi **Usa come predefinita**. Trovi le stesse scelte in **Configurazione → Contabilizzazione**. Le carte valgono per spese e rimborsi e per tutto il resto.
 
 Un nuovo movimento propone il conto del tipo scelto. Se cambi tipo cambia anche il conto, finché non ne scegli uno tu. **Tutto il resto** copre le voci lasciate vuote e il conto iniziale di Riconciliazione, importazione CSV, Fondi virtuali, Liquidità investibile e Simulatore. La simulazione in Previsioni usa il conto delle spese. Dove serve un conto, una carta indica il proprio conto di addebito. I conti archiviati o non ancora attivi vengono saltati.
 
