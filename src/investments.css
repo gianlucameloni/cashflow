@@ -6,8 +6,8 @@
   flex-wrap: wrap;
 }
 .inv-total {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  align-content: start;
   gap: 6px;
   overflow-wrap: anywhere;
 }

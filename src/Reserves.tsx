@@ -489,7 +489,7 @@ function Capacity({ accounts, data, go }: Props & { accounts: Account[] }) {
             {eur(result.deficit)} sui conti indicati. La stima tiene già da parte questo importo.
           </div>
         )}
-        <div className="grid3">
+        <div className="grid3 metric-grid">
           <div>
             <small>Liquidità libera oggi</small>
             <div>{eur(sum(result.accounts, (a) => a.opening))}</div>

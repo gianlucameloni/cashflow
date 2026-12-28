@@ -291,7 +291,7 @@ export function Reports({ page, data, month, save, focusAccount }: Props) {
       )}
       {valid && !beforeStart && (
         <>
-          <div className="grid4">
+          <div className="grid4 metric-grid">
             {[
               ['Entrate', money(earned)],
               ['Spese nette', money(spent)],

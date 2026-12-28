@@ -68,3 +68,57 @@ test('budget, goals, valuations and recurring bills', async ({ page }) => {
   await page.locator('[data-page="subscriptions"]').click()
   await expect(page.locator('.cf-insights')).toContainText('Netflix')
 })
+
+test('gli importi dei riepiloghi restano allineati per riga anche con note ed etichette su più righe', async ({
+  page,
+}) => {
+  for (const [section, title] of [
+    ['wealth', 'Patrimonio netto'],
+    ['assets', 'Attività e passività'],
+    ['budget', 'Budget'],
+    ['reports', 'Report'],
+    ['merchants', 'Esercenti'],
+    ['subscriptions', 'Abbonamenti'],
+    ['investments', 'Panoramica ETF'],
+    ['returns', 'Panoramica rendimenti'],
+    ['performance', 'Performance'],
+    ['capacity', 'Liquidità investibile'],
+    ['simulator', 'Simulatore'],
+    ['trends', 'Indicatori'],
+    ['calendar', 'Calendario'],
+    ['home', 'Dashboard'],
+    ['baseline', 'Situazione iniziale'],
+  ]) {
+    await page.goto('/#' + section)
+    await expect(page.locator('h1')).toHaveText(title)
+    if (section === 'baseline')
+      await page.getByRole('button', { name: /Passaggio .*Riepilogo e conferma/ }).click()
+    const cards = page.locator('.metric-grid > *, .calendar-summary > .panel')
+    await expect(cards.first(), section).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    for (const width of [1304, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      for (const size of ['100%', '200%']) {
+        const offsets = await cards.evaluateAll((elements, size) => {
+          document.documentElement.style.fontSize = size === '100%' ? '' : size
+          const rows = new Map<number, number[]>()
+          for (const el of elements) {
+            const box = el.getBoundingClientRect()
+            const amount = el.querySelector('.amount')!.getBoundingClientRect()
+            const row = rows.get(box.top) ?? []
+            row.push(amount.top)
+            rows.set(box.top, row)
+          }
+          return Array.from(rows.values(), (tops) => Math.max(...tops) - Math.min(...tops))
+        }, size)
+        const scenario = section + ' · ' + width + ' px · ' + size
+        expect(Math.max(...offsets), scenario).toBeLessThanOrEqual(1)
+        if (width === 1304 && size === '100%') {
+          expect(offsets.length, scenario).toBeLessThan(await cards.count())
+          if (section === 'wealth') expect(offsets, scenario).toHaveLength(1)
+        }
+      }
+    }
+    await page.evaluate(() => (document.documentElement.style.fontSize = ''))
+  }
+})

@@ -5,12 +5,11 @@
 .cf-yields .cf-yield-metrics {
   display: grid;
   gap: var(--space);
-  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(max(215px, 12.5rem), 100%), 1fr));
 }
 .cf-yields .cf-yield-metric {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  display: grid;
+  align-content: start;
   gap: 6px;
   min-width: 0;
 }
@@ -22,9 +21,6 @@
   background: var(--soft);
   color: var(--accent);
   border-color: transparent;
-}
-.cf-yields .cf-yield-metric small {
-  margin-top: auto;
 }
 .cf-yields .cf-yield-line {
   display: flex;

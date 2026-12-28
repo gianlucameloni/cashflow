@@ -260,7 +260,7 @@ function Planner({ data, accounts }: Props & { accounts: Account[] }) {
       </section>
       {valid && (
         <>
-          <div className="sim-periods">
+          <div className="sim-periods metric-grid">
             {plans.map((p) => (
               <button
                 key={p.months}

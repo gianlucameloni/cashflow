@@ -325,7 +325,7 @@ export function Investments({ data, go }: Props) {
           </button>
         </div>
       </div>
-      <div className="grid4">
+      <div className="grid4 metric-grid">
         {(
           [
             ['Valore titoli', value],

@@ -267,7 +267,7 @@ function BudgetPage({ data, save, month, setMonth }: Props) {
       )}
       {!!items.length ? (
         <>
-          <div className="grid4">
+          <div className="grid4 metric-grid">
             <Metric label="Budget disponibile" amount={total} />
             <Metric label="Speso" amount={spent} />
             <Metric label="Impegni" amount={reserved} />
@@ -621,7 +621,7 @@ function Wealth({ data, save, page, baselineDate }: Props) {
         <p className="panel">Nessuna rilevazione alla data selezionata. Monitoraggio dal {date(since)}.</p>
       ) : (
         <>
-          <div className="grid4">
+          <div className="grid4 metric-grid">
             <Metric
               label="Patrimonio netto"
               amount={latest.net}
@@ -989,7 +989,7 @@ function Subscriptions({ data }: Props) {
   const total = sum(subs, (s) => s.annual)
   return (
     <div className="stack">
-      <div className="grid3">
+      <div className="grid3 metric-grid">
         <Metric label="Spese ricorrenti" amount={String(subs.length)} />
         <Metric label="Media mensile" amount={Math.round(total / 12)} />
         <Metric label="Prossimi 12 mesi" amount={total} />
