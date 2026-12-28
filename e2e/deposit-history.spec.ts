@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { open as openPage } from './archive'
 import { today } from '../src/model'
 import { offsetDays } from '../src/analytics'
 
@@ -8,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('inserisce un vincolo precedente al saldo e corregge il maturato', async ({ page }) => {
-  await page.locator('[data-page=locks]').click()
+  await openPage(page, 'locks')
   const form = page.getByRole('dialog')
   await page.getByRole('button', { name: 'Nuovo vincolo' }).click()
   await form.getByLabel('Vincolo già attivo al saldo iniziale').check()
@@ -25,7 +26,7 @@ test('inserisce un vincolo precedente al saldo e corregge il maturato', async ({
   await expect(card).toContainText(/1[.]?250,00/)
 })
 test('confronta il rendimento prima di salvare una revisione a data specifica', async ({ page }) => {
-  await page.locator('[data-page=locks]').click()
+  await openPage(page, 'locks')
   await page.getByRole('button', { name: 'Modifica Deposito 12 mesi' }).click()
   const form = page.getByRole('dialog')
   await expect(form.getByLabel('Come vuoi applicare')).toHaveValue('now')
@@ -44,7 +45,7 @@ test('confronta il rendimento prima di salvare una revisione a data specifica', 
 test('la durata calcola la scadenza prima dei dati iniziali e consente una data manuale', async ({
   page,
 }) => {
-  await page.locator('[data-page=locks]').click()
+  await openPage(page, 'locks')
   await page.getByRole('button', { name: 'Nuovo vincolo' }).click()
   await page.setViewportSize({ width: 390, height: 844 })
   const form = page.getByRole('dialog')

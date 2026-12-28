@@ -2,7 +2,7 @@
 
 ## Da dove iniziare
 
-Apri **Preferenze → Situazione iniziale** oppure **Dati e backup → Situazione iniziale**. Puoi usare la procedura anche se hai già inserito dati. Le modifiche restano in memoria nel browser fino a **Conferma e salva**. Chiudendo la pagina perdi la bozza. Se hai già uno storico, scarica prima una copia con **Backup JSON**.
+Apri **Configurazione → Situazione iniziale** oppure **Dati e backup → Situazione iniziale**. Puoi usare la procedura anche se hai già inserito dati. Le modifiche restano in memoria nel browser fino a **Conferma e salva**. Chiudendo la pagina perdi la bozza. Se hai già uno storico, scarica prima una copia con **Backup JSON**.
 
 Scegli una data di riferimento fino a oggi. Serve per proporre le date dei nuovi elementi e calcolare il riepilogo. Ogni conto può avere una data diversa. Cambiare la data di riferimento lascia invariate le registrazioni già inserite. Puoi passare direttamente ai passaggi che ti servono.
 

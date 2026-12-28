@@ -4,7 +4,7 @@ nav .cf-group {
   letter-spacing: 0.11em;
   text-transform: uppercase;
   justify-content: space-between;
-  margin-top: 12px;
+  margin-top: 8px;
   padding-block: 6px;
 }
 nav .cf-group svg {
@@ -23,13 +23,6 @@ nav .cf-search kbd {
   margin-left: auto;
   font: inherit;
   font-size: 11px;
-}
-nav .cf-star {
-  font-size: 12px;
-  min-height: 36px;
-}
-nav .cf-star[aria-pressed='true'] {
-  color: var(--accent);
 }
 .cf-folded {
   display: none;
@@ -103,5 +96,86 @@ nav .cf-search kbd {
 @media (min-width: 1051px) {
   .dashboard > section:only-child {
     grid-column: 1/-1;
+  }
+}
+
+.page-star[aria-pressed='false'] {
+  color: var(--muted);
+}
+.section-tabs {
+  padding: 0 32px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.section-tabs [role='tablist'] {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 1596px;
+  margin: auto;
+}
+.section-tabs [role='tab'] {
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+.section-tabs [role='tab']:hover {
+  color: var(--accent);
+  background: var(--soft);
+}
+.section-tabs [role='tab'][aria-selected='true'] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 660;
+}
+.section-tabs [role='tab']:focus-visible {
+  outline-offset: -2px;
+}
+.section-tabs label {
+  display: none;
+}
+@media (max-width: 1250px) {
+  .section-tabs {
+    padding-inline: 20px;
+  }
+}
+@media (max-width: 960px) {
+  .section-tabs {
+    padding-inline: 6px;
+  }
+  /* Show every destination in the menu without scrolling, unless the text is enlarged. */
+  .sheet .cf-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5em), 1fr));
+    gap: 0 6px;
+    font-size: 13px;
+  }
+  .sheet .cf-links button {
+    font-size: inherit;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 730px) {
+  .section-tabs [role='tab'] {
+    flex: 1 1 auto;
+  }
+  .section-tabs.long [role='tablist'] {
+    display: none;
+  }
+  .section-tabs.long {
+    padding: 8px 14px;
+  }
+  .section-tabs label {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 4px 12px;
+    color: var(--muted);
+  }
+  .section-tabs select {
+    flex: 1 1 9em;
+    color: var(--ink);
   }
 }

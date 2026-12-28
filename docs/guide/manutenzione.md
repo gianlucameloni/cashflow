@@ -16,7 +16,7 @@ Le copie locali condividono il volume con l’archivio. Proteggi anche il loro a
 
 ## Ripristinare
 
-1. Apri **Preferenze → Manutenzione** nell’archivio reale. In demo la cronologia reale è esclusa.
+1. Apri **Dati e manutenzione → Manutenzione** nell’archivio reale. In demo la cronologia reale è esclusa.
 2. Scegli una copia o una modifica. La riga di una modifica mostra lo stato subito precedente. Anche il salvataggio delle quotazioni automatiche può generare una revisione.
 3. Controlla le differenze, il patrimonio valutato a oggi e il numero di movimenti. Puoi scaricare la copia o ripristinarla per intero. Conferma solo se intendi annullare anche le modifiche successive.
 4. Per il recupero singolo, **Cestino** filtra le revisioni che hanno eliminato movimenti, conti, carte, budget, obiettivi, fondi, attività, passività o condizioni di rendimento. Nell’anteprima scegli **Recupera** per l’elemento assente. Se mancano collegamenti ripristina prima i record collegati. Le operazioni complesse come la conversione di un obiettivo possono richiedere il recupero dell’intera versione per mantenere coerenti tutti i dati.

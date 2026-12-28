@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { open as openPage } from './archive'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -10,7 +11,7 @@ test('historical reports switch diagrams, reveal transactions and preserve saved
 }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.locator('[data-page="reports"]').click()
+  await openPage(page, 'reports')
   await page
     .getByRole('combobox', { name: 'Periodo', exact: true })
     .selectOption({ label: 'Ultimi 365 giorni' })
@@ -45,27 +46,27 @@ test('historical reports switch diagrams, reveal transactions and preserve saved
 
 test('budget, goals, valuations and recurring bills', async ({ page }) => {
   const dialog = page.getByRole('dialog')
-  await page.locator('[data-page="budget"]').click()
+  await openPage(page, 'budget')
   await page.getByRole('button', { name: 'Nuovo budget' }).click()
   await dialog.getByLabel('Categoria').selectOption({ label: 'Casa' })
   await dialog.getByLabel('Limite').fill('990.50')
   await dialog.getByRole('button', { name: 'Salva budget' }).click()
   await expect(page.locator('.cf-insights')).toContainText('990,50')
-  await page.locator('[data-page="goals"]').click()
+  await openPage(page, 'goals')
   await page.getByRole('button', { name: 'Nuovo obiettivo' }).click()
   await dialog.getByLabel('Nome').fill('Emergenze')
   await dialog.getByLabel('Obiettivo (€)').fill('5000')
   await dialog.getByLabel('Accantonato').fill('1250')
   await dialog.getByRole('button', { name: 'Salva obiettivo' }).click()
   await expect(page.locator('.cf-insights')).toContainText('25%')
-  await page.locator('[data-page="wealth"]').click()
+  await openPage(page, 'wealth')
   await page.getByRole('button', { name: 'Passività', exact: true }).click()
   await dialog.getByLabel('Nome').fill('Prestito casa')
   await dialog.getByLabel('Valore').fill('4567.89')
   await dialog.getByRole('button', { name: 'Salva', exact: true }).click()
   await expect(page.locator('.cf-insights')).toContainText('Prestito casa')
   await expect(page.locator('.cf-insights')).toContainText(/4[.]?567,89/)
-  await page.locator('[data-page="subscriptions"]').click()
+  await openPage(page, 'subscriptions')
   await expect(page.locator('.cf-insights')).toContainText('Netflix')
 })
 

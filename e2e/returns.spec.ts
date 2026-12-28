@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { open as openPage } from './archive'
 import { today } from '../src/model'
 import { blank } from '../src/data'
 import { schema, validate } from '../src/schema'
@@ -75,14 +76,14 @@ test('riconcilia un accredito importato senza duplicarlo e registra la ritenuta'
   await expect(dialog).toBeHidden()
   expect(archive.data.moves[1].yieldKey).toBeUndefined()
   expect(archive.data.moves).toHaveLength(2)
-  await page.locator('[data-page=maturities]').click()
+  await openPage(page, 'maturities')
   await page.getByLabel('Anno di scadenza').selectOption('2024')
   await expect(page.getByText('Capitale libero', { exact: true })).toBeVisible()
   const released = project(archive.data, '2024-05-01', true).days
   expect(released.at(-2)?.locked).toBe(100000)
   expect(released.at(-1)?.locked).toBe(0)
   expect(released.at(-2)?.balance).toBe(released.at(-1)?.balance)
-  await page.locator('[data-page=returns]').click()
+  await openPage(page, 'returns')
   await expect(page.getByText(/supera il massimale/)).toBeVisible()
   await expect(page.getByText(/Liquidazioni da verificare/)).toBeVisible()
   await page.getByLabel('Anno del grafico').selectOption('2024')

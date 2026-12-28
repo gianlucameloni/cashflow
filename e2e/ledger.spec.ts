@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { test, visit } from './archive'
+import { test, visit, open as openPage } from './archive'
 import { blank } from '../src/data'
 import { closing } from '../src/closing'
 
@@ -240,7 +240,7 @@ test('carta: risale dai due estratti agli acquisti e verifica il residuo in moda
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
   }
-  await page.locator('[data-page=budget]').click()
+  await openPage(page, 'budget')
   await expect(page.getByText(/Residuo 50,00/)).toBeVisible()
   await expect(page.locator('.amount').filter({ hasText: 'Residuo' })).toHaveCSS('filter', /blur/)
   await page.getByLabel('Nascondi importi').click()
@@ -491,7 +491,7 @@ test('bollo per carta, guida da tastiera e voce unica nell’estratto', async ({
   await expect(form).toContainText('82,00')
   await expect(form.getByText('Imposta di bollo estratto conto', { exact: false })).toHaveCount(1)
   await page.keyboard.press('Escape')
-  await page.locator('[data-page=moves]').first().click()
+  await openPage(page, 'moves')
   await page.getByRole('button', { name: /In arrivo e stime/ }).click()
   await expect(
     page.locator('.fin-ledger').filter({ hasText: 'Imposta di bollo estratto conto' }),
@@ -588,7 +588,7 @@ test('stipendio ricorrente di dicembre assegnato al budget di gennaio dopo la ri
   await expect(dialog).toBeHidden()
   expect((await archive.read()).data.moves[0]).toMatchObject({ nextBudgetMonth: true, start: '2026-12-27' })
   await page.reload()
-  await page.locator('[data-page=budget]').click()
+  await openPage(page, 'budget')
   const panel = page
     .locator('section')
     .filter({ has: page.getByRole('heading', { name: 'Entrate per il budget' }) })

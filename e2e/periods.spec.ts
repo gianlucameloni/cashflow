@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { open as openPage } from './archive'
 import { blank } from '../src/data'
 import { checkClosingUpdate } from '../src/closing'
 import { schema } from '../src/schema'
@@ -23,8 +24,7 @@ test('consolidamento, anteprima di una rettifica bloccata e riapertura esplicita
   await dialog.getByText('Conferma e consolida').click()
   await expect(page.getByText('Consolidato fino a febbraio 2024')).toBeVisible()
   expect(archive.data.closings?.[0].net).toBe(100000)
-  const accounts = page.locator('[data-page=accounts]')
-  await accounts.click()
+  await openPage(page, 'accounts')
   await page.getByLabel('Modifica Riserva').click()
   await dialog.getByLabel('Saldo iniziale (€)').fill('850')
   await dialog.getByText('Salva conto').click()
@@ -38,7 +38,7 @@ test('consolidamento, anteprima di una rettifica bloccata e riapertura esplicita
   await page.getByText('Torna alla modifica').click()
   await dialog.getByLabel('Chiudi', { exact: true }).click()
   expect(archive.version).toBe(1)
-  await page.locator('[data-page=periods]').click()
+  await openPage(page, 'periods')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('summary').click()
   await page.getByText('Riapri da febbraio 2024').click()

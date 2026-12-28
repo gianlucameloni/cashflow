@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test'
+import { open as openPage } from './archive'
 import { today } from '../src/model'
+import { sectionOf } from '../src/pages'
 test('calendar, simulation and CSV import changes stay inside demo', async ({ page }) => {
   await page.goto('/')
   await expect(page).toHaveTitle('CashFlow')
   const initial = await (await page.request.get('/api')).json()
   await page.getByText('Esplora la demo').click()
-  const visit = (id: string) => page.locator('[data-page=' + id + ']').click()
+  const visit = (id: string) => openPage(page, id)
   await visit('calendar')
   await expect(page).toHaveTitle('CashFlow')
   await page.getByLabel(today().slice(0, 7) + '-15').click()
@@ -55,8 +57,11 @@ test('archivio vuoto, requisiti visibili e backup disponibile', async ({ page })
     'maturities',
     'settings',
   ]) {
-    await page.locator('[data-page=' + id + ']').click()
-    await expect(page.locator('[data-page=' + id + ']')).toHaveAttribute('aria-current', 'page')
+    await openPage(page, id)
+    const { pages } = sectionOf(id)!
+    await expect(page.locator('[data-page=' + pages[0].id + ']')).toHaveAttribute('aria-current', 'page')
+    if (pages.length > 1)
+      await expect(page.locator('#tab-' + id)).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('select:enabled:not(:has(option:nth-of-type(2)))')).toHaveCount(0)
     if (id === 'forecast') {
       await expect(page.getByLabel('Importo (€)')).toBeDisabled()

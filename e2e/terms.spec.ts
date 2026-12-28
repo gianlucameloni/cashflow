@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { open as openPage } from './archive'
 import { today } from '../src/model'
 import { offsetDays } from '../src/analytics'
 
@@ -8,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('salva scaglioni e bollo e conserva il tasso storico', async ({ page }) => {
-  await page.locator('[data-page=rates]').click()
+  await openPage(page, 'rates')
   const dialog = page.getByRole('dialog')
   await page.getByRole('button', { name: 'Nuovo tasso' }).click()
   await dialog.getByLabel('Tasso annuo lordo').fill('3.25')
@@ -34,7 +35,7 @@ test('crea un vincolo e simula uno svincolo parziale con preavviso e residuo min
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: 'Altro', exact: true }).click()
-  await page.locator('[data-page=locks]').click()
+  await openPage(page, 'locks')
   const dialog = page.getByRole('dialog')
   await page.getByRole('button', { name: 'Nuovo vincolo' }).click()
   await dialog.getByLabel('Nome del vincolo').fill('Prova deposito')
@@ -63,7 +64,7 @@ test('crea un vincolo e simula uno svincolo parziale con preavviso e residuo min
 })
 
 test('opzioni indipendenti per conto, con storico e destinazioni sempre accessibili', async ({ page }) => {
-  const open = (id: string) => page.locator('[data-page=' + id + ']').click()
+  const open = (id: string) => openPage(page, id)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const card = (name: string) =>
     page.locator('.fin-bank-grid > section').filter({ has: page.getByRole('heading', { name, exact: true }) })
