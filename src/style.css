@@ -788,6 +788,40 @@ main .draft-actions {
   gap: 10px;
   font-size: 13px;
 }
+.liquidity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  overflow-wrap: anywhere;
+}
+.liquidity small {
+  flex-basis: 100%;
+}
+.hero .liquidity {
+  margin-top: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #052d3650;
+  color: #d9eeeb;
+}
+.hero .liquidity b {
+  color: #fff;
+}
+.hero .liquidity small {
+  color: #bcd8d4;
+}
+.hero .liquidity button {
+  background: #ffffff1c;
+  border-color: transparent;
+  color: #fff;
+}
+.hero .liquidity button:hover {
+  background: #ffffff30;
+}
+.filter-toggle {
+  display: none;
+}
 .lineitem {
   background: none;
   border: 0;
@@ -1144,20 +1178,33 @@ main .draft-actions {
 }
 @media (max-width: 730px) {
   .calendar-summary {
-    gap: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.9em), 1fr));
+    gap: 4px 10px;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 14px;
-    padding: 4px 14px;
+    padding: 9px 12px;
   }
   .calendar-summary .panel {
-    padding: 7px 0;
+    display: block;
+    padding: 0;
     border: 0;
     box-shadow: none;
     border-radius: 0;
+    color: var(--muted);
+    font-size: 12px;
   }
-  .calendar-summary .panel + .panel {
-    border-top: 1px solid var(--line);
+  .calendar-summary .amount {
+    display: block;
+    color: var(--ink);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .filter-toggle {
+    display: inline-flex;
+  }
+  .filters-closed:is(.calendar-filters, small) {
+    display: none;
   }
   .calendar-filters select {
     flex: 1 1 140px;

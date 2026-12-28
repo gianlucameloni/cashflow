@@ -3,7 +3,7 @@ import { freeAt } from './liquidity'
 import { StampDetails } from './StampDetails'
 import { cashStart, observedFrom } from './monitoring'
 import { useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays, ArrowRightLeft } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays, ArrowRightLeft, SlidersHorizontal } from 'lucide-react'
 import { AccountNotice, Month, labelDate, PrivateInput } from './ui'
 import { bookingDate, stateAt } from './posting'
 import { MoveForm, statusNames } from './MoveForm'
@@ -20,6 +20,8 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
   const [cardId, cardFilter] = useState(''),
     [type, kindFilter] = useState('')
   const calendar = useRef<HTMLDivElement>(null)
+  const [filters, showFilters] = useState(false)
+  const active = [account, cardId, type].filter(Boolean).length
   const now = today()
   const selected = date.startsWith(month) ? date : onDay(month, +date.slice(-2))
   const { rows, income, expense } = forecast(data, month, account)
@@ -275,12 +277,18 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
               {m}
             </button>
           ))}
+          <button className="filter-toggle" aria-expanded={filters} onClick={() => showFilters(!filters)}>
+            <SlidersHorizontal />
+            Filtri{active > 0 && ' (' + active + ')'}
+          </button>
         </div>
       </div>
       {!!data.accounts.length && !cards.length && (
-        <small>Per filtrare per carta, collega una carta al conto in Carte di credito.</small>
+        <small className={filters ? undefined : 'filters-closed'}>
+          Per filtrare per carta, collega una carta al conto in Carte di credito.
+        </small>
       )}
-      <div className="row calendar-filters">
+      <div className={'row calendar-filters' + (filters ? '' : ' filters-closed')}>
         {picker}
         <select
           disabled={!cards.length}
