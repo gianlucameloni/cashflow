@@ -3,7 +3,7 @@ import { accountSubtitle } from './accountOptions'
 import { useEffect, useState, type KeyboardEvent as KeyPress } from 'react'
 import { ChevronDown, Search, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import type { Data, Props } from './types'
-import { groups, pages, sectionOf, type Page } from './pages'
+import { findPages, type Found, groups, pages, sectionOf, type Page } from './pages'
 import { Modal } from './ui'
 import { allMoves, money } from './ledger'
 import './navigation.css'
@@ -105,17 +105,29 @@ export function Navigation({
   const q = query?.toLowerCase().trim() ?? ''
   const order = useListOrder()
   const results = q ? matches(data, q, order) : []
-  // A section name finds its pages too. Direct matches come first.
-  const named = (p: Page) => p.title.toLowerCase().includes(q)
   const context = (p: Page) => {
     const label = sectionOf(p.id)!.label
     return label === p.title ? '' : label
   }
-  const filtered = [
-    ...pages.filter(named),
-    ...pages.filter((p) => !named(p) && context(p).toLowerCase().includes(q)),
-  ]
+  const found: Found[] = q
+    ? findPages(q)
+    : pages.map((page) => ({ page, hint: context(page), byTask: false }))
   const commands = q ? actions.filter(([name]) => name.toLowerCase().includes(q)) : []
+  const pageHit = ({ page: p, hint }: Found) => (
+    <button
+      key={p.id}
+      onClick={() => {
+        search(undefined)
+        go(p.id)
+      }}
+    >
+      <p.icon />
+      <span>
+        {p.title}
+        {hint && <small>{hint}</small>}
+      </span>
+    </button>
+  )
   const destination = (id: string, label: string, Icon: LucideIcon, fav = false) => (
     <button
       key={id}
@@ -165,26 +177,12 @@ export function Navigation({
               autoFocus
               type="search"
               aria-label="Cerca pagine e dati"
-              placeholder="Pagine, conti, movimenti, ETF…"
+              placeholder="Cosa vuoi fare o trovare?"
               value={query}
               onChange={(e) => search(e.target.value)}
             />
             <div className="cf-hits">
-              {filtered.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => {
-                    search(undefined)
-                    go(p.id)
-                  }}
-                >
-                  <p.icon />
-                  <span>
-                    {p.title}
-                    {context(p) && <small>{context(p)}</small>}
-                  </span>
-                </button>
-              ))}
+              {found.filter((f) => !f.byTask).map(pageHit)}
               {commands.map(([name, Icon, run]) => (
                 <button
                   key={name}
@@ -197,6 +195,7 @@ export function Navigation({
                   {name}
                 </button>
               ))}
+              {found.filter((f) => f.byTask).map(pageHit)}
               {results.map((r, index) => (
                 <button
                   key={index}
@@ -213,7 +212,7 @@ export function Navigation({
                   {r.amount !== undefined && <b className="amount">{money(r.amount)}</b>}
                 </button>
               ))}
-              {!filtered.length && !commands.length && !results.length && <p>Nessun risultato.</p>}
+              {!found.length && !commands.length && !results.length && <p>Nessun risultato.</p>}
               {results.length === 40 && <small>Primi 40 risultati. Affina la ricerca.</small>}
             </div>
           </div>

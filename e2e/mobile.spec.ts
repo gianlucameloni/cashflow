@@ -496,7 +496,7 @@ test('conto con nome lungo, modifica delle caratteristiche e ricarica', async ({
   await expect(btn(page, 'Vincoli')).toBeVisible()
   await page.reload()
   await expect(btn(page, 'Vincoli')).toBeVisible()
-  await expect(btn(page, 'Remunerazione')).toHaveCount(0)
+  await expect(btn(page, 'Tassi e costi')).toHaveCount(0)
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
   await expect(edit).toBeInViewport({ ratio: 1 })
   await edit.tap()

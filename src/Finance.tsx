@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Copy,
   Eye,
+  FileUp,
   Pause,
   Pencil,
   Play,
@@ -445,9 +446,17 @@ function Ledger(props: Props) {
             )}
           </div>
         )}
-        <span className="muted">
-          {rows.length} {recurring ? 'serie' : rows.length === 1 ? 'movimento' : 'movimenti'}
-        </span>
+        <div className="fin-row">
+          <span className="muted">
+            {rows.length} {recurring ? 'serie' : rows.length === 1 ? 'movimento' : 'movimenti'}
+          </span>
+          {!recurring && !pendingOnly && !props.baselineDate && (
+            <button onClick={() => props.go('settings', filter.source || undefined)}>
+              <FileUp size={16} />
+              Importa estratto conto
+            </button>
+          )}
+        </div>
       </div>
       <div className="panel fin-stack">
         <div className={'fin-row fin-search' + (more ? '' : ' filters-closed')}>

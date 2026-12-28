@@ -1136,12 +1136,8 @@ export function Wallets(props: Props) {
               )}
               {(options.rates || options.locks || data.duties?.some((d) => d.account === a.id)) && (
                 <div className="fin-row">
-                  {options.rates ? (
-                    <button onClick={() => go('rates', a.id)}>Remunerazione</button>
-                  ) : (
-                    data.duties?.some((d) => d.account === a.id) && (
-                      <button onClick={() => go('rates', a.id)}>Bollo e costi</button>
-                    )
+                  {(options.rates || data.duties?.some((d) => d.account === a.id)) && (
+                    <button onClick={() => go('rates', a.id)}>Tassi e costi</button>
                   )}
                   {options.locks && <button onClick={() => go('locks', a.id)}>Vincoli</button>}
                 </div>

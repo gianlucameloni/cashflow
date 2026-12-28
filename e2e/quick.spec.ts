@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import { test, visit } from './archive'
 import { blank } from '../src/data'
+import { demo } from '../src/demo'
 
 const date = '2026-08-15'
 function sample() {
@@ -155,4 +156,21 @@ test('riquadri e avvisi leggibili nel tema scuro', async ({ page, archive }) => 
     expect(c.back).toBeLessThan(0.1)
     expect(c.ratio).toBeGreaterThanOrEqual(4.5)
   }
+})
+
+test('la ricerca trova l’azione e Movimenti apre l’importazione del conto filtrato', async ({
+  page,
+  archive,
+}) => {
+  await archive.write(demo('2026-08'))
+  await visit(page, archive, 'home', '2026-08-15')
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('searchbox').fill('importa')
+  await dialog.getByRole('button', { name: /Importa estratto conto CSV/ }).click()
+  await expect(page).toHaveURL(/#settings$/)
+  await page.evaluate(() => (location.hash = 'moves'))
+  await page.getByLabel('Conto o carta').selectOption({ label: 'Spese di casa' })
+  await page.getByRole('button', { name: 'Importa estratto conto' }).click()
+  await expect(page.getByLabel('Strumento').locator('option:checked')).toHaveText('Spese di casa')
 })
