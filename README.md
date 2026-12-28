@@ -28,7 +28,7 @@ Puoi partire da **Situazione iniziale** per impostare insieme saldi, carte, vinc
 
 1. In **Conti** crea un conto con il saldo all’inizio della giornata indicata. Scegli una data precedente al primo acquisto da importare. Se usi il saldo di oggi, evita di inserire di nuovo le operazioni già incluse.
 2. In **Carte di credito** scegli conto, data iniziale, chiusura e pagamento. Gli acquisti del giorno di chiusura fanno parte dell’estratto. Se il giorno di pagamento è uguale o precedente alla chiusura, l’addebito avviene nel mese successivo. Un giorno mancante diventa l’ultimo del mese.
-3. In **Categorie e regole** associa una parte della descrizione a esercente e categoria. In **Dati e backup** puoi importare CSV anche con intestazioni personalizzate. Associa le colonne e controlla i possibili duplicati prima di confermare. Seleziona un altro conto per i giroconti rilevati. Evita di importare come spesa l’addebito dell’estratto conto già generato da Cashflow.
+3. In **Categorie e regole** associa una parte della descrizione a esercente e categoria. In **Movimenti → Importa** puoi importare CSV anche con intestazioni personalizzate. Associa le colonne e controlla i possibili duplicati prima di confermare. Seleziona un altro conto per i giroconti rilevati. Evita di importare come spesa l’addebito dell’estratto conto già generato da Cashflow.
 4. Registra le spese, gli accrediti e le ricorrenze. Un movimento confermato ricorrente entra nel consuntivo alla sua data. Un movimento previsto rimane fuori dal consuntivo finché non viene confermato. Puoi cambiare solo un’occorrenza o l’intera serie.
 5. In **Calendario** seleziona un giorno per leggere il saldo di ciascun conto dopo gli addebiti. In **Previsioni** simula una spesa anche a credito. Le proiezioni includono le operazioni previste ancora aperte e non interrogano le banche.
 
@@ -40,7 +40,7 @@ Puoi partire da **Situazione iniziale** per impostare insieme saldi, carte, vinc
 - **[Centro notifiche](docs/guide/notifiche.md)** per avvisi e riepiloghi locali. Gli invii a ntfy, Telegram e webhook sono facoltativi e disattivati inizialmente.
 - **[Manutenzione](docs/guide/manutenzione.md)** per recuperare elementi cancellati, ripristinare copie, controllare l’archivio e leggere la versione Docker. Prima del passaggio a SQLite schema 2 conserva il backup e una copia del volume.
 
-Il menu raccoglie le pagine in 15 sezioni. Le pagine di una sezione sono schede in alto, oppure un elenco sul telefono se sono più di tre. La stella accanto al titolo salva la pagina tra i preferiti. Dal menu puoi richiudere i gruppi e cercare pagine, strumenti o operazioni con Ctrl+K o ⌘K. Nella ricerca scorri i risultati con le frecce e apri con Invio. Puoi anche avviare un nuovo movimento o cambiare tema e privacy. In Dashboard scegli **Personalizza** per selezionare le sezioni. Queste preferenze restano nel browser.
+Il menu raccoglie le pagine in 10 sezioni. Le pagine di una sezione sono schede in alto, oppure un elenco sul telefono se sono più di tre. La campanella apre gli avvisi. La stella accanto al titolo salva la pagina tra i preferiti. Dal menu puoi richiudere i gruppi e cercare pagine, strumenti o operazioni con Ctrl+K o ⌘K. Nella ricerca scorri i risultati con le frecce e apri con Invio. Puoi anche avviare un nuovo movimento o cambiare tema e privacy. In Dashboard scegli **Personalizza** per selezionare le sezioni. Queste preferenze restano nel browser.
 
 ## Leggere i risultati
 

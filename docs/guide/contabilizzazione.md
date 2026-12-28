@@ -20,7 +20,7 @@ Il saldo segue la contabilizzazione. L’entrata rimane nei report di dicembre e
 
 ## Scegli i conti predefiniti
 
-In **Conti** premi **Usa come predefinito** e scegli gli usi. **Giroconti in uscita** propone il conto da cui parte il denaro. **Giroconti in entrata** propone il conto che lo riceve. In **Carte di credito** premi **Usa come predefinita**. Trovi le stesse scelte in **Configurazione → Contabilizzazione**. Le carte valgono per spese e rimborsi e per tutto il resto.
+In **Conti** premi **Usa come predefinito** e scegli gli usi. **Giroconti in uscita** propone il conto da cui parte il denaro. **Giroconti in entrata** propone il conto che lo riceve. In **Carte di credito** premi **Usa come predefinita**. Trovi le stesse scelte in **Impostazioni → Nuovi movimenti**. Le carte valgono per spese e rimborsi e per tutto il resto.
 
 Un nuovo movimento propone il conto del tipo scelto. Se cambi tipo cambia anche il conto, finché non ne scegli uno tu. **Tutto il resto** copre le voci lasciate vuote e il conto iniziale di Riconciliazione, importazione CSV, Fondi virtuali, Liquidità investibile e Simulatore. La simulazione in Previsioni usa il conto delle spese. Dove serve un conto, una carta indica il proprio conto di addebito. I conti archiviati o non ancora attivi vengono saltati.
 
@@ -28,7 +28,7 @@ I predefiniti sono nell’archivio e nei backup. Le puntine di **Personalizza** 
 
 ## Imposta una regola
 
-In **Configurazione → Contabilizzazione** scegli lo stato iniziale per uscite e giroconti e per entrate e rimborsi. Per applicare tempi diversi a una carta o a un conto, selezionalo in **Regole per** e attiva **Personalizza per questo strumento**. Salva le preferenze. Puoi anche attivare i suggerimenti dagli acquisti precedenti.
+In **Impostazioni → Nuovi movimenti** scegli lo stato iniziale per uscite e giroconti e per entrate e rimborsi. Per applicare tempi diversi a una carta o a un conto, selezionalo in **Regole per** e attiva **Personalizza per questo strumento**. Salva le preferenze. Puoi anche attivare i suggerimenti dagli acquisti precedenti.
 
 Senza modifiche, i nuovi movimenti di oggi sono già contabilizzati. Puoi attivare il passaggio automatico per quelli in attesa dopo 0–365 giorni dall’operazione. Con il conteggio da lunedì a venerdì, due giorni da venerdì portano a martedì. Le festività infrasettimanali contano. Ogni ricorrenza calcola la propria scadenza. Le modifiche ai tempi valgono per i nuovi inserimenti. **Avvisa dopo** controlla le operazioni ancora in attesa in giorni solari.
 

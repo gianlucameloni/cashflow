@@ -149,7 +149,7 @@ test('CSV: abbandona, conferma una sola rata e riconosce il doppione dopo la ric
       },
     ],
   })
-  await visit(page, archive, 'settings', '2028-02-29')
+  await visit(page, archive, 'import', '2028-02-29')
   const file = {
     name: 'utenze.csv',
     mimeType: 'text/csv',
@@ -405,7 +405,7 @@ test('dal confronto al registro del conto fino alla data selezionata e ritorno',
 
 test('eliminare il lotto misto conserva l’abbinamento mostrato nella conferma', async ({ archive, page }) => {
   await archive.write({ ...initial(), moves: [{ ...groceries, status: 'planned' }] })
-  await visit(page, archive, 'settings')
+  await visit(page, archive, 'import')
   await page.getByLabel('File CSV').setInputFiles({
     name: 'prova.csv',
     mimeType: 'text/csv',
@@ -437,7 +437,7 @@ test('CSV di febbraio riconcilia la spesa di gennaio già contabilizzata automat
     ...initial(),
     moves: [{ ...groceries, start: '2026-01-30', status: 'pending', posting: { days: 4 } }],
   })
-  await visit(page, archive, 'settings', '2026-02-05')
+  await visit(page, archive, 'import', '2026-02-05')
   const file = {
     name: 'febbraio.csv',
     mimeType: 'text/csv',

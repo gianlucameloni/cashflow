@@ -12,6 +12,8 @@ import {
   Clock3,
   Coins,
   CreditCard,
+  Download,
+  FileUp,
   Flag,
   Gauge,
   Landmark,
@@ -40,38 +42,27 @@ const page = (id: string, title: string, icon: LucideIcon, tab = title): Page =>
 const only = (p: Page, label = p.title): Section => ({ label, icon: p.icon, pages: [p] })
 const section = (label: string, icon: LucideIcon, ...pages: Page[]): Section => ({ label, icon, pages })
 
+// Sections follow what a person does: everyday entries, then accounts and assets, then setup.
+// A section with the same name as its group stands alone in the menu, without a heading.
 export const groups: { name: string; sections: Section[] }[] = [
   {
-    name: 'Panoramica',
+    name: 'Ogni giorno',
     sections: [
       only(page('home', 'Dashboard', LayoutDashboard)),
       section(
-        'Calendario e previsioni',
+        'Movimenti',
+        ArrowRightLeft,
+        page('moves', 'Movimenti', ArrowRightLeft),
+        page('recurring', 'Ricorrenze', Repeat),
+        page('subscriptions', 'Abbonamenti', Receipt),
+        page('import', 'Importa estratto conto', FileUp, 'Importa'),
+      ),
+      section(
+        'Calendario',
         CalendarDays,
         page('calendar', 'Calendario', CalendarDays),
         page('forecast', 'Previsioni', ChartSpline),
       ),
-      only(page('notifications', 'Centro notifiche', Bell)),
-    ],
-  },
-  {
-    name: 'Finanze',
-    sections: [
-      section(
-        'Conti e carte',
-        Landmark,
-        page('accounts', 'Conti', Landmark),
-        page('cards', 'Carte di credito', CreditCard),
-      ),
-      only(page('rates', 'Tassi e costi', Percent)),
-      only(page('moves', 'Movimenti', ArrowRightLeft)),
-      section(
-        'Ricorrenze',
-        Repeat,
-        page('recurring', 'Ricorrenze', Repeat),
-        page('subscriptions', 'Abbonamenti', Receipt),
-      ),
-      only(page('reconcile', 'Riconciliazione', Scale)),
       section(
         'Budget e obiettivi',
         Wallet,
@@ -83,20 +74,17 @@ export const groups: { name: string; sections: Section[] }[] = [
     ],
   },
   {
-    name: 'Analisi',
+    name: 'Conti e patrimonio',
     sections: [
       section(
-        'Report e indicatori',
-        ChartPie,
-        page('reports', 'Report', ChartPie),
-        page('trends', 'Indicatori', ChartSpline),
-        page('merchants', 'Esercenti', Store),
+        'Conti e carte',
+        Landmark,
+        page('accounts', 'Conti', Landmark),
+        page('cards', 'Carte di credito', CreditCard),
+        page('rates', 'Tassi e costi', Percent),
+        page('locks', 'Vincoli', LockKeyhole),
+        page('reconcile', 'Riconciliazione', Scale),
       ),
-    ],
-  },
-  {
-    name: 'Crescita',
-    sections: [
       section(
         'Rendimenti',
         TrendingUp,
@@ -105,7 +93,6 @@ export const groups: { name: string; sections: Section[] }[] = [
         page('maturities', 'Scadenziario', CalendarClock),
         page('simulator', 'Simulatore', Calculator),
       ),
-      only(page('locks', 'Vincoli', LockKeyhole)),
       section(
         'Investimenti',
         ChartSpline,
@@ -125,28 +112,33 @@ export const groups: { name: string; sections: Section[] }[] = [
         page('wealth', 'Patrimonio netto', ChartColumn),
         page('assets', 'Attività e passività', Layers),
       ),
+      section(
+        'Report e indicatori',
+        ChartPie,
+        page('reports', 'Report', ChartPie),
+        page('trends', 'Indicatori', ChartSpline),
+        page('merchants', 'Esercenti', Store),
+      ),
     ],
   },
   {
     name: 'Impostazioni',
     sections: [
       section(
-        'Configurazione',
+        'Impostazioni',
         Settings,
+        page('booking', 'Nuovi movimenti', Clock3),
         page('categories', 'Categorie e regole', Tags),
-        page('booking', 'Contabilizzazione', Clock3),
         page('baseline', 'Situazione iniziale', Flag),
         page('periods', 'Periodi', CalendarCheck),
-      ),
-      section(
-        'Dati e manutenzione',
-        ArchiveRestore,
-        page('settings', 'Dati e backup', Settings),
+        page('settings', 'Backup ed esportazione', Download, 'Backup'),
         page('maintenance', 'Manutenzione', ArchiveRestore),
       ),
     ],
   },
 ]
+// The bell in the header opens this page from anywhere, so the menu leaves it out.
+const notifications = only(page('notifications', 'Centro notifiche', Bell))
 // What a person may type when the page title does not come to mind. The search
 // shows the matching phrase, so write each one as a readable task or topic.
 const tasks: Record<string, string[]> = {
@@ -185,15 +177,21 @@ const tasks: Record<string, string[]> = {
   wealth: ['Evoluzione patrimoniale', 'Imposte sulla vendita dei titoli'],
   assets: ['Casa, auto e altri beni', 'Mutuo, prestiti e debiti'],
   categories: ['Sottocategorie', 'Regole automatiche'],
-  booking: ['Conti predefiniti', 'Preferenze dei nuovi movimenti', 'Data contabile e valuta'],
+  booking: [
+    'Conti predefiniti',
+    'Configurazione e preferenze',
+    'Contabilizzazione e tempi di attesa',
+    'Data contabile e valuta',
+  ],
   baseline: ['Saldi iniziali'],
   periods: ['Chiusura mensile', 'Chiudi o riapri un mese', 'Consolida lo storico'],
-  settings: ['Importa estratto conto CSV', 'Esporta movimenti CSV', 'Ripristina backup JSON', 'Esplora la demo'],
+  import: ['CSV della banca'],
+  settings: ['Esporta movimenti CSV', 'Ripristina backup JSON', 'Esplora la demo'],
   maintenance: ['Annulla o ripristina una modifica', 'Cestino', 'Backup automatici', 'Versione e aggiornamenti'],
 }
-export const pages = groups.flatMap((g) => g.sections.flatMap((s) => s.pages))
-export const sectionOf = (id: string) =>
-  groups.flatMap((g) => g.sections).find((s) => s.pages.some((p) => p.id === id))
+const sections = [...groups.flatMap((g) => g.sections), notifications]
+export const pages = sections.flatMap((s) => s.pages)
+export const sectionOf = (id: string) => sections.find((s) => s.pages.some((p) => p.id === id))
 
 const words = (text: string) =>
   text
@@ -210,26 +208,22 @@ function mentions(text: string, query: string) {
   const present = words(text)
   return typed.length > 0 && typed.every((t) => present.some((w) => w.startsWith(stem(t))))
 }
-// Titles come first, then section and group names, then tasks.
-export type Found = { page: Page; hint: string; byTask: boolean }
+// Titles come first, then section names, then loose matches and tasks.
+// The last two follow the commands, so that typing nuovo still records a movement.
+export type Found = { page: Page; hint: string; loose: boolean }
 export function findPages(text: string): Found[] {
   const query = text.toLowerCase().trim()
   if (!query) return []
-  const found = groups.flatMap((g) =>
-    g.sections.flatMap((s) =>
-      s.pages.map((page) => {
-        const context = s.label === page.title ? '' : s.label
-        const task = tasks[page.id].find((t) => mentions(t, query))
-        const rank = mentions(page.title, query)
-          ? 0
-          : mentions(s.label, query) || mentions(g.name, query)
-            ? 1
-            : task
-              ? 2
-              : 3
-        return { page, rank, byTask: rank === 2, hint: [context, rank === 2 && task].filter(Boolean).join(' · ') }
-      }),
-    ),
+  const found = sections.flatMap((s) =>
+    s.pages.map((page) => {
+      const context = s.label === page.title ? '' : s.label
+      const task = tasks[page.id].find((t) => mentions(t, query))
+      const names = [page.title, s.label]
+      const literal = names.findIndex((n) => n.toLowerCase().includes(query))
+      const similar = names.findIndex((n) => mentions(n, query))
+      const rank = literal >= 0 ? literal : similar >= 0 ? 2 + similar : task ? 4 : 5
+      return { page, rank, loose: rank > 1, hint: [context, rank === 4 && task].filter(Boolean).join(' · ') }
+    }),
   )
-  return found.filter((f) => f.rank < 3).sort((a, b) => a.rank - b.rank)
+  return found.filter((f) => f.rank < 5).sort((a, b) => a.rank - b.rank)
 }

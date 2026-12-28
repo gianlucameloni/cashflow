@@ -110,7 +110,7 @@ export function Periods({ data, save, go }: Props) {
       <section className="panel stack">
         <div className="between">
           <h2>{last ? 'Consolidato fino a ' + label(last) : 'Prima chiusura mensile'}</h2>
-          <button onClick={() => go('settings')}>Dati e backup</button>
+          <button onClick={() => go('settings')}>Backup</button>
         </div>
         <p>
           Consolida un mese dopo aver verificato gli estratti conto. La chiusura protegge anche i mesi

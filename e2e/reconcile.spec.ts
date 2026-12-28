@@ -33,7 +33,7 @@ test('riconcilia il CSV con una ricorrenza e verifica il saldo senza crearne una
     }
     await route.fulfill({ json: archive })
   })
-  await page.goto('/#settings')
+  await page.goto('/#import')
   const file = {
     name: 'estratto.csv',
     mimeType: 'text/csv',

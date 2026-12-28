@@ -29,7 +29,7 @@ import { Navigation, useList, type Action } from './Navigation'
 import { pages, sectionOf } from './pages'
 import { SectionTabs, tabId } from './SectionTabs'
 import { Maintenance } from './Maintenance'
-import { Notifications } from './Notifications'
+import { AlertBell, Notifications } from './Notifications'
 import { Reserves } from './Reserves'
 import { Reconciliation } from './Reconciliation'
 import { Trends } from './Trends'
@@ -277,6 +277,7 @@ function App() {
             <span className="desktop cap muted">
               {labelDate(today(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}
             </span>
+            <AlertBell {...props} />
             <button
               className="icon ghost"
               aria-label="Nascondi importi"
@@ -328,6 +329,7 @@ function App() {
               'moves',
               'recurring',
               'budget',
+              'import',
               'settings',
               'baseline',
               'rates',
@@ -390,7 +392,7 @@ function App() {
               page,
             ) ? (
             <Insights {...props} />
-          ) : page === 'settings' ? (
+          ) : ['settings', 'import'].includes(page) ? (
             <Tools {...props} showDemo={showDemo} />
           ) : (
             <Dashboard
@@ -425,7 +427,9 @@ function App() {
           <Plus />
           <span>Movimento</span>
         </button>
-        <button aria-current={page === 'moves' ? 'page' : undefined} onClick={() => go('moves')}>
+        <button
+          aria-current={section?.pages[0].id === 'moves' ? 'page' : undefined}
+          onClick={() => go('moves')}>
           <ArrowRightLeft />
           <span>Movimenti</span>
         </button>

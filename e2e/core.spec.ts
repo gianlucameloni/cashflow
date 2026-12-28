@@ -17,7 +17,7 @@ test('calendar, simulation and CSV import changes stay inside demo', async ({ pa
   await visit('forecast')
   await page.getByLabel('Importo (€)').fill('250,50')
   await expect(page.getByText(/saldo finale simulato/)).toBeVisible()
-  await visit('settings')
+  await visit('import')
   const date = today().split('-').reverse().join('/')
   await page.getByLabel('File CSV').setInputFiles({
     name: 'banca.csv',
@@ -36,12 +36,14 @@ test('calendar, simulation and CSV import changes stay inside demo', async ({ pa
 
 test('archivio vuoto, requisiti visibili e backup disponibile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/#settings')
+  await page.goto('/#import')
   await expect(page.getByLabel('Strumento')).toBeDisabled()
   await expect(page.getByLabel('File CSV')).toBeDisabled()
   await expect(page.getByText(/Per importare un CSV/)).toBeVisible()
+  await page.evaluate(() => (location.hash = 'settings'))
   await expect(page.getByRole('button', { name: 'Backup JSON', exact: true })).toBeEnabled()
   await expect(page.getByLabel('Ripristina backup JSON')).toBeEnabled()
+  await page.goBack()
   await page.getByRole('button', { name: 'Vai ai conti' }).click()
   await expect(page.getByText('Nuovo conto', { exact: true })).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -55,6 +57,7 @@ test('archivio vuoto, requisiti visibili e backup disponibile', async ({ page })
     'returns',
     'interest',
     'maturities',
+    'import',
     'settings',
   ]) {
     await openPage(page, id)
