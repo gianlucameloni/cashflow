@@ -18,9 +18,17 @@ In **Budget → Entrate per il budget** trovi le entrate confermate e quelle att
 
 Il saldo segue la contabilizzazione. L’entrata rimane nei report di dicembre e il patrimonio segue le date originali. La scelta non accantona denaro e non crea un secondo movimento.
 
+## Scegli i conti predefiniti
+
+In **Conti** o **Carte di credito** premi **Usa come predefinito** e indica per cosa: spese e rimborsi, entrate, giroconti in uscita o in arrivo, tutto il resto. Trovi le stesse scelte in **Configurazione → Contabilizzazione**. Le carte valgono per spese e rimborsi e per tutto il resto.
+
+Un nuovo movimento propone il conto del tipo scelto. Se cambi tipo cambia anche il conto, finché non ne scegli uno tu. **Tutto il resto** copre le voci lasciate vuote e il conto iniziale di Riconciliazione, importazione CSV, Fondi virtuali, Liquidità investibile e Simulatore. La simulazione in Previsioni usa il conto delle spese. Dove serve un conto, una carta indica il proprio conto di addebito. I conti archiviati o non ancora attivi vengono saltati.
+
+I predefiniti sono nell’archivio e nei backup. Le puntine di **Personalizza** cambiano invece solo l’ordine degli elenchi su quel browser.
+
 ## Imposta una regola
 
-In **Configurazione → Contabilizzazione** scegli lo stato iniziale per uscite e giroconti e per entrate e rimborsi. Per applicare tempi diversi a una carta o a un conto, selezionalo in **Regole per** e attiva **Personalizza per questo strumento**. Salva le preferenze. Puoi anche scegliere lo strumento preferito e attivare i suggerimenti dagli acquisti precedenti.
+In **Configurazione → Contabilizzazione** scegli lo stato iniziale per uscite e giroconti e per entrate e rimborsi. Per applicare tempi diversi a una carta o a un conto, selezionalo in **Regole per** e attiva **Personalizza per questo strumento**. Salva le preferenze. Puoi anche attivare i suggerimenti dagli acquisti precedenti.
 
 Senza modifiche, i nuovi movimenti di oggi sono già contabilizzati. Puoi attivare il passaggio automatico per quelli in attesa dopo 0–365 giorni dall’operazione. Con il conteggio da lunedì a venerdì, due giorni da venerdì portano a martedì. Le festività infrasettimanali contano. Ogni ricorrenza calcola la propria scadenza. Le modifiche ai tempi valgono per i nuovi inserimenti. **Avvisa dopo** controlla le operazioni ancora in attesa in giorni solari.
 

@@ -5,6 +5,7 @@ import { cashStart, observedFrom } from './monitoring'
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, CreditCard, CalendarDays, ArrowRightLeft, SlidersHorizontal } from 'lucide-react'
 import { AccountNotice, Month, labelDate, PrivateInput } from './ui'
+import { defaultSource } from './defaults'
 import { bookingDate, stateAt } from './posting'
 import { MoveForm, statusNames } from './MoveForm'
 import { timeline, Trend, Warning } from './Dashboard'
@@ -456,7 +457,7 @@ export function Calendar(props: Props & { date: string; setDate: (d: string) => 
 function Simulation({ account, picker, data, go }: Props & { account: string; picker: React.ReactNode }) {
   const order = useListOrder()
   const [range, horizon] = useState(90),
-    [source, choose] = useState(data.accounts[0]?.id ?? ''),
+    [source, choose] = useState(() => defaultSource(data, { use: 'expense', date: today() })),
     [value, change] = useState(''),
     [date, set] = useState(today())
   const end = offsetDays(today(), range)

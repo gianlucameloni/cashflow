@@ -5,6 +5,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import type { Props, Move, Frequency } from './types'
 import { SuggestionField } from './SuggestionField'
 import { Timing } from './Booking'
+import { defaultDestination, defaultSource, useFor } from './defaults'
 import { bookingDate, ruleFor, stateAt, changeState } from './posting'
 import {
   isStatementDuty,
@@ -149,11 +150,7 @@ export function MoveForm(props: FormProps) {
         : 'Nuovo movimento'
   const source =
     props.source ??
-    [...data.accounts, ...data.cards].find(
-      (a) => a.id === data.booking?.preferred && !a.archived && a.start <= date,
-    )?.id ??
-    data.accounts.find((a) => !a.archived)?.id ??
-    ''
+    defaultSource(data, { use: 'expense', date })
   let init: Move = move ?? {
     id: uid(),
     name: '',
@@ -210,10 +207,12 @@ export function MoveForm(props: FormProps) {
   )
 }
 
-function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { init: Move; scope: Scope }) {
+function Editor({ init, scope, data, save, move, source, date, onClose }: FormProps & { init: Move; scope: Scope }) {
   const { privateMode } = useContext(ScreenContext)
   const order = useListOrder()
   const [draft, setDraft] = useState(init)
+  // The type can propose another account until one is chosen.
+  const [picked, pick] = useState(!!move || !!source)
   const [value, setValue] = useState(
     init.value ? euro(init.kind === 'adjustment' ? init.value : Math.abs(init.value)) : '',
   )
@@ -478,7 +477,13 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
       : []
   function chooseKind(k: Kind) {
     const bankOnly = k === 'transfer' || k === 'income' || k === 'adjustment'
-    patch({ kind: k, account: bankOnly && card ? card.account : draft.account, to: undefined })
+    const account = picked
+      ? bankOnly && card
+        ? card.account
+        : draft.account
+      : defaultSource(data, { use: useFor(k), date, banks: bankOnly ? data.accounts : undefined })
+    const to = k === 'transfer' && !move ? defaultDestination(data, account, date) : undefined
+    patch({ kind: k, account, to })
     if (k !== 'adjustment') setValue(value.replace(/^-/, ''))
   }
   const tagCount = tags.split(',').filter((t) => t.trim()).length
@@ -563,7 +568,10 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
           <button
             className="fin-wide"
             type="button"
-            onClick={() => patch({ account: last.account, category: last.category })}
+            onClick={() => {
+              pick(true)
+              patch({ account: last.account, category: last.category })
+            }}
           >
             Usa come l’ultima volta · {sources.find((a) => a.id === last.account)?.name} · {last.category}
           </button>
@@ -581,7 +589,11 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
             required
             disabled={!sources.length}
             value={draft.account}
-            onChange={(e) => patch({ account: e.target.value, to: undefined })}
+            onChange={(e) => {
+              pick(true)
+              const account = e.target.value
+              patch({ account, to: draft.to === account ? undefined : draft.to })
+            }}
           >
             <option value="">{sources.length ? 'Scegli…' : 'Nessun conto attivo'}</option>
             {sources.map((a) => (

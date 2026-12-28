@@ -3,6 +3,7 @@ import { DraftActions } from './ui'
 import { useState } from 'react'
 import type { Props, Move } from './types'
 import { today } from './model'
+import { cardUses, useNames, type DefaultUse } from './defaults'
 import {
   afterDays,
   immediate,
@@ -34,6 +35,24 @@ export function Booking({ data, save }: Props) {
     const next = { ...rule, ...part }
     patch(id ? { instruments: { ...settings.instruments, [id]: next } } : { defaults: next })
   }
+  const sourceOf = (use: DefaultUse) => settings.sources?.[use]
+  function assign(use: DefaultUse, id: string) {
+    const next = { ...settings.sources, [use]: id || undefined }
+    // A transfer needs two different accounts.
+    if (id && use === 'from' && next.to === id) next.to = undefined
+    if (id && use === 'to' && next.from === id) next.from = undefined
+    patch({ sources: next })
+  }
+  // Keep showing a saved choice after its account is archived.
+  const choices = (chosen?: string, banks = false) =>
+    [...order('accounts', data.accounts), ...(banks ? [] : order('cards', data.cards))]
+      .filter((a) => !a.archived || a.id === chosen)
+      .map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.name}
+          {a.archived ? ' · Archiviato' : ''}
+        </option>
+      ))
   const options = sources.map((a) => (
     <option key={a.id} value={a.id}>
       {a.name}
@@ -57,16 +76,32 @@ export function Booking({ data, save }: Props) {
         Le preferenze si applicano ai nuovi inserimenti. Le operazioni e le serie già salvate mantengono le
         proprie condizioni.
       </p>
-      <label>
-        Strumento preferito
-        <select
-          value={settings.preferred ?? ''}
-          onChange={(e) => patch({ preferred: e.target.value || undefined })}
-        >
-          <option value="">Primo conto attivo</option>
-          {options}
-        </select>
-      </label>
+      <h2>Conti predefiniti</h2>
+      <div className="fin-fields">
+        {(Object.keys(useNames) as DefaultUse[]).map((use) => (
+          <label key={use}>
+            {useNames[use]}
+            <select value={sourceOf(use) ?? ''} onChange={(e) => assign(use, e.target.value)}>
+              <option value="">{use === 'to' ? 'Scegli ogni volta' : 'Come per tutto il resto'}</option>
+              {choices(sourceOf(use), !cardUses.includes(use))}
+            </select>
+          </label>
+        ))}
+        <label>
+          Tutto il resto
+          <select
+            value={settings.preferred ?? ''}
+            onChange={(e) => patch({ preferred: e.target.value || undefined })}
+          >
+            <option value="">Primo conto attivo</option>
+            {choices(settings.preferred)}
+          </select>
+        </label>
+        <small className="fin-wide">
+          Vengono proposti nei nuovi movimenti e nelle pagine che chiedono un conto. Puoi sempre cambiarli. I
+          conti archiviati o non ancora attivi vengono saltati.
+        </small>
+      </div>
       <label className="fin-check">
         <input
           type="checkbox"

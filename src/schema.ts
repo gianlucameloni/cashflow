@@ -34,6 +34,14 @@ export const schema = z.object({
       defaults: bookingRule,
       instruments: z.record(id, bookingRule),
       preferred: id.optional(),
+      sources: z
+        .object({
+          expense: id.optional(),
+          income: id.optional(),
+          from: id.optional(),
+          to: id.optional(),
+        })
+        .optional(),
       suggest: flag,
     })
     .optional(),

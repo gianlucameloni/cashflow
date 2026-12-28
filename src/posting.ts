@@ -20,6 +20,7 @@ export type BookingSettings = {
   defaults: BookingRule
   instruments: Record<string, BookingRule>
   preferred?: string
+  sources?: import('./defaults.js').DefaultSources
   suggest?: boolean
 }
 export const immediate: BookingRule = { outgoing: 'confirmed', incoming: 'confirmed' }

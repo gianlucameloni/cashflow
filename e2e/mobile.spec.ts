@@ -454,7 +454,7 @@ test('personalizzazione per conto e giroconto con due date', async ({ archive, p
   d.accounts.push({ ...d.accounts[0], id: 'b', name: 'Riserva', value: 0 })
   await archive.write(d)
   await visit(page, archive, 'booking', date)
-  await page.getByLabel('Strumento preferito').selectOption('b')
+  await page.getByRole('combobox', { name: 'Tutto il resto', exact: true }).selectOption('b')
   await page.getByLabel('Regole per').selectOption('b')
   await page.getByLabel('Personalizza per questo').check()
   await page.getByLabel('Uscite e giroconti').selectOption('pending')

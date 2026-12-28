@@ -22,6 +22,7 @@ import {
   today,
   uid,
 } from './model'
+import { DefaultAccount } from './DefaultAccount'
 import { bankReference } from './reconcile'
 import { firstDebit, updateById, updateCardTerms } from './financeOps'
 import { DraftActions, HelpTip, Modal, Month, PrivateInput } from './ui'
@@ -922,6 +923,7 @@ export function Wallets(props: Props) {
                 </button>
               )}
               {'limit' in a && editButton}
+              {!a.archived && !props.baselineDate && <DefaultAccount {...props} item={a} />}
             </div>
           )
           if ('limit' in a) {

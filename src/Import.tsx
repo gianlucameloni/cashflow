@@ -8,6 +8,7 @@ import { allMoves, cents, local, dateKey, uid, money, today } from './model'
 import { bankReview, commitReview, keepMapping, readMapping } from './reconcile'
 import { backupFile, backupData } from './backup'
 import { schema, validate } from './schema'
+import { defaultSource } from './defaults'
 import { bookingDate, stateAt } from './posting'
 import { pretty, statusNames } from './MoveForm'
 import './reconcile.css'
@@ -51,7 +52,7 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
   const order = useListOrder()
   const [rows, load] = useState<Record<string, string>[]>([])
   const [account, set] = useState(
-    data.accounts.find((a) => a.id === focusAccount)?.id || data.accounts[0]?.id || '',
+    data.accounts.find((a) => a.id === focusAccount)?.id || defaultSource(data, { date: today() }),
   )
   const [mapping, map] = useState<Mapping>(labels)
   const [choices, choose] = useState<Record<number, string>>({})
@@ -495,7 +496,7 @@ export function Tools({ data, save, go, showDemo, focusAccount }: Props & { show
                 ) {
                   generation.current++
                   load([])
-                  set(restored.accounts[0]?.id || '')
+                  set(defaultSource(restored, { date: today() }))
                   tell('Backup ripristinato.')
                 }
               } catch {

@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react'
 import { AccountNotice, DraftActions } from './ui'
 import { CashInput, pretty } from './MoveForm'
 import { forecast, money, cents, today } from './model'
+import { defaultSource } from './defaults'
 import { bankReference } from './reconcile'
 import { offsetDays } from './analytics'
 import type { Props, Data } from './types'
@@ -40,7 +41,10 @@ export function Reconciliation({ data, save, go, focusAccount, statement }: Prop
     () => checkBalances(data, date >= '1900-01-01' && date <= now ? date : ''),
     [data, date, now],
   )
-  const account = data.accounts.find((a) => a.id === selected) ?? data.accounts[0]
+  const account =
+    data.accounts.find((a) => a.id === selected) ??
+    data.accounts.find((a) => a.id === defaultSource(data, { date: now, banks: data.accounts })) ??
+    data.accounts[0]
   if (!account)
     return (
       <section className="panel">
