@@ -45,7 +45,11 @@ test('ricerca da tastiera con importo, conto, privacy e azioni', async ({ page, 
   await visit(page, archive, 'home', date)
   const dialog = page.getByRole('dialog')
   const field = dialog.getByRole('searchbox')
-  await page.keyboard.press('Control+k')
+  // The shortcut is registered after the first paint.
+  await expect(async () => {
+    await page.keyboard.press('Control+k')
+    await expect(field).toBeVisible({ timeout: 500 })
+  }).toPass()
   await field.fill('ris')
   const hit = dialog.getByRole('button', { name: /Risparmio/ })
   await expect(hit).toContainText('Corrente → Riserva')

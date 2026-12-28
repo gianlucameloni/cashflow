@@ -1,6 +1,6 @@
 import { useListOrder } from './ListOrderControl'
 import { fundAt, validateFunds } from './funds'
-import { useContext, useState, type FormEvent } from 'react'
+import { useContext, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Props, Move, Frequency } from './types'
 import { SuggestionField } from './SuggestionField'
@@ -48,6 +48,9 @@ export const kindNames = {
   transfer: 'Giroconto',
   adjustment: 'Rettifica',
 }
+type Kind = keyof typeof kindNames
+const costNames = { variable: 'Variabile', fixed: 'Fissa', optional: 'Discrezionale' }
+const mainKinds = ['expense', 'income', 'transfer'] as const
 export const statusNames = {
   confirmed: 'Contabilizzato',
   pending: 'In attesa',
@@ -83,7 +86,9 @@ export function CashInput({
   negative = false,
   optional = false,
   placeholder = '0,00',
+  autoFocus,
 }: {
+  autoFocus?: boolean
   value: string
   set: (v: string) => void
   negative?: boolean
@@ -95,6 +100,7 @@ export function CashInput({
       inputMode="decimal"
       className="amount"
       required={!optional}
+      autoFocus={autoFocus}
       value={value}
       pattern={(negative ? '-?' : '') + '[0-9]+([,.][0-9]{1,2})?'}
       placeholder={placeholder}
@@ -220,6 +226,17 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
   )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const timing = useRef<HTMLDetailsElement>(null)
+  const details = useRef<HTMLDetailsElement>(null)
+  // Explain an error next to its field, even if the section was closed.
+  function reveal(section: RefObject<HTMLDetailsElement | null>, message: string) {
+    if (section.current) {
+      section.current.open = true
+      section.current.scrollIntoView({ block: 'nearest' })
+    }
+    setError(message)
+  }
+  const [focusAmount] = useState(() => !move && matchMedia('(pointer: fine)').matches)
   const kind = draft.kind ?? (draft.value > 0 ? 'income' : 'expense')
   const transfer = kind === 'transfer'
   const simple = transfer || kind === 'adjustment'
@@ -261,6 +278,13 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
     delete posting.date
     delete posting.origin
   }
+  // Decide once. Typing a future date must not move the fields below it.
+  const [openTiming] = useState(
+    () =>
+      status !== 'confirmed' ||
+      !!(init.posting?.date || init.posting?.arrival || init.valueDate || init.estimated) ||
+      !!(init.nextBudgetMonth || init.statementDuty),
+  )
   const current = { ...draft, status, posting, frequency: recurring ? frequency : undefined }
   const due = bookingDate(current, draft.start)
   const settled =
@@ -332,7 +356,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
       const ledger = addCategories({ ...data, moves }, names)
       if (next && fund) {
         const used = portion.trim() ? cents(portion) : Math.min(-next.value, fundAt(fund, next.start))
-        if (!(used > 0)) return setError('Verifica la quota coperta dal fondo.')
+        if (!(used > 0)) return reveal(details, 'Verifica la quota coperta dal fondo.')
         const change = { date: next.start, value: -used, move: next.id }
         ledger.funds = data.funds?.map((f) =>
           f.id === fund.id ? { ...f, changes: [...f.changes, change] } : f,
@@ -359,7 +383,7 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
     if (transfer && destinations.some((a) => a.id === draft.to && a.start > draft.start))
       return setError('La data precede il saldo iniziale del conto di destinazione.')
     if (posting.arrival && posting.arrival < (due ?? draft.start))
-      return setError('L’accredito non può precedere l’addebito.')
+      return reveal(timing, 'L’accredito non può precedere l’addebito.')
     if (scope === 'future' && draft.start < date)
       return setError('Per cambiare le date precedenti modifica tutta la serie.')
     const sign = transfer || kind === 'expense' ? -1 : 1
@@ -452,30 +476,71 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
           3,
         )
       : []
+  function chooseKind(k: Kind) {
+    const bankOnly = k === 'transfer' || k === 'income' || k === 'adjustment'
+    patch({ kind: k, account: bankOnly && card ? card.account : draft.account, to: undefined })
+    if (k !== 'adjustment') setValue(value.replace(/^-/, ''))
+  }
+  const tagCount = tags.split(',').filter((t) => t.trim()).length
+  const timingSummary = [
+    statusNames[settled ? 'confirmed' : status],
+    status === 'confirmed' && posting.date && 'contabile ' + pretty(posting.date),
+    posting.arrival && 'accredito ' + pretty(posting.arrival),
+    !card && !frequency && draft.valueDate && 'valuta ' + pretty(draft.valueDate),
+    draft.estimated && 'importo stimato',
+    kind === 'income' && draft.nextBudgetMonth && 'budget successivo',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const detailSummary = [
+    kind === 'expense' && costNames[draft.cost ?? 'variable'],
+    fund?.name,
+    tagCount > 0 && tagCount + ' tag',
+    draft.notes?.trim() && 'nota',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
-    <form className="fin-stack" onSubmit={submit}>
+    <form
+      className="fin-stack move-form"
+      onSubmit={submit}
+      onInvalidCapture={(e) => {
+        // The browser cannot focus an invalid field inside a closed section.
+        const section = (e.target as HTMLElement).closest('details')
+        if (section) section.open = true
+      }}
+    >
       <div className="fin-fields">
-        <label>
-          Tipo
+        <fieldset className="move-kind fin-wide">
+          <legend>Tipo</legend>
+          {mainKinds.map((k) => (
+            <label key={k}>
+              <input
+                type="radio"
+                name="move-kind"
+                value={k}
+                checked={kind === k}
+                onChange={() => chooseKind(k)}
+              />
+              {kindNames[k]}
+            </label>
+          ))}
           <select
-            value={kind}
-            onChange={(e) => {
-              const k = e.target.value as Move['kind']
-              const bankOnly = k === 'transfer' || k === 'income' || k === 'adjustment'
-              patch({ kind: k, account: bankOnly && card ? card.account : draft.account, to: undefined })
-              if (k !== 'adjustment') setValue(value.replace(/^-/, ''))
-            }}
+            aria-label="Altri tipi"
+            className={mainKinds.some((k) => k === kind) ? undefined : 'chosen'}
+            value={mainKinds.some((k) => k === kind) ? '' : kind}
+            onChange={(e) => e.target.value && chooseKind(e.target.value as Kind)}
           >
-            {Object.entries(kindNames).map(([v, n]) => (
-              <option key={v} value={v}>
-                {n}
-              </option>
-            ))}
+            <option value="" hidden>
+              Altro…
+            </option>
+            <option value="refund">{kindNames.refund}</option>
+            <option value="adjustment">{kindNames.adjustment}</option>
           </select>
-        </label>
-        <label>
+        </fieldset>
+        <label className="fin-wide move-amount">
           Importo (€)
-          <CashInput negative={kind === 'adjustment'} value={value} set={setValue} />
+          <CashInput negative={kind === 'adjustment'} value={value} set={setValue} autoFocus={focusAmount} />
         </label>
         <label className="fin-wide">
           Descrizione
@@ -572,21 +637,173 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
               placeholder={rule?.merchant ?? 'Facoltativo'}
               onChange={(merchant) => patch({ merchant })}
             />
-            {kind === 'expense' && (
-              <label>
-                Tipo di spesa
-                <select
-                  value={draft.cost ?? 'variable'}
-                  onChange={(e) => patch({ cost: e.target.value as Move['cost'] })}
-                >
-                  <option value="variable">Variabile</option>
-                  <option value="fixed">Fissa</option>
-                  <option value="optional">Discrezionale</option>
-                </select>
-              </label>
-            )}
           </>
         )}
+        {!simple && (
+          <div className="fin-wide fin-stack">
+            {parts.map((p, i) => (
+              <div key={i} className="fin-splits">
+                <SuggestionField
+                  label={'Categoria ' + (i + 1)}
+                  required
+                  options={categories}
+                  value={p.category}
+                  onChange={(category) => setParts(parts.map((s, j) => (j === i ? { ...s, category } : s)))}
+                />
+                <label>
+                  Quota (€)
+                  <CashInput
+                    value={p.value}
+                    set={(v) => setParts(parts.map((s, j) => (j === i ? { ...s, value: v } : s)))}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label="Rimuovi quota"
+                  onClick={() => setParts(parts.filter((_, j) => j !== i))}
+                >
+                  <Trash2 size={16} />
+                </button>
+                {kind === 'expense' && !!data.assets.length && (
+                  <label className="fin-wide">
+                    Destinazione della quota
+                    <select
+                      value={p.asset ?? ''}
+                      onChange={(e) =>
+                        setParts(
+                          parts.map((s, j) => (j === i ? { ...s, asset: e.target.value || undefined } : s)),
+                        )
+                      }
+                    >
+                      <option value="">Spesa</option>
+                      {data.assets.map((a) => (
+                        <option value={a.id} key={a.id}>
+                          {a.debt ? 'Riduci il debito' : 'Incrementa il valore'} · {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            ))}
+            <div className="fin-between">
+              <button
+                type="button"
+                onClick={() =>
+                  setParts(
+                    split
+                      ? [...parts, { category: '', value: '' }]
+                      : [
+                          { category: draft.category || rule?.category || '', value: '' },
+                          { category: '', value: '' },
+                        ],
+                  )
+                }
+              >
+                <Plus size={15} />
+                {split ? 'Altra quota' : 'Dividi tra categorie'}
+              </button>
+              {split && (
+                <span className={'amount ' + (delta ? 'negative' : 'positive')}>
+                  Da assegnare {money(delta || 0)}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+        {move?.frequency && scope !== 'one' && (
+          <div className="fin-wide fin-preview">
+            <strong>Anteprima ricorrenza</strong>
+            <div className="amount">
+              {money(Math.abs(move.value))} →{' '}
+              {Number.isFinite(cents(value)) ? money(Math.abs(cents(value))) : '—'} · {rhythm(draft)}
+            </div>
+            <div>
+              Prime date{draft.paused ? ' alla ripresa' : ''} ·{' '}
+              {impacts.length ? impacts.map(pretty).join(' · ') : 'nessuna'}
+            </div>
+            <small>
+              {scope === 'series'
+                ? 'La correzione interessa tutto il periodo della serie.'
+                : 'Le occorrenze precedenti al ' + pretty(date) + ' restano invariate.'}
+            </small>
+          </div>
+        )}
+        {scope !== 'one' && (
+          <details className="fin-wide fin-extras" open={!!init.frequency}>
+            <summary>
+              Ricorrenza <small>{frequency ? (custom ? 'Personalizzata' : rhythm(draft)) : 'Una volta'}</small>
+            </summary>
+            <div className="fin-fields">
+            <label>
+              Frequenza
+              <select
+                value={custom ? 'custom' : frequency ? frequency + '-' + (draft.interval ?? 1) : ''}
+                onChange={(e) => {
+                  setCustom(e.target.value === 'custom')
+                  if (e.target.value === 'custom')
+                    patch({ frequency: frequency ?? 'monthly', interval: draft.interval ?? 1 })
+                  else {
+                    const [unit, n] = e.target.value.split('-')
+                    patch({ frequency: (unit as Frequency) || undefined, interval: Number(n) || 1 })
+                  }
+                }}
+              >
+                {Object.entries(presets).map(([v, n]) => (
+                  <option value={v} key={v}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {frequency && (
+              <label>
+                Data finale (facoltativa)
+                <input
+                  type="date"
+                  min={draft.start}
+                  value={draft.end ?? ''}
+                  onChange={(e) => patch({ end: e.target.value })}
+                />
+              </label>
+            )}
+            {custom && (
+              <>
+                <label>
+                  Ogni
+                  <PrivateInput
+                    type="number"
+                    required
+                    min={1}
+                    max={365}
+                    value={draft.interval || ''}
+                    onChange={(e) => patch({ interval: +e.target.value })}
+                  />
+                </label>
+                <label>
+                  Unità
+                  <select
+                    value={frequency}
+                    onChange={(e) => patch({ frequency: e.target.value as Frequency })}
+                  >
+                    {Object.entries(periods).map(([v, n]) => (
+                      <option key={v} value={v}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+            </div>
+          </details>
+        )}
+        <details className="fin-wide fin-extras" ref={timing} open={openTiming}>
+          <summary>
+            Contabilizzazione e date <small>{timingSummary}</small>
+          </summary>
+          <div className="fin-fields">
         {kind === 'income' && (
           <div className="fin-wide row">
             <label className="fin-check">
@@ -673,160 +890,16 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
         {card && (
           <small>Estratto in base alla data di {posting.byBooking ? 'contabilizzazione' : 'acquisto'}.</small>
         )}
-        {!simple && (
-          <div className="fin-wide fin-stack">
-            {parts.map((p, i) => (
-              <div key={i} className="fin-splits">
-                <SuggestionField
-                  label={'Categoria ' + (i + 1)}
-                  required
-                  options={categories}
-                  value={p.category}
-                  onChange={(category) => setParts(parts.map((s, j) => (j === i ? { ...s, category } : s)))}
-                />
-                <label>
-                  Quota (€)
-                  <CashInput
-                    value={p.value}
-                    set={(v) => setParts(parts.map((s, j) => (j === i ? { ...s, value: v } : s)))}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label="Rimuovi quota"
-                  onClick={() => setParts(parts.filter((_, j) => j !== i))}
-                >
-                  <Trash2 size={16} />
-                </button>
-                {kind === 'expense' && !!data.assets.length && (
-                  <label className="fin-wide">
-                    Destinazione della quota
-                    <select
-                      value={p.asset ?? ''}
-                      onChange={(e) =>
-                        setParts(
-                          parts.map((s, j) => (j === i ? { ...s, asset: e.target.value || undefined } : s)),
-                        )
-                      }
-                    >
-                      <option value="">Spesa</option>
-                      {data.assets.map((a) => (
-                        <option value={a.id} key={a.id}>
-                          {a.debt ? 'Riduci il debito' : 'Incrementa il valore'} · {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-            ))}
-            <div className="fin-between">
-              <button
-                type="button"
-                onClick={() =>
-                  setParts(
-                    split
-                      ? [...parts, { category: '', value: '' }]
-                      : [
-                          { category: draft.category || rule?.category || '', value: '' },
-                          { category: '', value: '' },
-                        ],
-                  )
-                }
-              >
-                <Plus size={15} />
-                {split ? 'Altra quota' : 'Dividi tra categorie'}
-              </button>
-              {split && (
-                <span className={'amount ' + (delta ? 'negative' : 'positive')}>
-                  Da assegnare {money(delta || 0)}
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-        {scope !== 'one' && (
-          <>
-            <label>
-              Frequenza
-              <select
-                value={custom ? 'custom' : frequency ? frequency + '-' + (draft.interval ?? 1) : ''}
-                onChange={(e) => {
-                  setCustom(e.target.value === 'custom')
-                  if (e.target.value === 'custom')
-                    patch({ frequency: frequency ?? 'monthly', interval: draft.interval ?? 1 })
-                  else {
-                    const [unit, n] = e.target.value.split('-')
-                    patch({ frequency: (unit as Frequency) || undefined, interval: Number(n) || 1 })
-                  }
-                }}
-              >
-                {Object.entries(presets).map(([v, n]) => (
-                  <option value={v} key={v}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {frequency && (
-              <label>
-                Data finale (facoltativa)
-                <input
-                  type="date"
-                  min={draft.start}
-                  value={draft.end ?? ''}
-                  onChange={(e) => patch({ end: e.target.value })}
-                />
-              </label>
-            )}
-            {custom && (
-              <>
-                <label>
-                  Ogni
-                  <PrivateInput
-                    type="number"
-                    required
-                    min={1}
-                    max={365}
-                    value={draft.interval || ''}
-                    onChange={(e) => patch({ interval: +e.target.value })}
-                  />
-                </label>
-                <label>
-                  Unità
-                  <select
-                    value={frequency}
-                    onChange={(e) => patch({ frequency: e.target.value as Frequency })}
-                  >
-                    {Object.entries(periods).map(([v, n]) => (
-                      <option key={v} value={v}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
-          </>
-        )}
-        {move?.frequency && scope !== 'one' && (
-          <div className="fin-wide fin-preview">
-            <strong>Anteprima ricorrenza</strong>
-            <div className="amount">
-              {money(Math.abs(move.value))} →{' '}
-              {Number.isFinite(cents(value)) ? money(Math.abs(cents(value))) : '—'} · {rhythm(draft)}
-            </div>
-            <div>
-              Prime date{draft.paused ? ' alla ripresa' : ''} ·{' '}
-              {impacts.length ? impacts.map(pretty).join(' · ') : 'nessuna'}
-            </div>
-            <small>
-              {scope === 'series'
-                ? 'La correzione interessa tutto il periodo della serie.'
-                : 'Le occorrenze precedenti al ' + pretty(date) + ' restano invariate.'}
-            </small>
-          </div>
+        {!card && !frequency && (
+          <label>
+            Data valuta (facoltativa)
+            <input
+              type="date"
+              min={sources.find((a) => a.id === draft.account)?.start}
+              value={draft.valueDate ?? ''}
+              onChange={(e) => patch({ valueDate: e.target.value || undefined })}
+            />
+          </label>
         )}
         <label className="fin-check">
           <input
@@ -836,6 +909,32 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
           />
           Importo stimato
         </label>
+          </div>
+        </details>
+        <details
+          className="fin-wide fin-extras"
+          ref={details}
+          open={Boolean(init.tags?.length || init.notes || linked?.length)}
+        >
+          <summary>
+            Dettagli {detailSummary && <small className={fund ? 'amount' : undefined}>{detailSummary}</small>}
+          </summary>
+          <div className="fin-fields">
+            {kind === 'expense' && (
+              <label>
+                Tipo di spesa
+                <select
+                  value={draft.cost ?? 'variable'}
+                  onChange={(e) => patch({ cost: e.target.value as Move['cost'] })}
+                >
+                  {Object.entries(costNames).map(([v, n]) => (
+                    <option key={v} value={v}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
         {funds.length > 0 && (
           <label>
             Usa un fondo virtuale
@@ -876,33 +975,11 @@ function Editor({ init, scope, data, save, move, date, onClose }: FormProps & { 
             Fondi collegati · {linked.map((f) => f.name).join(', ')}. Modifica le quote da Fondi virtuali.
           </p>
         )}
-        {!card && !frequency && (
-          <label>
-            Data valuta (facoltativa)
-            <input
-              type="date"
-              min={sources.find((a) => a.id === draft.account)?.start}
-              value={draft.valueDate ?? ''}
-              onChange={(e) => patch({ valueDate: e.target.value || undefined })}
-            />
-          </label>
-        )}
-        <details
-          className="fin-wide fin-extras"
-          open={Boolean(init.tags?.length || init.notes)}
-          onToggle={({ currentTarget }) => {
-            if (currentTarget.open && currentTarget.contains(document.activeElement)) {
-              currentTarget.scrollIntoView({ block: 'nearest' })
-            }
-          }}
-        >
-          <summary>Tag e note</summary>
-          <div className="fin-stack">
-            <label>
+            <label className="fin-wide">
               Tag separati da virgole
               <input value={tags} onChange={(e) => setTags(e.target.value)} />
             </label>
-            <label>
+            <label className="fin-wide">
               Note
               <textarea
                 rows={2}
