@@ -1752,6 +1752,9 @@ export function Terms(props: Props) {
           </p>
         </div>
         <div className="row">
+          {!locks && !props.baselineDate && !!data.invest?.portfolios.length && (
+            <button onClick={() => go('portfolios')}>Bollo sui titoli</button>
+          )}
           {locks && <OrderControl group="locks" items={byMaturity} />}
           {first ? (
             <button

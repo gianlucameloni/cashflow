@@ -10,7 +10,7 @@ import {
 } from '../src/invest'
 import { validateInvest } from '../src/investSchema'
 import { blank } from '../src/data'
-import { forecast, records } from '../src/model'
+import { entries, forecast, records } from '../src/model'
 import { budgetSummary, wealthAt } from '../src/analytics'
 import { closing, checkClosingUpdate } from '../src/closing'
 import { schema, validate } from '../src/schema'
@@ -342,4 +342,66 @@ test('l’aliquota accetta da zero a cento con due decimali anche nel backup', (
   }
   for (const rate of [0, 12.5, 26.01, 100]) expect(accepted(rate)).toBe(true)
   for (const rate of [-1, 100.01, 12.345]) expect(accepted(rate)).toBe(false)
+})
+
+test('bollo del portafoglio sul valore quotato, liquidità e spesa riconciliate una volta', () => {
+  const invest = sample()
+  const date = '2024-12-31'
+  invest.portfolios[0].duty = { start: '2024-01-01', rate: 0.2, interval: 12 }
+  invest.trades = ['p', 'other'].map((portfolio) => ({
+    ...buy,
+    id: portfolio + '-open',
+    portfolio,
+    kind: 'opening',
+    quantity: 500,
+    price: 80,
+    fees: 0,
+  }))
+  invest.quotes = [{ date, instrument: 's', price: 100, source: 'manual' }]
+  const data = schema.parse({
+    ...blank(),
+    accounts: [{ ...accounts[0], start: '2024-01-01', kind: 'broker', value: 50000 }],
+    invest,
+  })
+  validate(data)
+  const row = forecast(data, '2024-12').rows.at(-1)!
+  expect(row.free?.a).toBe(40000)
+  expect(row.events[0].yieldEvent).toMatchObject({
+    sum: -10000,
+    stampParts: [{ basis: 5000000, days: 366, yearDays: 366 }],
+  })
+  expect(wealthAt([], row, [], invest).net).toBe(10040000)
+  const budget = { id: 'b', month: '2024-12', category: 'Imposte', value: 20000 }
+  expect(budgetSummary(budget, [budget], entries(data, date, date), start)).toMatchObject({
+    reserved: 10000,
+    spent: 0,
+  })
+  data.moves.push({
+    id: 'm',
+    name: 'Bollo',
+    start: date,
+    account: 'a',
+    category: 'Imposte',
+    value: -9999,
+    yieldKey: row.events[0].yieldEvent!.key,
+  })
+  const paid = { ...data }
+  validate(paid)
+  expect(entries(paid, date, date)).toHaveLength(1)
+  expect(closing(paid, '2024-12')).toMatchObject({ spending: 9999, net: 10040001 })
+  expect(forecast(paid, '2024-12').rows.at(-1)!.total).toBe(40001)
+  const closed = { ...paid, closings: [closing(paid, '2024-12')] }
+  const changed = structuredClone(closed)
+  delete changed.invest!.portfolios[0].duty
+  expect(() => checkClosingUpdate(closed, changed)).toThrow(/consolidato/)
+})
+
+test('primo trimestre parziale al costo e liquidità insufficiente', () => {
+  const invest = sample()
+  invest.portfolios[0].duty = { start: '2024-02-29', interval: 3, rate: 0.2 }
+  invest.trades = [{ ...buy, kind: 'opening', quantity: 500, price: 100, fees: 0 }]
+  const data = { ...blank(), accounts: [{ ...accounts[0], value: 100 }], invest }
+  const row = forecast(data, '2024-03').rows.at(-1)!
+  expect(row.events[0].yieldEvent).toMatchObject({ sum: -874, stampParts: [{ days: 32, atCost: true }] })
+  expect(row.free?.a).toBe(-774)
 })

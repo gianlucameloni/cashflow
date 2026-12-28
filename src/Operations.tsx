@@ -121,6 +121,7 @@ function EditorForm({
   const brokers = available.filter((x) => x.kind === 'broker')
   const [brokerName, setBrokerName] = useState('')
   const [brokerColor, setBrokerColor] = useState<string>()
+  const [dutyEnabled, setDutyEnabled] = useState(!!p?.duty)
   const [portfolioName, setPortfolioName] = useState(p?.name ?? (!invest.portfolios.length ? 'Directa' : ''))
   const [broker, setBroker] = useState(!banks.length || brokers.some((x) => x.id === p?.account))
   const [brokerId, setBrokerId] = useState(
@@ -158,7 +159,18 @@ function EditorForm({
         if (newAccount && (!Number.isSafeInteger(newAccount.value) || newAccount.value < 0))
           return warn('Inserisci un saldo positivo o zero, con al massimo due decimali.')
         const account = newAccount?.id ?? (broker ? brokerId : get('account'))
-        next.portfolios = updated(invest.portfolios, { id: p?.id ?? uid(), name, account })
+        const rate = decimal(get('dutyRate'), 4)
+        if (dutyEnabled && !(rate > 0 && rate <= 100))
+          return warn('Indica un’aliquota maggiore di zero e fino al 100%, con al massimo quattro decimali.')
+        const interval = Number(get('dutyInterval'))
+        next.portfolios = updated(invest.portfolios, {
+          id: p?.id ?? uid(),
+          name,
+          account,
+          duty: dutyEnabled
+            ? { start: get('dutyStart'), rate, interval: interval === 3 || interval === 6 ? interval : 12 }
+            : undefined,
+        })
         return commit(next, { newAccount })
       }
       case 'instruments': {
@@ -350,6 +362,34 @@ function EditorForm({
                 </small>
               )}
             </>
+          )}
+          <label className="row">
+            <input type="checkbox" checked={dutyEnabled} onChange={(e) => setDutyEnabled(e.target.checked)} />{' '}
+            Bollo sul portafoglio titoli
+          </label>
+          {dutyEnabled && (
+            <>
+              {field('Decorrenza del bollo', 'dutyStart', p?.duty?.start ?? date, true, 'date')}
+              {num('Aliquota annua del bollo (%)', 'dutyRate', p?.duty?.rate ?? 0.2)}
+              <label>
+                Periodicità del bollo
+                <select name="dutyInterval" defaultValue={p?.duty?.interval ?? 12}>
+                  <option value="3">Trimestrale</option>
+                  <option value="6">Semestrale</option>
+                  <option value="12">Annuale</option>
+                </select>
+              </label>
+              <small>
+                A fine periodo il bollo si calcola sui soli titoli, in proporzione ai giorni. L’addebito
+                riduce la liquidità del conto collegato.
+              </small>
+            </>
+          )}
+          {p?.duty && (
+            <small>
+              Modificare o disattivare il profilo ricalcola anche le stime passate. I movimenti registrati
+              restano nello storico.
+            </small>
           )}
           {p && <small>Cambiando conto sposterai anche i movimenti storici del portafoglio.</small>}
         </>
@@ -780,6 +820,12 @@ export function Operations(props: Props & { section: string }) {
           account?.kind === 'broker'
             ? accountSubtitle(account) + (account.name === p.name ? '' : ' · ' + account.name)
             : 'Conto di regolamento · ' + account?.name,
+          undefined,
+          p.duty && (
+            <small>
+              Bollo titoli · {number(p.duty.rate)}% annuo · ogni {p.duty.interval} mesi
+            </small>
+          ),
         ),
       )
     })

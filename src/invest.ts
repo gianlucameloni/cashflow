@@ -1,6 +1,11 @@
 import type { Move } from './types.js'
 
-export type Portfolio = { id: string; name: string; account: string }
+export type Portfolio = {
+  id: string
+  name: string
+  account: string
+  duty?: { start: string; rate: number; interval: 3 | 6 | 12 }
+}
 export type Instrument = {
   id: string
   name: string

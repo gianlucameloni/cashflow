@@ -25,14 +25,13 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import type { Data, Props, Row } from './types'
-import { project } from './yields'
+import { hasYield, project } from './yields'
 import { cardAt, onDay, today, money, shift, forecast, entries } from './model'
 import { wealthAt, offsetDays, spend, income, sum, splitEntries } from './analytics'
 import { Chart, labelDate } from './ui'
 export function timeline(data: Data, from: string, to: string, account = '', actual = false) {
   const result: Row[] = []
-  if (data.locks?.length || data.rates?.length || data.duties?.length)
-    project(data, onDay(to.slice(0, 7), 31), actual)
+  if (hasYield(data)) project(data, onDay(to.slice(0, 7), 31), actual)
   for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = shift(m, 1))
     result.push(...forecast(data, m, account, actual).rows.filter((r) => r.date >= from && r.date <= to))
   return result
@@ -292,7 +291,7 @@ export function Dashboard({
   const end = forecast(data, m).rows.at(-1)!
   const pending = pendingEntries(data, now)
   const locked = Object.values(actual.locked ?? {}).reduce((n, x) => n + x, 0)
-  const yields = visible('cash') && !!(data.locks?.length || data.rates?.length || data.duties?.length)
+  const yields = visible('cash') && hasYield(data)
   const liquidity = (yields || !!pending.length || !!actual.transit) && (
     <div className="liquidity">
       <span>

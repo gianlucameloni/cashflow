@@ -72,6 +72,8 @@ export type StampPart = {
   yearDays: number
   basis: number
   rate?: number
+  securities?: boolean
+  atCost?: boolean
   average: boolean
   unconfirmed?: boolean
 }

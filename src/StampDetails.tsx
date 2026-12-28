@@ -35,8 +35,15 @@ export function StampDetails({
           <div key={p.from}>
             <small>
               {date(p.from)} – {date(p.to)} ·{' '}
-              {p.rate === undefined ? 'Importo annuo' : p.average ? 'Giacenza media' : 'Saldo di chiusura'}
+              {p.rate === undefined
+                ? 'Importo annuo'
+                : p.securities
+                  ? 'Valore dei titoli'
+                  : p.average
+                    ? 'Giacenza media'
+                    : 'Saldo di chiusura'}
             </small>
+            {p.atCost && <small>Per i titoli senza quotazione è stato usato il costo di acquisto.</small>}
             <div className="amount">
               {money(Math.round(p.basis))}
               {p.rate !== undefined &&

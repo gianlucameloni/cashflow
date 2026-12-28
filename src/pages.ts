@@ -63,6 +63,7 @@ export const groups: { name: string; sections: Section[] }[] = [
         page('accounts', 'Conti', Landmark),
         page('cards', 'Carte di credito', CreditCard),
       ),
+      only(page('rates', 'Tassi e costi', Percent)),
       only(page('moves', 'Movimenti', ArrowRightLeft)),
       section(
         'Ricorrenze',
@@ -100,7 +101,6 @@ export const groups: { name: string; sections: Section[] }[] = [
         'Rendimenti',
         TrendingUp,
         page('returns', 'Panoramica rendimenti', TrendingUp, 'Panoramica'),
-        page('rates', 'Tassi e costi', Percent),
         page('interest', 'Interessi', Coins),
         page('maturities', 'Scadenziario', CalendarClock),
         page('simulator', 'Simulatore', Calculator),

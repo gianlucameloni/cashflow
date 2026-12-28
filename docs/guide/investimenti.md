@@ -16,6 +16,14 @@ Esempio con valori inventati. Con 500 € sul conto e 10 quote già possedute a 
 
 In **Patrimonio netto**, la liquidità del broker è in **Conti e carte**. Sotto, **Titoli inclusi nelle attività** mostra il valore dei soli titoli per portafoglio alla data selezionata. **Al costo** indica che manca una quotazione. Evita di aggiungere il totale del portafoglio come attività manuale.
 
+## Bollo sul portafoglio titoli
+
+In **Investimenti → Portafogli** crea o modifica il portafoglio e attiva **Bollo sul portafoglio titoli**. Puoi arrivarci anche da **Finanze → Tassi e costi → Bollo sui titoli**. Indica la decorrenza, l’aliquota annua e la periodicità trimestrale, semestrale o annuale. La proposta iniziale è 0,20% annuo con rendiconto annuale. Verifica le condizioni del broker.
+
+Alla fine di ogni periodo di calendario Cashflow usa il valore dei soli titoli del portafoglio, con l’ultima quotazione disponibile a quella data o il costo in assenza di prezzi. Applica l’aliquota in proporzione ai giorni di decorrenza nel periodo, su 365 o 366 giorni. Con 50.000 € in titoli al 31 dicembre e un anno intero allo 0,20%, l’addebito stimato è 100 €. Se hai 500 € sul conto collegato, restano 400 €. Il profilo di bollo del conto rimane indipendente.
+
+In **Calendario** verifica che la liquidità basti. In **Scadenziario** apri **Calcolo del bollo** e, alla scadenza, usa **Abbina liquidazione** per collegare il movimento esistente o registrare l’addebito effettivo. La spesa in **Imposte** sostituisce la stima. Ogni portafoglio ha un solo profilo. Modificarlo o disattivarlo ricalcola anche le previsioni passate e conserva i movimenti registrati. I periodi consolidati restano protetti.
+
 ## Quanto resterebbe dopo la vendita dei titoli?
 
 In **Patrimonio netto**, sotto i quattro totali, trovi **Patrimonio dopo la vendita dei titoli** quando hai posizioni aperte alla data selezionata. Il patrimonio netto principale continua a includere il valore dei titoli alla stessa data. La simulazione sottrae solo le imposte potenziali sulle posizioni ancora aperte. Le imposte effettivamente pagate sulle vendite sono già comprese nei saldi.

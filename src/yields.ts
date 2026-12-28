@@ -1,3 +1,4 @@
+import { book, type Portfolio } from './invest.js'
 import { periodStart } from './duty.js'
 import { bookingDate } from './posting.js'
 import { offsetDays } from './analytics.js'
@@ -213,7 +214,7 @@ export function plannedYield(e: YieldEvent): Move {
   }
 }
 type Emit = (
-  term: Lock | Rate | Duty,
+  term: Lock | Rate | Duty | Portfolio,
   kind: YieldEvent['kind'],
   amount: number,
   account?: string,
@@ -300,7 +301,7 @@ function periods<T extends Rate | Duty>(terms: T[]) {
     return { t, end, settlementEnd: carry ? undefined : end }
   })
 }
-function closes(t: Rate | Duty, date: string, end?: string) {
+function closes(t: Pick<Duty, 'start' | 'interval'>, date: string, end?: string) {
   if (date === end) return true
   if (date !== onDay(date.slice(0, 7), 31)) return false
   const m = +date.slice(5, 7)
@@ -406,7 +407,13 @@ function accountPlan(data: Data, id: string) {
     }
   }
 }
-export const hasYield = (data: Data) => !!(data.rates?.length || data.locks?.length || data.duties?.length)
+export const hasYield = (data: Data) =>
+  !!(
+    data.rates?.length ||
+    data.locks?.length ||
+    data.duties?.length ||
+    data.invest?.portfolios.some((p) => p.duty)
+  )
 function calculate(data: Data, to: string, actualOnly: boolean): Projection {
   const now = today()
   const events: YieldEvent[] = [],
@@ -417,6 +424,7 @@ function calculate(data: Data, to: string, actualOnly: boolean): Projection {
       .map((m) => [m.yieldKey, m]),
   )
   const byId = new Map(data.accounts.map((a) => [a.id, a]))
+  const portfolios = data.invest?.portfolios.filter((p) => p.duty) ?? []
   const plans = data.accounts.map((a) => ({ a, run: accountPlan(data, a.id) }))
   const later = new Map<string, { id: string; sum: number }[]>()
   const adjustments = new Map<string, number>(),
@@ -532,6 +540,32 @@ function calculate(data: Data, to: string, actualOnly: boolean): Projection {
       const opening = row.balances[id] + (before.get(id) ?? 0)
       return finish(opening, opening + (valueChanges.get(id) ?? 0))
     })
+    if (portfolios.length && date === onDay(date.slice(0, 7), 31)) {
+      let positions: ReturnType<typeof book> | undefined
+      for (const p of portfolios) {
+        const duty = p.duty!
+        if (date < duty.start || !closes(duty, date)) continue
+        positions ??= book(data.invest!, date)
+        const held = positions.filter((row) => row.portfolio === p.id && row.quantity > 0)
+        const basis = held.reduce((total, row) => total + row.value, 0)
+        const start = shift(date.slice(0, 7), 1 - duty.interval) + '-01'
+        const from = duty.start > start ? duty.start : start
+        const days = span(from, offsetDays(date, 1))
+        const part = {
+          from,
+          to: date,
+          days,
+          yearDays: yearDays(date),
+          basis,
+          rate: duty.rate,
+          average: false,
+          securities: true,
+          atCost: held.some((row) => !row.quoteDate),
+        }
+        const cost = round((((basis * duty.rate) / 100) * days) / part.yearDays)
+        emit(p, 'stamp', -cost, p.account, 'portfolio', [part])
+      }
+    }
     for (const r of results) {
       const balance = row.balances[r.account] + (adjustments.get(r.account) ?? 0)
       days.push({

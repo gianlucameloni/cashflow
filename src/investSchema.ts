@@ -20,7 +20,16 @@ export const isin = z.string().regex(/^[A-Z]{2}[A-Z0-9]{9}\d$/)
 const holding = { id, portfolio: id, instrument: id }
 
 export const investSchema = z.object({
-  portfolios: z.array(z.object({ id, name, account: id })),
+  portfolios: z.array(
+    z.object({
+      id,
+      name,
+      account: id,
+      duty: z
+        .object({ start: date, rate: z.number().positive().max(100), interval: z.literal([3, 6, 12]) })
+        .optional(),
+    }),
+  ),
   instruments: z.array(
     z.object({
       id,
@@ -94,6 +103,7 @@ export function validateInvest(invest: Invest, accounts: Account[]): string | un
   for (const p of portfolios) {
     const start = banks.get(p.account)
     if (!start) return 'Il conto di liquidità del portafoglio non esiste'
+    if (p.duty && p.duty.start < start) return 'La decorrenza del bollo precede il saldo iniziale del conto'
     starts.set(p.id, start)
   }
   const listed = new Set<string>()
