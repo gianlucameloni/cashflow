@@ -299,7 +299,7 @@ test('ordine precedente, più elementi fissati e inversione da tastiera', async 
   ])
 })
 
-test('bollo titoli dal portafoglio allo scadenziario', async ({ archive, page }) => {
+test('bollo titoli dal portafoglio agli interessi', async ({ archive, page }) => {
   const data = sample()
   data.accounts[0].kind = 'broker'
   data.invest = {
@@ -336,7 +336,7 @@ test('bollo titoli dal portafoglio allo scadenziario', async ({ archive, page })
   }
   await archive.write(data)
   await visit(page, archive, 'rates')
-  await page.getByRole('button', { name: 'Bollo sui titoli' }).tap()
+  await page.getByRole('button', { name: 'Investimenti → Portafogli' }).tap()
   await page.getByRole('button', { name: 'Modifica Alfa' }).tap()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Bollo sul portafoglio titoli').check()
@@ -346,7 +346,7 @@ test('bollo titoli dal portafoglio allo scadenziario', async ({ archive, page })
   await expect(page.getByText(/Bollo titoli · 0,2%/)).toBeVisible()
   expect((await archive.read()).data.invest?.portfolios[0].duty).toEqual({ start, rate: 0.2, interval: 12 })
   await page.goto(archive.url + '/#rates')
-  await page.getByRole('button', { name: 'Gestisci portafogli' }).tap()
+  await page.getByRole('button', { name: 'Modifica in Investimenti' }).tap()
   await page.getByRole('button', { name: 'Modifica Alfa' }).tap()
   await dialog.getByLabel('Decorrenza del bollo').fill('2026-12-28')
   await dialog.getByRole('button', { name: 'Intero periodo dal 01/01/2026' }).tap()
@@ -364,6 +364,9 @@ test('bollo titoli dal portafoglio allo scadenziario', async ({ archive, page })
   await expect(broker).toContainText('Dal 28/12/2026')
   await expect(broker).not.toContainText('Nessun addebito impostato')
   await page.goto(archive.url + '/#maturities')
+  await expect(page.getByText('Nessun evento per questa selezione.')).toBeVisible()
+  await expect(page.getByText('Calcolo del bollo')).toHaveCount(0)
+  await page.goto(archive.url + '/#interest')
   await page.getByText('Calcolo del bollo').click()
   await expect(page.getByText('Totale stimato')).toContainText('100,00')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)

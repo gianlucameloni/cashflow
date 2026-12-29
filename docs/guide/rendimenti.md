@@ -8,6 +8,8 @@ In **Conti** seleziona la matita accanto al nome. In **Caratteristiche del conto
 
 Per i nuovi conti entrambe le opzioni sono disattivate. Per i conti già presenti Cashflow attiva le opzioni corrispondenti ai tassi e ai vincoli registrati. Disattivare un’opzione impedisce di aggiungere nuovi tassi o vincoli su quel conto. Le condizioni già inserite restano modificabili e continuano a incidere sui calcoli. Puoi sempre gestire bollo e commissioni del conto in **Conti e carte → Tassi e costi** e scegliere il conto per ricevere gli accrediti.
 
+**Nuovo tasso** e **Nuovo vincolo** elencano solo i conti con l’opzione corrispondente attiva. Un conto che ha già un tasso resta selezionabile: il nuovo lo sostituisce dalla decorrenza scelta e lascia invariato lo storico. Per correggere un tasso registrato usa la matita.
+
 Il conto deve comprendere nel saldo anche le somme già vincolate. Registra le condizioni dalla data per cui disponi di uno storico completo. Puoi provare l’intero flusso nella demo con dati fittizi.
 
 Per il [bollo sui titoli](investimenti.md#bollo-sul-portafoglio-titoli) modifica il portafoglio collegato.
@@ -15,7 +17,7 @@ Per il [bollo sui titoli](investimenti.md#bollo-sul-portafoglio-titoli) modifica
 1. In **Conti e carte → Tassi e costi** inserisci il tasso annuo lordo, la decorrenza, il criterio di calcolo e il calendario di pagamento. Per una promozione, aggiungi il tasso ordinario con decorrenza successiva. Una nuova decorrenza sostituisce le condizioni precedenti. Al termine di un periodo senza condizioni successive il tasso diventa zero.
 2. Aggiungi un profilo di bollo e le eventuali commissioni. Anche questi profili hanno una decorrenza. Una correzione delle condizioni originali ricalcola lo storico. Le modifiche con decorrenza partono dal giorno scelto.
 3. In **Vincoli** indica una quota del saldo già presente sul conto. Se trasferisci capitale da un conto corrente a un deposito, registra prima il giroconto. Inserisci poi il vincolo sul deposito. Scegli la **Decorrenza** e una **Durata** di 3, 6, 12, 24, 36, 48 o 60 mesi. La **Scadenza** si aggiorna automaticamente, usando l’ultimo giorno del mese se necessario. Se inserisci la scadenza a mano, la durata diventa **Personalizzata** e la data resta fissa. Anche i contratti già salvati si riaprono con scadenza fissa.
-4. Controlla **Calendario** e **Scadenziario**. In **Interessi** seleziona l’anno e riconcilia interessi, ritenute, bollo e commissioni con l’estratto conto.
+4. Controlla **Calendario** e, per i movimenti di capitale dei vincoli, **Scadenziario**. In **Interessi** seleziona l’anno e riconcilia interessi, ritenute, commissioni e bollo, anche sui titoli, con l’estratto conto.
 5. Confronta in **Panoramica rendimenti** l’importo maturato, quello incassato e le prossime scadenze. Il selettore dell’anno cambia i grafici. Gli indicatori di oggi usano i dati confermati.
 
 ## Esempio di controllo

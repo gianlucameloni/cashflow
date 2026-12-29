@@ -720,11 +720,12 @@ function preview(before: Data, after: Data, from: string, end: string, account: 
   return { before: totals(before), after: totals(after), from, end }
 }
 
-function Editor({ initial: seed, data, save, close }: Props & Close & { initial: Item }) {
+function Editor({ initial: seed, data, save, close, go }: Props & Close & { initial: Item }) {
   const [initial, setInitial] = useState(seed)
   const [mode, choose] = useState<'now' | 'specific' | 'original'>('now')
   const [effective, setEffective] = useState(today())
   const [item, setItem] = useState<Item>(isLock(initial) ? lockAt(initial, today()) : initial)
+  const [untouched] = useState(item)
   const [impact, show] = useState<{ data: Data; calculation: ReturnType<typeof preview> }>()
   const { commit, warn, submit } = useCommit(save, close)
   const lock = isLock(item),
@@ -760,6 +761,23 @@ function Editor({ initial: seed, data, save, close }: Props & Close & { initial:
   const earliest = duty && firstPeriod(item, data.duties ?? [])
   const duplicate =
     duty && !editing && data.duties?.find((d) => d.account === item.account && d.start === item.start)
+  // Rates need the option on the account, so explain why the list may be shorter than expected.
+  const option = lock ? 'locks' : 'rates'
+  const excluded =
+    !duty &&
+    !editing &&
+    data.accounts.some((a) => a.kind !== 'cash' && !a.archived && !accountOptions(data, a)[option])
+  const previous =
+    !lock && !duty && !editing
+      ? data.rates
+          ?.filter((r) => r.account === item.account && r.start <= item.start)
+          .sort((a, b) => b.start.localeCompare(a.start))[0]
+      : undefined
+  function openAccounts() {
+    if (item !== untouched && !confirm('Scartare le modifiche non salvate?')) return
+    close()
+    go('accounts')
+  }
   function submitForm(e: FormEvent) {
     e.preventDefault()
     if (duplicate) return
@@ -1012,7 +1030,7 @@ function Editor({ initial: seed, data, save, close }: Props & Close & { initial:
                   (a) =>
                     duty ||
                     (editing && a.id === initial.account) ||
-                    accountOptions(data, a)[lock ? 'locks' : 'rates'],
+                    accountOptions(data, a)[option],
                 )}
                 initial={item.account}
                 onChange={(id) => {
@@ -1025,6 +1043,32 @@ function Editor({ initial: seed, data, save, close }: Props & Close & { initial:
                   })
                 }}
               />
+            )}
+            {excluded && (
+              <small>
+                Non trovi un conto? Attiva {lock ? 'Vincoli' : 'Remunerazione'} nelle sue caratteristiche.{' '}
+                <button type="button" className="cf-link" onClick={openAccounts}>
+                  Vai ai conti
+                </button>
+              </small>
+            )}
+            {previous && (
+              <div role="status" className="cf-note">
+                {previous.start === item.start ? (
+                  <>
+                    {account.name} ha già un tasso dal {date(previous.start)}. Per correggerlo usa la matita
+                    nella scheda del conto, oppure scegli un’altra decorrenza.
+                  </>
+                ) : (
+                  <>
+                    {previous.end && previous.end < item.start ? 'Ultimo tasso' : 'Tasso attuale'}{' '}
+                    {pct(previous.rate)} dal {date(previous.start)}
+                    {previous.end && ' al ' + date(previous.end)}.
+                    {(!previous.end || previous.end >= item.start) &&
+                      ' Il nuovo lo sostituirà dal ' + date(item.start) + '.'}
+                  </>
+                )}
+              </div>
             )}
             {lock && (
               <>
@@ -1701,11 +1745,28 @@ export function Terms(props: Props) {
                   ? 'Le somme impegnate restano nel patrimonio. Puoi simulare uno svincolo prima di registrarlo.'
                   : 'Configura il tasso sulla liquidità libera e il bollo sull’intero conto.'}
           </p>
+          {!locks && !props.baselineDate && (
+            <>
+              {!!data.invest?.portfolios.length && (
+                <small className="cf-elsewhere">
+                  Cerchi il bollo sui titoli? Si imposta in{' '}
+                  <button className="cf-link" onClick={() => go('portfolios')}>
+                    Investimenti → Portafogli
+                  </button>
+                </small>
+              )}
+              {data.cards.some((c) => !c.archived) && (
+                <small className="cf-elsewhere">
+                  Per il bollo delle carte, modifica la carta in{' '}
+                  <button className="cf-link" onClick={() => go('cards')}>
+                    Carte di credito
+                  </button>
+                </small>
+              )}
+            </>
+          )}
         </div>
         <div className="row">
-          {!locks && !props.baselineDate && !!data.invest?.portfolios.length && (
-            <button onClick={() => go('portfolios')}>Bollo sui titoli</button>
-          )}
           {locks && <OrderControl group="locks" items={byMaturity} />}
           {first ? (
             <button
@@ -1791,7 +1852,7 @@ export function Terms(props: Props) {
                     <div className="between">
                       <h3>Bollo sul portafoglio titoli</h3>
                       {!props.baselineDate && (
-                        <button onClick={() => go('portfolios')}>Gestisci portafogli</button>
+                        <button onClick={() => go('portfolios')}>Modifica in Investimenti</button>
                       )}
                     </div>
                     {portfolios.map(({ id, name, duty }) => (
