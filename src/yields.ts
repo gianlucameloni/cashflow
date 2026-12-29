@@ -200,6 +200,20 @@ const names = {
   release: 'Capitale svincolato',
   renew: 'Rinnovo vincolo',
 }
+export function lockStatus(l: Lock, now: string) {
+  if (now < l.start) return 'In programma'
+  const released = (l.exits ?? [])
+    .filter((e) => offsetDays(e.date, l.notice) <= now)
+    .reduce((s, e) => s + e.value, 0)
+  if (released === l.value) return 'Svincolato'
+  if (renewedAt(l, now)) return 'Rinnovo previsto'
+  return now >= l.end ? 'Scaduto' : 'Attivo'
+}
+// Nominal capital still locked today. A lock that has not started yet has none to show.
+export function lockedToday(l: Lock, now: string) {
+  if ((l.opening?.date ?? l.start) > now) return
+  return now >= l.end && !renewedAt(l, now) ? 0 : remaining(l, now)
+}
 export const monetary = (e: YieldEvent) => !['lock', 'release', 'renew'].includes(e.kind)
 export function plannedYield(e: YieldEvent): Move {
   return {

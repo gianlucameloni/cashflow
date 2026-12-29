@@ -10,6 +10,11 @@ accessible names for icon controls. Restore focus after a dialog closes. Keep
 the selected date visible on small screens. Explain errors near the affected
 field and keep the entered values available for correction.
 
+Offer a table next to cards when people compare similar items. Use `DataTable`
+with the shared list order, keep cards as the first view and put the same
+actions in the expanded row. Mark amounts with the `amount` class because
+privacy mode leaves other cells readable.
+
 For layout reviews, use synthetic accounts with different balances, a long
 merchant name and a card bill across a month boundary. Check empty and busy
 months at 390 and 1440 CSS pixels, in both themes and with increased text

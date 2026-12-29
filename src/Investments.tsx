@@ -1,4 +1,6 @@
-import { useListOrder } from './ListOrderControl'
+import { OrderControl, useListOrder } from './ListOrderControl'
+import { openPositions } from './listOrder'
+import { DataTable, Pair, Pairs, useView, ViewToggle, type Column } from './DataTable'
 import { useEffect, useState } from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
 import type { quoteService } from './quotes'
@@ -193,10 +195,15 @@ const signed = (n: number) => (n > 0 ? '+' : '') + money(n)
 export function Investments({ data, go }: Props) {
   const order = useListOrder()
   const [id, select] = useState('')
+  const [view, setView] = useView('investments')
   const inv = data.invest ?? emptyInvest()
   const now = today()
   const positions = book(inv, now).filter((p) => !id || p.portfolio === id)
-  const active = positions.filter((p) => p.quantity)
+  const held = openPositions(data, now)
+  const active = order(
+    'positions',
+    held.filter((p) => !id || p.portfolio === id),
+  )
   const cost = sum(active, (p) => p.cost),
     value = sum(active, (p) => p.value)
   const realized = sum(positions, (p) => p.realized)
@@ -239,6 +246,90 @@ export function Investments({ data, go }: Props) {
     </>
   )
   const instrument = (key: string) => inv.instruments.find((i) => i.id === key)!
+  type Position = (typeof held)[number]
+  const portfolio = (p: Position) => inv.portfolios.find((x) => x.id === p.portfolio)?.name
+  const quotation = (p: Position) => {
+    if (!p.quoteDate) return 'Senza prezzo di mercato'
+    const source = inv.quotes.find((q) => q.instrument === p.instrument && q.date === p.quoteDate)?.source
+    return (
+      pretty(p.quoteDate) +
+      ' · ' +
+      (source === 'manual' ? 'Manuale' : source) +
+      (p.quoteDate < offsetDays(now, -5) ? ' · Prezzo da verificare' : '')
+    )
+  }
+  const tone = (n: number) => 'amount ' + (n < 0 ? 'negative' : n > 0 ? 'positive' : '')
+  const columns: Column<Position>[] = [
+    { key: 'portfolio', label: 'Portafoglio', by: 'portfolio', level: 3, cell: portfolio },
+    {
+      key: 'quantity',
+      label: 'Quote',
+      by: 'quantity',
+      level: 3,
+      num: true,
+      cell: (p) => <span className="amount">{unit(p.quantity)}</span>,
+    },
+    {
+      key: 'average',
+      label: 'PMC',
+      by: 'average',
+      level: 2,
+      num: true,
+      cell: (p) => <span className="amount">{unit(p.cost / 100 / p.quantity)} €</span>,
+    },
+    {
+      key: 'price',
+      label: 'Prezzo',
+      by: 'price',
+      level: 2,
+      num: true,
+      cell: (p) => (p.quoteDate ? <span className="amount">{unit(p.price)} €</span> : 'Al costo'),
+    },
+    {
+      key: 'value',
+      label: 'Valore',
+      by: 'value',
+      level: 0,
+      num: true,
+      cell: (p) => <span className="amount">{money(p.value)}</span>,
+      total: <span className="amount">{money(value)}</span>,
+    },
+    {
+      key: 'gain',
+      label: 'Risultato',
+      by: 'gain',
+      level: 1,
+      num: true,
+      cell: (p) =>
+        p.gain === undefined ? (
+          '—'
+        ) : (
+          <>
+            <span className={tone(p.gain)}>{signed(p.gain)}</span>
+            {!!p.cost && (
+              <>
+                <br />
+                <small className="amount">
+                  {p.gain > 0 ? '+' : ''}
+                  {pct(p.gain / p.cost)}
+                </small>
+              </>
+            )}
+          </>
+        ),
+      total: (
+        <>
+          <span className={tone(value - cost)}>{signed(value - cost)}</span>
+          {active.some((p) => !p.quoteDate) && (
+            <>
+              <br />
+              <small>Parziale</small>
+            </>
+          )}
+        </>
+      ),
+    },
+  ]
   const grouping = (field: 'assetClass' | 'region') => {
     const slices = new Map<string, number>()
     for (const p of active) {
@@ -344,53 +435,75 @@ export function Investments({ data, go }: Props) {
       <section className="panel stack inv-positions">
         <div className="between">
           <h2>Posizioni al {pretty(now)}</h2>
-          <button onClick={() => go('performance')}>
-            Performance complessiva <ArrowRight />
-          </button>
+          <div className="row">
+            <OrderControl group="positions" items={held} />
+            {!!active.length && <ViewToggle view={view} change={setView} />}
+            <button onClick={() => go('performance')}>
+              Performance complessiva <ArrowRight />
+            </button>
+          </div>
         </div>
         {!active.length && <p>Nessuna posizione aperta.</p>}
-        {active.map((p) => {
-          const i = instrument(p.instrument)
-          const source = inv.quotes.find(
-            (q) => q.instrument === p.instrument && q.date === p.quoteDate,
-          )?.source
-          return (
-            <div key={p.portfolio + ':' + p.instrument} className="inv-position">
-              <div className="inv-security">
-                <h3>
-                  {i.ticker} · {i.market}
-                </h3>
-                <small>
-                  {i.name} · {inv.portfolios.find((x) => x.id === p.portfolio)?.name}
-                </small>
+        {view === 'table' && !!active.length && (
+          <DataTable
+            label="Posizioni"
+            group="positions"
+            name="Titolo"
+            sub={(p) => <small>{instrument(p.instrument).name}</small>}
+            columns={columns}
+            rows={active}
+            footer="Totale titoli"
+            details={(p) => (
+              <>
+                <Pairs>
+                  <Pair label="Costo della posizione">
+                    <span className="amount">{money(p.cost)}</span>
+                  </Pair>
+                  <Pair label="Quotazione">{quotation(p)}</Pair>
+                </Pairs>
+                <div className="row">
+                  <button onClick={() => go('trades')}>Operazioni</button>
+                  <button onClick={() => go('quotes')}>Quotazioni</button>
+                </div>
+              </>
+            )}
+          />
+        )}
+        {view === 'cards' &&
+          active.map((p) => {
+            const i = instrument(p.instrument)
+            return (
+              <div key={p.id} className="inv-position">
+                <div className="inv-security">
+                  <h3>
+                    {i.ticker} · {i.market}
+                  </h3>
+                  <small>
+                    {i.name} · {portfolio(p)}
+                  </small>
+                </div>
+                <div>
+                  <small>Quote × PMC</small>
+                  <b className="amount">
+                    {unit(p.quantity)} × {unit(p.cost / 100 / p.quantity)} €
+                  </b>
+                </div>
+                <div>
+                  <small>Prezzo</small>
+                  <b className="amount">{p.quoteDate ? unit(p.price) + ' €' : 'Al costo'}</b>
+                </div>
+                <div>
+                  <small>Valore</small>
+                  <b className="amount">{money(p.value)}</b>
+                </div>
+                <div>
+                  <small>Risultato</small>
+                  <b className="amount">{p.quoteDate ? signed(p.value - p.cost) : '—'}</b>
+                </div>
+                <small className="inv-source">{quotation(p)}</small>
               </div>
-              <div>
-                <small>Quote × PMC</small>
-                <b className="amount">
-                  {unit(p.quantity)} × {unit(p.cost / 100 / p.quantity)} €
-                </b>
-              </div>
-              <div>
-                <small>Prezzo</small>
-                <b className="amount">{p.quoteDate ? unit(p.price) + ' €' : 'Al costo'}</b>
-              </div>
-              <div>
-                <small>Valore</small>
-                <b className="amount">{money(p.value)}</b>
-              </div>
-              <div>
-                <small>Risultato</small>
-                <b className="amount">{p.quoteDate ? signed(p.value - p.cost) : '—'}</b>
-              </div>
-              <small className="inv-source">
-                {p.quoteDate
-                  ? pretty(p.quoteDate) + ' · ' + (source === 'manual' ? 'Manuale' : source)
-                  : 'Senza prezzo di mercato'}
-                {p.quoteDate && p.quoteDate < offsetDays(now, -5) && ' · Prezzo da verificare'}
-              </small>
-            </div>
-          )
-        })}
+            )
+          })}
         {active.some((p) => !p.quoteDate) && (
           <p className="alert">
             Per i titoli senza quotazione il patrimonio usa il costo. Il risultato latente è parziale.

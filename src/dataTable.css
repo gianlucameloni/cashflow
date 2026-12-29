@@ -1,0 +1,226 @@
+.view-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.view-toggle button {
+  padding: 6px 10px;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+.view-toggle button[aria-pressed='true'] {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--accent);
+}
+.panel.table-panel {
+  padding: 0;
+  overflow: hidden;
+}
+/* Breakpoints use em so that larger text hides columns as a narrower screen does. */
+.data-table {
+  container-type: inline-size;
+  font-size: 14px;
+  --edge: 20px;
+}
+.panel:not(.table-panel) > .data-table {
+  --edge: 0px;
+}
+.data-table tbody th {
+  overflow-wrap: anywhere;
+}
+.data-table .badge {
+  white-space: normal;
+  text-align: center;
+}
+.data-table :is(th, td):first-child {
+  padding-left: var(--edge);
+}
+.data-table .amount {
+  white-space: nowrap;
+}
+.data-table .num {
+  text-align: right;
+}
+.data-table thead th {
+  padding-block: 4px;
+}
+.data-table thead button {
+  padding: 8px 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  gap: 3px;
+}
+.data-table thead button svg {
+  width: 14px;
+  height: 14px;
+}
+.data-table thead :is([aria-sort], button:hover) {
+  color: var(--accent);
+}
+.data-table tbody th {
+  font-size: 13px;
+  font-weight: 640;
+  color: var(--ink);
+}
+.data-table :is(tbody th, .when-hidden-1) small {
+  display: block;
+  font-weight: 450;
+}
+.data-table tbody th svg {
+  width: 13px;
+  height: 13px;
+  margin-left: 5px;
+  display: inline;
+  vertical-align: -2px;
+  color: var(--accent);
+}
+.data-table .data-row:hover > * {
+  background: color-mix(in srgb, var(--soft) 40%, transparent);
+}
+.data-table .data-row:focus-visible {
+  outline-offset: -2px;
+}
+.data-table .expanded > * {
+  border-bottom-color: transparent;
+}
+.data-table .data-expand {
+  width: 52px;
+  padding: 4px 8px 4px 0;
+  text-align: right;
+}
+.data-table [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.data-table .data-details > td {
+  padding: 2px 20px 18px var(--edge);
+}
+.data-table .data-group th {
+  padding-block: 10px;
+  background: var(--bg);
+}
+.data-table tfoot :is(th, td) {
+  border-bottom: 0;
+  font-size: 13px;
+  font-weight: 640;
+  color: var(--ink);
+  background: var(--bg);
+}
+.data-pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17em, 100%), 1fr));
+  gap: 8px 32px;
+  margin: 0;
+}
+.data-pairs > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.data-pairs dt {
+  color: var(--muted);
+}
+.data-pairs dd {
+  margin: 0 0 0 auto;
+  text-align: right;
+  font-weight: 560;
+}
+.badge.wallet-alert {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.data-table .hidden-columns,
+.data-table .when-hidden-1,
+.data-table tbody th small.when-hidden-3,
+.data-pairs > .when-hidden-2,
+.data-pairs > .when-hidden-3 {
+  display: none;
+}
+@container (max-width: 64em) {
+  .data-table .hidden-columns:has(> .when-hidden-3) {
+    display: grid;
+  }
+  .data-table .level-3 {
+    display: none;
+  }
+  .data-table tbody th small.when-hidden-3 {
+    display: block;
+  }
+  .data-pairs > .when-hidden-3 {
+    display: flex;
+  }
+}
+@container (max-width: 44em) {
+  .data-table .hidden-columns {
+    display: grid;
+  }
+  .data-table .level-2 {
+    display: none;
+  }
+  .data-pairs > .when-hidden-2 {
+    display: flex;
+  }
+  .data-table :is(th, td) {
+    padding-inline: 6px;
+  }
+  .panel.table-panel .data-table :is(th, td):first-child {
+    padding-left: 14px;
+  }
+  .data-table .data-details > td {
+    padding-right: 14px;
+  }
+}
+@container (max-width: 19em) {
+  /* Only the name and the arrow are left. Rows as flex boxes avoid the empty
+     columns that a spanning cell would create, so long content wraps in place. */
+  .data-table :is(table, thead, tbody, tfoot) {
+    display: block;
+  }
+  .data-table tr {
+    display: flex;
+  }
+  .data-table :is(th:first-child, .data-details > td) {
+    flex: 1;
+    min-width: 0;
+  }
+  .data-table tr > .data-expand {
+    flex: 0 0 52px;
+    align-content: center;
+  }
+  .data-table .fin-between {
+    flex-wrap: wrap;
+  }
+  .data-table :is(.level-0, .level-1) {
+    display: none;
+  }
+  .data-table .when-hidden-1 {
+    display: block;
+    font-weight: 450;
+  }
+}
+@media (max-width: 730px), (pointer: coarse) {
+  .view-toggle button,
+  .data-table thead button,
+  .data-table .data-expand button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .data-table thead button {
+    justify-content: flex-start;
+  }
+  .data-table thead .num button {
+    justify-content: flex-end;
+  }
+  .data-table .data-expand {
+    padding-right: 4px;
+  }
+}

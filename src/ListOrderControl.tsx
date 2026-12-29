@@ -267,7 +267,11 @@ function OrderEditor({
         }}
       >
         <input type="hidden" value={JSON.stringify(draft)} />
-        <p>L’ordine vale anche nella Dashboard e nei selettori di questo browser.</p>
+        <p>
+          {group === 'positions'
+            ? 'L’ordine vale per schede e tabella in questo browser.'
+            : 'L’ordine vale anche nella Dashboard e nei selettori di questo browser.'}
+        </p>
         {rules.map((rule, i) => (
           <RuleEditor
             key={i}
@@ -374,6 +378,36 @@ function OrderEditor({
   )
 }
 
+function reversed(data: Data, group: Group, pref: Preference): Preference {
+  if (!pref.custom) return { ...pref, desc: !descending(pref) }
+  const { items } = categories(data, group, pref.by, today())
+  const custom = categoryOrder(items, pref.custom).map((x) => x.id)
+  return { ...pref, custom: custom.reverse() }
+}
+
+// Table headings drive the same saved order as the menu, including secondary rules and pins.
+export function useSorting(group: Group) {
+  const { prefs, change, data } = useContext(Context)
+  const pref = prefs[group] ?? { by: 'archive' }
+  const pins = pref.pins ?? []
+  return {
+    pins,
+    sorted: (by: string) =>
+      pref.by !== by
+        ? undefined
+        : pref.custom
+          ? ('other' as const)
+          : descending(pref)
+            ? ('descending' as const)
+            : ('ascending' as const),
+    sort(by: string) {
+      if (data) change(group, pref.by === by ? reversed(data, group, pref) : primary(pref, by))
+    },
+    togglePin: (id: string) =>
+      change(group, { ...pref, pins: pins.includes(id) ? pins.filter((x) => x !== id) : [...pins, id] }),
+  }
+}
+
 export function OrderControl({ group, items }: { group: Group; items: Named[] }) {
   const { prefs, order, change, data } = useContext(Context)
   const [draft, setDraft] = useState<Preference>()
@@ -384,14 +418,7 @@ export function OrderControl({ group, items }: { group: Group; items: Named[] })
   const direction = pref.custom
     ? 'Inverti ordine personalizzato'
     : 'Inverti ordine · ' + directions(by)[desc ? 0 : 1]
-  const reverse = () => {
-    if (pref.custom) {
-      const custom = categoryOrder(categories(data, group, by, today()).items, pref.custom)
-        .map((x) => x.id)
-        .reverse()
-      change(group, { ...pref, custom })
-    } else change(group, { ...pref, desc: !desc })
-  }
+  const reverse = () => change(group, reversed(data, group, pref))
   return (
     <>
       <div className="row order-tools">

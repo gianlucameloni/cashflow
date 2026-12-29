@@ -3,6 +3,7 @@ import { updateById } from './financeOps'
 import { firstPeriod } from './duty'
 import { StampDetails } from './StampDetails'
 import { OrderControl, useListOrder } from './ListOrderControl'
+import { DataTable, Pair, Pairs, useView, ViewToggle, type Column } from './DataTable'
 import { accountOptions, accountSubtitle } from './accountOptions'
 import { useContext, useState, useMemo, type FormEvent, type ReactNode } from 'react'
 import { CalendarDays, LockKeyhole, Plus, Trash2, Pencil } from 'lucide-react'
@@ -20,6 +21,8 @@ import {
   monetary,
   lockAt,
   openingState,
+  lockedToday,
+  lockStatus,
 } from './yields'
 import { validateYields } from './yieldSchema'
 import './terms.css'
@@ -1027,10 +1030,7 @@ function Editor({ initial: seed, data, save, close, go }: Props & Close & { init
               <Accounts
                 label="Conto"
                 accounts={data.accounts.filter(
-                  (a) =>
-                    duty ||
-                    (editing && a.id === initial.account) ||
-                    accountOptions(data, a)[option],
+                  (a) => duty || (editing && a.id === initial.account) || accountOptions(data, a)[option],
                 )}
                 initial={item.account}
                 onChange={(id) => {
@@ -1562,58 +1562,21 @@ function History({
   )
 }
 
-function LockCard({
-  item,
-  data,
-  save,
-  edit,
-  remove,
-  withdraw,
-}: Props & { item: Lock; edit: (x: Lock) => void; remove: (x: Lock) => void; withdraw: (x: Lock) => void }) {
+type LockProps = Props & {
+  item: Lock
+  edit: (x: Lock) => void
+  remove: (x: Lock) => void
+  withdraw: (x: Lock) => void
+}
+function LockBody({ item, data, save, edit, remove, withdraw }: LockProps) {
   const now = today()
   const active = lockAt(item, now)
   const principal = remaining(item)
-  const released = (item.exits ?? [])
-    .filter((e) => offsetDays(e.date, item.notice) <= now)
-    .reduce((s, e) => s + e.value, 0)
-  const renewed = renewedAt(item, now)
-  const status =
-    now < item.start
-      ? 'In programma'
-      : released === item.value
-        ? 'Svincolato'
-        : renewed
-          ? 'Rinnovo previsto'
-          : now >= item.end
-            ? 'Scaduto'
-            : 'Attivo'
   const name = (id?: string) => data.accounts.find((a) => a.id === (id || item.account))?.name
   const canExit =
     item.release !== 'none' && principal > 0 && offsetDays(item.start, Math.max(1, item.notice)) < item.end
   return (
-    <section className="panel cf-lock">
-      <div className="between">
-        <h2 className="row">
-          <LockKeyhole />
-          {item.name}
-        </h2>
-        <span className="badge">{status}</span>
-      </div>
-      <div>
-        <small>{name(item.account)} · Capitale iniziale</small>
-        <div className="cf-money amount">{money(item.value)}</div>
-        <div className="row">
-          <b className="positive">{pct(active.rate)} lordo annuo</b>{' '}
-          <span className="muted">· {cycle(item.interval)}</span>
-        </div>
-      </div>
-      <div className="between cf-line">
-        <span className="row">
-          <CalendarDays />
-          {date(item.start)} – {date(item.end)}
-        </span>
-        {item.renew && <span className="badge">Rinnovo automatico</span>}
-      </div>
+    <>
       <div className="stack">
         <small>
           {releaseNames[item.release]}
@@ -1697,6 +1660,99 @@ function LockCard({
           </button>
         </div>
       </div>
+    </>
+  )
+}
+
+function LockCard(props: LockProps) {
+  const { item, data } = props
+  const now = today()
+  const active = lockAt(item, now)
+  return (
+    <section className="panel cf-lock">
+      <div className="between">
+        <h2 className="row">
+          <LockKeyhole />
+          {item.name}
+        </h2>
+        <span className="badge">{lockStatus(item, now)}</span>
+      </div>
+      <div>
+        <small>{data.accounts.find((a) => a.id === item.account)?.name} · Capitale iniziale</small>
+        <div className="cf-money amount">{money(item.value)}</div>
+        <div className="row">
+          <b className="positive">{pct(active.rate)} lordo annuo</b>{' '}
+          <span className="muted">· {cycle(item.interval)}</span>
+        </div>
+      </div>
+      <div className="between cf-line">
+        <span className="row">
+          <CalendarDays />
+          {date(item.start)} – {date(item.end)}
+        </span>
+        {item.renew && <span className="badge">Rinnovo automatico</span>}
+      </div>
+      <LockBody {...props} />
+    </section>
+  )
+}
+
+function LockTable({ items, ...props }: Omit<LockProps, 'item'> & { items: Lock[] }) {
+  const { data } = props
+  const now = today()
+  const bank = (item: Lock) => data.accounts.find((a) => a.id === item.account)?.name
+  const columns: Column<Lock>[] = [
+    { key: 'account', label: 'Conto', by: 'account', level: 3, underName: true, cell: bank },
+    {
+      key: 'remaining',
+      label: 'Residuo oggi',
+      by: 'remaining',
+      level: 0,
+      num: true,
+      cell: (l) => {
+        const left = lockedToday(l, now)
+        return left === undefined ? '—' : amount(left)
+      },
+      total: amount(items.reduce((s, l) => s + (lockedToday(l, now) ?? 0), 0)),
+    },
+    {
+      key: 'rate',
+      label: 'Tasso lordo',
+      by: 'rate',
+      level: 2,
+      num: true,
+      cell: (l) => pct(lockAt(l, now).rate),
+    },
+    { key: 'end', label: 'Scadenza', by: 'end', level: 1, num: true, cell: (l) => date(l.end) },
+    {
+      key: 'status',
+      label: 'Stato',
+      by: 'status',
+      level: 2,
+      cell: (l) => <span className="badge">{lockStatus(l, now)}</span>,
+    },
+  ]
+  return (
+    <section className="panel table-panel">
+      <DataTable
+        label="Vincoli"
+        group="locks"
+        name="Nome"
+        columns={columns}
+        rows={items}
+        footer="Totale"
+        details={(item) => (
+          <>
+            <Pairs>
+              <Pair label="Capitale iniziale">{amount(item.value)}</Pair>
+              <Pair label="Decorrenza">{date(item.start)}</Pair>
+              <Pair label="Interessi">{cycle(item.interval)}</Pair>
+              {item.renew && <Pair label="Rinnovo">Automatico</Pair>}
+            </Pairs>
+            <LockBody {...props} item={item} />
+          </>
+        )}
+      />
     </section>
   )
 }
@@ -1706,6 +1762,7 @@ export function Terms(props: Props) {
   const [editing, edit] = useState<Item>()
   const [exit, withdraw] = useState<Lock>()
   const locks = page === 'locks'
+  const [view, setView] = useView('locks')
   const order = useListOrder()
   const byMaturity = [...(data.locks ?? [])].sort(
     (a, b) =>
@@ -1768,6 +1825,7 @@ export function Terms(props: Props) {
         </div>
         <div className="row">
           {locks && <OrderControl group="locks" items={byMaturity} />}
+          {locks && !!byMaturity.length && <ViewToggle view={view} change={setView} />}
           {first ? (
             <button
               className="primary"
@@ -1783,7 +1841,17 @@ export function Terms(props: Props) {
           )}
         </div>
       </section>
-      {locks ? (
+      {locks && view === 'table' ? (
+        !!byMaturity.length && (
+          <LockTable
+            {...props}
+            items={order('locks', byMaturity)}
+            edit={edit}
+            remove={remove}
+            withdraw={withdraw}
+          />
+        )
+      ) : locks ? (
         <div className="grid2">
           {order('locks', byMaturity).map((item) => (
             <LockCard key={item.id} item={item} edit={edit} remove={remove} withdraw={withdraw} {...props} />
