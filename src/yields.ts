@@ -315,6 +315,9 @@ function periods<T extends Rate | Duty>(terms: T[]) {
     return { t, end, settlementEnd: carry ? undefined : end }
   })
 }
+// The rate or stamp profile in force on a day, with the same rules as the projection.
+export const termAt = <T extends Rate | Duty>(terms: T[], date: string) =>
+  periods(terms).find(({ t, end }) => date >= t.start && (!end || date <= end))?.t
 function closes(t: Pick<Duty, 'start' | 'interval'>, date: string, end?: string) {
   if (date === end) return true
   if (date !== onDay(date.slice(0, 7), 31)) return false

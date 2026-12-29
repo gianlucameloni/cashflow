@@ -1,34 +1,31 @@
 import { Fragment, useEffect, useId, useState, type ReactNode, type RefObject } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, LayoutGrid, Pin, PinOff, Table2 } from 'lucide-react'
 import { useSorting } from './ListOrderControl'
-import type { Group, Named } from './listOrder'
+import { compareFields, type Field, type Group, type Named } from './listOrder'
+import { loadViews, saveViews, viewOf, withView, type View, type ViewPage } from './views'
 import './dataTable.css'
 
-export type View = 'cards' | 'table'
-const key = 'list-view'
-function read(): Record<string, unknown> {
-  try {
-    return Object(JSON.parse(localStorage.getItem(key) ?? '{}'))
-  } catch {
-    return {}
-  }
-}
-
-// The choice belongs to this browser and to a single page, like the order of its list.
-export function useView(page: string) {
-  const [view, set] = useState<View>(() => (read()[page] === 'table' ? 'table' : 'cards'))
+// The choice belongs to this browser, like the order of the lists.
+export function useView(page: ViewPage) {
+  const [view, set] = useState(() => viewOf(loadViews(), page))
   function change(next: View) {
     set(next)
-    try {
-      localStorage.setItem(key, JSON.stringify({ ...read(), [page]: next }))
-    } catch {}
+    saveViews(withView(loadViews(), page, next))
   }
   return [view, change] as const
 }
 
-export function ViewToggle({ view, change }: { view: View; change: (view: View) => void }) {
+export function ViewToggle({
+  view,
+  change,
+  label = 'Vista',
+}: {
+  view: View
+  change: (view: View) => void
+  label?: string
+}) {
   return (
-    <div className="view-toggle" role="group" aria-label="Vista">
+    <div className="view-toggle" role="group" aria-label={label}>
       <button type="button" aria-pressed={view === 'cards'} onClick={() => change('cards')}>
         <LayoutGrid />
         Schede
@@ -46,6 +43,8 @@ export type Column<T> = {
   label: string
   // Criterion of the shared list order. A column without one cannot be sorted.
   by?: string
+  // Lists without a shared order sort by this value inside the table.
+  value?: (item: T) => Field
   // 0 and 1 on phones, 2 from tablets, 3 on wide screens. Very large text stacks 0 and 1.
   // Columns 2 and 3 move to the expanded row when there is no room.
   level: 0 | 1 | 2 | 3
@@ -69,10 +68,20 @@ export function Pair({ label, children, level }: { label: string; children: Reac
   )
 }
 
+type Sort = { by: string; desc: boolean }
+function sortRows<T extends Named>(items: T[], columns: Column<T>[], sort?: Sort) {
+  if (!sort) return items
+  const value = sort.by === 'name' ? (x: T) => x.name : columns.find((c) => c.key === sort.by)?.value
+  return value ? [...items].sort((a, b) => compareFields(value(a), value(b), sort.desc)) : items
+}
+
 export function DataTable<T extends Named>({
   label,
   group,
+  initial,
+  limit,
   name,
+  title = (item) => item.name,
   sub,
   columns,
   rows,
@@ -83,8 +92,14 @@ export function DataTable<T extends Named>({
   focusRef,
 }: {
   label: string
-  group: Group
+  // With a group, headings and pins drive the shared order and rows arrive sorted.
+  // Without one, the table sorts the rows until the page closes.
+  group?: Group
+  initial?: Sort
+  limit?: number
   name: string
+  // Tells apart rows with the same name when a screen reader lists their buttons.
+  title?: (item: T) => string
   sub?: (item: T) => ReactNode
   columns: Column<T>[]
   rows: T[]
@@ -95,7 +110,24 @@ export function DataTable<T extends Named>({
   focusRef?: RefObject<HTMLElement | null>
 }) {
   const base = useId()
-  const { sorted, sort, pins, togglePin } = useSorting(group)
+  const shared = useSorting(group)
+  const [local, setLocal] = useState(initial)
+  const { pins, togglePin } = shared
+  const sorted = (by: string) =>
+    group
+      ? shared.sorted(by)
+      : local?.by !== by
+        ? undefined
+        : local.desc
+          ? ('descending' as const)
+          : ('ascending' as const)
+  const sort = (by: string) => {
+    if (group) return shared.sort(by)
+    const numeric = !!columns.find((c) => c.key === by)?.num
+    setLocal({ by, desc: local?.by === by ? !local.desc : numeric })
+  }
+  const sortKey = (c: Column<T>) => (group ? c.by : c.value && c.key)
+  const arrange = (items: T[]) => (group ? items : sortRows(items, columns, local)).slice(0, limit)
   const [open, setOpen] = useState(() => new Set(focusId ? [focusId] : []))
   useEffect(() => {
     if (focusId) setOpen((ids) => new Set(ids).add(focusId))
@@ -170,7 +202,7 @@ export function DataTable<T extends Named>({
             <button
               type="button"
               className="icon"
-              aria-label={'Dettagli di ' + item.name}
+              aria-label={'Dettagli di ' + title(item)}
               aria-expanded={expanded}
               aria-controls={expanded ? id : undefined}
               onClick={() => toggle(item.id)}
@@ -193,7 +225,7 @@ export function DataTable<T extends Named>({
                     ))}
                 </Pairs>
                 {details(item)}
-                {rows.length > 1 && (
+                {group && rows.length > 1 && (
                   <div>
                     <button type="button" className="ghost" onClick={() => togglePin(item.id)}>
                       {pinned ? <PinOff /> : <Pin />}
@@ -217,8 +249,8 @@ export function DataTable<T extends Named>({
               {heading(name, 'name')}
             </th>
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={style(c)} aria-sort={c.by ? sorted(c.by) : undefined}>
-                {heading(c.label, c.by)}
+              <th key={c.key} scope="col" className={style(c)} aria-sort={sorted(sortKey(c) ?? '')}>
+                {heading(c.label, sortKey(c))}
               </th>
             ))}
             <td className="data-expand" />
@@ -232,11 +264,11 @@ export function DataTable<T extends Named>({
                   {g.title}
                 </th>
               </tr>
-              {g.rows.map(row)}
+              {arrange(g.rows).map(row)}
             </tbody>
           ))
         ) : (
-          <tbody>{rows.map(row)}</tbody>
+          <tbody>{arrange(rows).map(row)}</tbody>
         )}
         {columns.some((c) => c.total !== undefined) && (
           <tfoot>

@@ -23,6 +23,7 @@ import {
   openingState,
   lockedToday,
   lockStatus,
+  termAt,
 } from './yields'
 import { validateYields } from './yieldSchema'
 import './terms.css'
@@ -1757,18 +1758,219 @@ function LockTable({ items, ...props }: Omit<LockProps, 'item'> & { items: Lock[
   )
 }
 
+type TermsProps = Props & { edit: (x: Item) => void; remove: (x: Item) => void }
+function AccountTerms({
+  account: a,
+  data,
+  go,
+  baselineDate,
+  edit,
+  remove,
+}: TermsProps & { account: Account }) {
+  const canAddRate = !a.archived && accountOptions(data, a).rates
+  const rates = (data.rates ?? []).filter((t) => t.account === a.id)
+  const portfolios = data.invest?.portfolios.filter((p) => p.account === a.id) ?? []
+  const duties = (data.duties ?? []).filter((t) => t.account === a.id)
+  return (
+    <>
+      <div className={canAddRate || rates.length ? 'grid2' : 'stack'}>
+        {(canAddRate || rates.length > 0) && (
+          <div className="stack">
+            <div className="between">
+              <h3>Interessi sulla giacenza</h3>
+              {canAddRate && (
+                <button onClick={() => edit(newItem('rates', a, baselineDate))}>
+                  <Plus />
+                  Tasso
+                </button>
+              )}
+            </div>
+            {rates.length ? (
+              <History terms={rates} edit={edit} remove={remove} />
+            ) : (
+              <p>Nessun tasso impostato.</p>
+            )}
+          </div>
+        )}
+        <div className="stack">
+          <div className="between">
+            <h3>{portfolios.length ? 'Bollo e commissioni sul conto' : 'Bollo e commissioni'}</h3>
+            {!a.archived && (
+              <button onClick={() => edit(newItem('duties', a, baselineDate))}>
+                <Plus />
+                Nuovo profilo di bollo
+              </button>
+            )}
+          </div>
+          {duties.length ? (
+            <History terms={duties} edit={edit} remove={remove} />
+          ) : (
+            <p>
+              {portfolios.length
+                ? 'Nessun bollo o commissione sulla liquidità.'
+                : 'Nessun addebito impostato.'}
+            </p>
+          )}
+        </div>
+      </div>
+      {portfolios.length > 0 && (
+        <div className="stack">
+          <div className="between">
+            <h3>Bollo sul portafoglio titoli</h3>
+            {!baselineDate && <button onClick={() => go('portfolios')}>Modifica in Investimenti</button>}
+          </div>
+          {portfolios.map(({ id, name, duty }) => (
+            <div key={id}>
+              <strong>{name}</strong>
+              {duty ? (
+                <>
+                  <span>
+                    {' '}
+                    · {pct(duty.rate)} annuo · {cycle(duty.interval)}
+                  </span>
+                  <br />
+                  <small>
+                    Dal {date(duty.start)} · Primo bollo dal {date(duty.firstPeriodStart ?? duty.start)}
+                  </small>
+                </>
+              ) : (
+                <span> · Nessun profilo impostato</span>
+              )}
+            </div>
+          ))}
+          <small>Il bollo si calcola sul valore dei titoli e si addebita su questo conto.</small>
+        </div>
+      )}
+    </>
+  )
+}
+
+function RateTable({ items, ...props }: TermsProps & { items: Account[] }) {
+  const { data } = props
+  const now = today()
+  const terms = new Map(
+    items.map((a) => {
+      const own = <T extends Rate | Duty>(all: T[] = []) => all.filter((t) => t.account === a.id)
+      const rates = own(data.rates)
+      const next = rates.filter((r) => r.start > now).sort((x, y) => x.start.localeCompare(y.start))[0]
+      return [a.id, { rate: termAt(rates, now), next, duty: termAt(own(data.duties), now) }]
+    }),
+  )
+  const of = (a: Account) => terms.get(a.id)!
+  const columns: Column<Account>[] = [
+    {
+      key: 'rate',
+      label: 'Tasso lordo',
+      level: 0,
+      num: true,
+      value: (a) => of(a).rate?.rate,
+      cell: (a) => {
+        const { rate, next } = of(a)
+        return (
+          <>
+            {rate ? pct(rate.rate) : '—'}
+            {!!rate?.tiers?.length && <small className="cf-under">A scaglioni</small>}
+            {next && (
+              <small className="cf-under">
+                {pct(next.rate)} dal {date(next.start)}
+              </small>
+            )}
+          </>
+        )
+      },
+    },
+    {
+      key: 'start',
+      label: 'Decorrenza',
+      level: 2,
+      num: true,
+      value: (a) => of(a).rate?.start,
+      cell: (a) => {
+        const { rate } = of(a)
+        return rate ? date(rate.start) : '—'
+      },
+    },
+    {
+      key: 'tax',
+      label: 'Ritenuta',
+      level: 3,
+      num: true,
+      value: (a) => of(a).rate?.tax,
+      cell: (a) => {
+        const { rate } = of(a)
+        return rate ? pct(rate.tax) : '—'
+      },
+    },
+    {
+      key: 'interval',
+      label: 'Liquidazione',
+      level: 3,
+      cell: (a) => {
+        const { rate } = of(a)
+        return rate ? cycle(rate.interval) : '—'
+      },
+    },
+    {
+      // A fixed amount and a percentage have no common measure, so this column has no order.
+      key: 'duty',
+      label: 'Bollo e costi',
+      level: 1,
+      num: true,
+      cell: (a) => {
+        const { duty } = of(a)
+        if (!duty) return '—'
+        return (
+          <>
+            {duty.kind === 'bank' ? (
+              'A carico della banca'
+            ) : duty.kind === 'percent' ? (
+              pct(duty.value) + ' annuo'
+            ) : (
+              <>{amount(duty.value)} annui</>
+            )}
+            {!!duty.fee && <small className="cf-under">Commissioni {amount(duty.fee)}</small>}
+          </>
+        )
+      },
+    },
+  ]
+  return (
+    <section className="panel table-panel">
+      <DataTable
+        label="Tassi e costi"
+        name="Conto"
+        sub={(a) => (
+          <small>{[accountSubtitle(a), a.archived && 'Archiviato'].filter(Boolean).join(' · ')}</small>
+        )}
+        columns={columns}
+        rows={items}
+        footer=""
+        focusId={props.focusAccount}
+        details={(a) => <AccountTerms {...props} account={a} />}
+      />
+    </section>
+  )
+}
+
 export function Terms(props: Props) {
   const { data, page, save, go } = props
   const [editing, edit] = useState<Item>()
   const [exit, withdraw] = useState<Lock>()
   const locks = page === 'locks'
-  const [view, setView] = useView('locks')
+  const [view, setView] = useView(locks ? 'locks' : 'rates')
   const order = useListOrder()
   const byMaturity = [...(data.locks ?? [])].sort(
     (a, b) =>
       Number(b.account === props.focusAccount) - Number(a.account === props.focusAccount) ||
       a.end.localeCompare(b.end),
   )
+  const listed = order('accounts', data.accounts)
+    .filter(
+      (a) =>
+        (!a.archived && a.kind !== 'cash') ||
+        [...(data.rates ?? []), ...(data.duties ?? [])].some((t) => t.account === a.id),
+    )
+    .sort((a, b) => Number(b.id === props.focusAccount) - Number(a.id === props.focusAccount))
   const valid = data.accounts.filter((a) => a.kind !== 'cash' && !a.archived)
   const eligible = valid.filter((a) => accountOptions(data, a)[locks ? 'locks' : 'rates'])
   const first = eligible.find((a) => a.id === props.focusAccount) ?? eligible[0]
@@ -1825,7 +2027,7 @@ export function Terms(props: Props) {
         </div>
         <div className="row">
           {locks && <OrderControl group="locks" items={byMaturity} />}
-          {locks && !!byMaturity.length && <ViewToggle view={view} change={setView} />}
+          {!!(locks ? byMaturity : listed).length && <ViewToggle view={view} change={setView} />}
           {first ? (
             <button
               className="primary"
@@ -1857,98 +2059,21 @@ export function Terms(props: Props) {
             <LockCard key={item.id} item={item} edit={edit} remove={remove} withdraw={withdraw} {...props} />
           ))}
         </div>
+      ) : view === 'table' ? (
+        !!listed.length && <RateTable {...props} items={listed} edit={edit} remove={remove} />
       ) : (
-        order('accounts', [...data.accounts])
-          .sort((a, b) => Number(b.id === props.focusAccount) - Number(a.id === props.focusAccount))
-          .map((a) => {
-            const canAddRate = !a.archived && accountOptions(data, a).rates
-            const rates = (data.rates ?? []).filter((t) => t.account === a.id)
-            const portfolios = data.invest?.portfolios.filter((p) => p.account === a.id) ?? []
-            const duties = (data.duties ?? []).filter((t) => t.account === a.id)
-            if ((a.archived || a.kind === 'cash') && !rates.length && !duties.length) return null
-            return (
-              <section key={a.id} className="panel stack">
-                <div className="between">
-                  <h2>{a.name}</h2>
-                  <small>
-                    {accountSubtitle(a)}
-                    {a.archived && ' · Archiviato'}
-                  </small>
-                </div>
-                <div className={canAddRate || rates.length ? 'grid2' : 'stack'}>
-                  {(canAddRate || rates.length > 0) && (
-                    <div className="stack">
-                      <div className="between">
-                        <h3>Interessi sulla giacenza</h3>
-                        {canAddRate && (
-                          <button onClick={() => edit(newItem('rates', a, props.baselineDate))}>
-                            <Plus />
-                            Tasso
-                          </button>
-                        )}
-                      </div>
-                      {rates.length ? (
-                        <History terms={rates} edit={edit} remove={remove} />
-                      ) : (
-                        <p>Nessun tasso impostato.</p>
-                      )}
-                    </div>
-                  )}
-                  <div className="stack">
-                    <div className="between">
-                      <h3>{portfolios.length ? 'Bollo e commissioni sul conto' : 'Bollo e commissioni'}</h3>
-                      {!a.archived && (
-                        <button onClick={() => edit(newItem('duties', a, props.baselineDate))}>
-                          <Plus />
-                          Nuovo profilo di bollo
-                        </button>
-                      )}
-                    </div>
-                    {duties.length ? (
-                      <History terms={duties} edit={edit} remove={remove} />
-                    ) : (
-                      <p>
-                        {portfolios.length
-                          ? 'Nessun bollo o commissione sulla liquidità.'
-                          : 'Nessun addebito impostato.'}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                {portfolios.length > 0 && (
-                  <div className="stack">
-                    <div className="between">
-                      <h3>Bollo sul portafoglio titoli</h3>
-                      {!props.baselineDate && (
-                        <button onClick={() => go('portfolios')}>Modifica in Investimenti</button>
-                      )}
-                    </div>
-                    {portfolios.map(({ id, name, duty }) => (
-                      <div key={id}>
-                        <strong>{name}</strong>
-                        {duty ? (
-                          <>
-                            <span>
-                              {' '}
-                              · {pct(duty.rate)} annuo · {cycle(duty.interval)}
-                            </span>
-                            <br />
-                            <small>
-                              Dal {date(duty.start)} · Primo bollo dal{' '}
-                              {date(duty.firstPeriodStart ?? duty.start)}
-                            </small>
-                          </>
-                        ) : (
-                          <span> · Nessun profilo impostato</span>
-                        )}
-                      </div>
-                    ))}
-                    <small>Il bollo si calcola sul valore dei titoli e si addebita su questo conto.</small>
-                  </div>
-                )}
-              </section>
-            )
-          })
+        listed.map((a) => (
+          <section key={a.id} className="panel stack">
+            <div className="between">
+              <h2>{a.name}</h2>
+              <small>
+                {accountSubtitle(a)}
+                {a.archived && ' · Archiviato'}
+              </small>
+            </div>
+            <AccountTerms {...props} account={a} edit={edit} remove={remove} />
+          </section>
+        ))
       )}
       {editing && <Editor {...props} initial={editing} close={() => edit(undefined)} />}
       {exit && <EarlyExit {...props} lock={exit} close={() => withdraw(undefined)} />}

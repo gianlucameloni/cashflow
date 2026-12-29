@@ -22,7 +22,11 @@ In **Conti**, **Carte di credito**, **Portafogli**, **Strumenti**, **Vincoli** e
 
 Il menu **Ordina per** cambia subito il criterio principale. La freccia accanto al menu inverte solo quel criterio. Gli elementi fissati restano in alto e quelli senza un valore vanno in fondo a parità dei criteri precedenti. Uno zero è un valore valido.
 
-In **Conti**, **Vincoli** e nelle posizioni della **Panoramica ETF** scegli **Schede** o **Tabella**. Ogni pagina ricorda la scelta in questo browser e parte dalle schede. Nella tabella tocca un’intestazione per ordinare e toccala di nuovo per invertire. L’ordine è lo stesso di **Ordina per**, compresi gli elementi fissati. **Previsto** e **Avvisi** seguono il mese selezionato e non si possono ordinare.
+Puoi leggere come **Schede** o **Tabella** gli elenchi di **Conti**, **Carte di credito**, **Tassi e costi**, **Vincoli**, **Panoramica ETF**, **Operazioni**, **Strumenti**, **Dividendi** e **Attività e passività**. Per scegliere la vista preferita apri **Impostazioni → Visualizzazione**. La scelta vale subito per tutti questi elenchi, anche per quelli che avevi impostato uno per uno, e resta in questo browser. In ogni pagina puoi passare all’altra vista e **Visualizzazione** ti mostra dove lo hai fatto.
+
+Nella tabella tocca un’intestazione per ordinare e toccala di nuovo per invertire. L’ordine è lo stesso di **Ordina per**, compresi gli elementi fissati. **Previsto** e **Avvisi** seguono il mese selezionato e non si possono ordinare.
+
+**Tassi e costi**, **Operazioni**, **Dividendi** e **Attività e passività** non hanno **Ordina per**. Qui l’ordine scelto dalle intestazioni vale solo per la tabella, finché resti nella pagina. Le operazioni partono dalle più recenti. In **Tassi e costi** vedi le condizioni in vigore oggi e l’eventuale prossimo tasso. Lo storico è nei dettagli.
 
 La freccia in fondo alla riga apre i dettagli e le azioni. Su uno schermo stretto o con testo ingrandito, le colonne che non entrano passano nei dettagli. Per i vincoli il totale comprende il capitale impegnato oggi. Un vincolo non ancora iniziato mostra un trattino.
 

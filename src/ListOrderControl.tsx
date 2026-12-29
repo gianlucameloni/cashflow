@@ -386,9 +386,9 @@ function reversed(data: Data, group: Group, pref: Preference): Preference {
 }
 
 // Table headings drive the same saved order as the menu, including secondary rules and pins.
-export function useSorting(group: Group) {
+export function useSorting(group?: Group) {
   const { prefs, change, data } = useContext(Context)
-  const pref = prefs[group] ?? { by: 'archive' }
+  const pref: Preference = (group && prefs[group]) ?? { by: 'archive' }
   const pins = pref.pins ?? []
   return {
     pins,
@@ -401,10 +401,12 @@ export function useSorting(group: Group) {
             ? ('descending' as const)
             : ('ascending' as const),
     sort(by: string) {
-      if (data) change(group, pref.by === by ? reversed(data, group, pref) : primary(pref, by))
+      if (data && group) change(group, pref.by === by ? reversed(data, group, pref) : primary(pref, by))
     },
-    togglePin: (id: string) =>
-      change(group, { ...pref, pins: pins.includes(id) ? pins.filter((x) => x !== id) : [...pins, id] }),
+    togglePin(id: string) {
+      if (group)
+        change(group, { ...pref, pins: pins.includes(id) ? pins.filter((x) => x !== id) : [...pins, id] })
+    },
   }
 }
 

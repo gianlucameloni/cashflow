@@ -1,6 +1,7 @@
 import { calendarPeriodStart } from './duty'
 import { FirstStamp } from './FirstStamp'
 import { OrderControl, useListOrder } from './ListOrderControl'
+import { DataTable, Pair, Pairs, useView, ViewToggle, type Column } from './DataTable'
 import { accountSubtitle } from './accountOptions'
 import { BrandColor } from './BrandColor'
 import { QuotePicker } from './QuotePicker'
@@ -690,9 +691,169 @@ function DividendChart({ trades }: { trades: Trade[] }) {
     </div>
   )
 }
+type TradeRow = Trade & { index: number; name: string }
+function TradeTable({
+  section,
+  rows,
+  portfolio,
+  limit,
+  actions,
+}: {
+  section: string
+  rows: TradeRow[]
+  portfolio: (id: string) => string
+  limit: number
+  actions: (index: number, name: string) => ReactNode
+}) {
+  const opening = section === 'opening'
+  const dividends = section === 'dividends'
+  const cost = (t: Trade) => t.fees + t.tax
+  const net = (t: Trade) => gross(t) - cost(t)
+  // As in the cards, the amount is gross except for dividends.
+  const total = (t: Trade) => (t.kind === 'transfer' ? undefined : t.kind === 'dividend' ? net(t) : gross(t))
+  const quantity = (t: Trade) => (t.kind === 'dividend' ? undefined : t.quantity)
+  const price = (t: Trade) => (t.kind === 'dividend' || t.kind === 'transfer' ? undefined : t.price)
+  const shown = (n: number | undefined, format: (n: number) => string) =>
+    n === undefined ? '—' : <span className="amount">{format(n)}</span>
+  const sum = (value: (t: Trade) => number) =>
+    shown(
+      rows.reduce((n, t) => n + value(t), 0),
+      money,
+    )
+  const day: Column<TradeRow> = {
+    key: 'date',
+    label: 'Data',
+    level: 1,
+    num: true,
+    value: (t) => t.date,
+    cell: (t) => pretty(t.date),
+  }
+  const holder: Column<TradeRow> = {
+    key: 'portfolio',
+    label: 'Portafoglio',
+    level: 3,
+    value: (t) => portfolio(t.portfolio),
+    cell: (t) => portfolio(t.portfolio) + (t.to ? ' → ' + portfolio(t.to) : ''),
+  }
+  const columns: Column<TradeRow>[] = dividends
+    ? [
+        holder,
+        day,
+        {
+          key: 'gross',
+          label: 'Lordo',
+          level: 2,
+          num: true,
+          value: gross,
+          cell: (t) => shown(gross(t), money),
+          total: sum(gross),
+        },
+        {
+          key: 'cost',
+          label: 'Imposte e commissioni',
+          level: 2,
+          num: true,
+          value: cost,
+          cell: (t) => shown(cost(t), money),
+          total: sum(cost),
+        },
+        {
+          key: 'net',
+          label: 'Netto',
+          level: 0,
+          num: true,
+          value: net,
+          cell: (t) => shown(net(t), money),
+          total: sum(net),
+        },
+      ]
+    : [
+        ...(opening
+          ? []
+          : [
+              {
+                key: 'kind',
+                label: 'Operazione',
+                level: 2,
+                underName: true,
+                value: (t) => kinds[t.kind],
+                cell: (t) => kinds[t.kind],
+              } satisfies Column<TradeRow>,
+            ]),
+        holder,
+        day,
+        {
+          key: 'quantity',
+          label: 'Quote',
+          level: 2,
+          num: true,
+          value: quantity,
+          cell: (t) => shown(quantity(t), number),
+        },
+        {
+          key: 'price',
+          label: opening ? 'Prezzo medio' : 'Prezzo',
+          level: 3,
+          num: true,
+          value: price,
+          cell: (t) => shown(price(t), (n) => number(n) + ' €'),
+        },
+        ...(opening
+          ? []
+          : [
+              {
+                key: 'cost',
+                label: 'Costi e imposte',
+                level: 3,
+                num: true,
+                value: cost,
+                cell: (t) => shown(cost(t) || undefined, money),
+              } satisfies Column<TradeRow>,
+            ]),
+        {
+          key: 'total',
+          label: 'Controvalore',
+          level: 0,
+          num: true,
+          value: total,
+          cell: (t) => (
+            <>
+              {shown(total(t), money)}
+              {t.kind === 'dividend' && <small> netti</small>}
+            </>
+          ),
+        },
+      ]
+  return (
+    <DataTable
+      label={dividends ? 'Dividendi' : opening ? 'Posizioni iniziali' : 'Operazioni'}
+      name="Titolo"
+      title={(t) => kinds[t.kind] + ' · ' + t.name + ' del ' + pretty(t.date)}
+      initial={{ by: 'date', desc: true }}
+      limit={limit}
+      columns={columns}
+      rows={rows}
+      footer={rows.length > limit ? 'Totale di ' + rows.length + ' dividendi' : 'Totale'}
+      details={(t) => (
+        <>
+          <Pairs>
+            {t.settlement && <Pair label="Regolamento">{pretty(t.settlement)}</Pair>}
+            {t.due && <Pair label="Rata PAC">{pretty(t.due)}</Pair>}
+            {!!t.fees && !!t.tax && <Pair label="Commissioni">{shown(t.fees, money)}</Pair>}
+            {!!t.fees && !!t.tax && <Pair label="Imposte">{shown(t.tax, money)}</Pair>}
+          </Pairs>
+          {actions(t.index, kinds[t.kind] + ' · ' + t.name)}
+        </>
+      )}
+    />
+  )
+}
+
 export function Operations(props: Props & { section: string }) {
   const order = useListOrder()
   const { section, data, save } = props
+  const viewPage = section === 'instruments' || section === 'dividends' ? section : 'trades'
+  const [view, setView] = useView(viewPage)
   const [editor, edit] = useState<Editor>()
   const [error, warn] = useState('')
   const [limit, more] = useState(40)
@@ -756,38 +917,40 @@ export function Operations(props: Props & { section: string }) {
       {label}
     </button>
   )
-  const row = (index: number, name: string, details: ReactNode, value?: ReactNode, extra?: ReactNode) => {
+  const actions = (index: number, name: string) => {
     function remove() {
       if (!confirm('Eliminare ' + name + '? I saldi e le valutazioni verranno ricalcolati.')) return
       commit({ ...invest, [key]: invest[key].filter((_, i) => i !== index) })
     }
     return (
-      <div key={index} className="broker-row">
-        <div className="between">
-          <div className="broker-desc">
-            <strong>{name}</strong>
-            <small>{details}</small>
-          </div>
-          {value && <b className="amount">{value}</b>}
-          <div className="row">
-            <button
-              className="icon"
-              aria-label={'Modifica ' + name}
-              onClick={() =>
-                show({ key, index, kind: opening ? 'opening' : dividends ? 'dividend' : undefined })
-              }
-            >
-              <PencilLine />
-            </button>
-            <button className="icon" aria-label={'Elimina ' + name} onClick={remove}>
-              <Trash2 />
-            </button>
-          </div>
-        </div>
-        {extra}
+      <div className="row">
+        <button
+          className="icon"
+          aria-label={'Modifica ' + name}
+          onClick={() => show({ key, index, kind: opening ? 'opening' : dividends ? 'dividend' : undefined })}
+        >
+          <PencilLine />
+        </button>
+        <button className="icon" aria-label={'Elimina ' + name} onClick={remove}>
+          <Trash2 />
+        </button>
       </div>
     )
   }
+  const row = (index: number, name: string, details: ReactNode, value?: ReactNode, extra?: ReactNode) => (
+    <div key={index} className="broker-row">
+      <div className="between">
+        <div className="broker-desc">
+          <strong>{name}</strong>
+          <small>{details}</small>
+        </div>
+        {value && <b className="amount">{value}</b>}
+        {actions(index, name)}
+      </div>
+      {extra}
+    </div>
+  )
+  const table = (key === 'trades' || key === 'instruments') && view === 'table'
   const lines: ReactNode[] = []
   const ordered = <T extends { date: string }>(xs: T[]) =>
     xs.map((x, index) => ({ x, index })).sort((a, b) => b.x.date.localeCompare(a.x.date) || b.index - a.index)
@@ -797,35 +960,47 @@ export function Operations(props: Props & { section: string }) {
       opening ? x.kind === 'opening' : dividends ? x.kind === 'dividend' : true,
     )
     count = matching.length
-    for (const { x: t, index } of matching.slice(0, limit)) {
+    if (table && count)
       lines.push(
-        row(
-          index,
-          kinds[t.kind] + ' · ' + ticker(t.instrument),
-          <>
-            {portfolio(t.portfolio).name}
-            {t.to && ' → ' + portfolio(t.to).name} · {pretty(t.date)}
-            {t.settlement && ' · Regolamento ' + pretty(t.settlement)}
-            {t.due && ' · PAC del ' + pretty(t.due)}
-            <span className="amount">
-              {t.kind !== 'dividend' && (
-                <>
-                  {' '}
-                  · {number(t.quantity)} quote{t.kind !== 'transfer' && ' × ' + number(t.price) + ' €'}
-                </>
-              )}
-              {!!t.fees && ' · Commissioni ' + money(t.fees)}
-              {!!t.tax && ' · Imposte ' + money(t.tax)}
-            </span>
-          </>,
-          t.kind === 'transfer'
-            ? null
-            : t.kind === 'dividend'
-              ? money(gross(t) - t.tax - t.fees) + ' netti'
-              : money(gross(t)),
-        ),
+        <TradeTable
+          key="table"
+          section={opening || dividends ? section : 'trades'}
+          rows={matching.map(({ x, index }) => ({ ...x, index, name: ticker(x.instrument) }))}
+          portfolio={(id) => portfolio(id).name}
+          limit={limit}
+          actions={actions}
+        />,
       )
-    }
+    else
+      for (const { x: t, index } of matching.slice(0, limit)) {
+        lines.push(
+          row(
+            index,
+            kinds[t.kind] + ' · ' + ticker(t.instrument),
+            <>
+              {portfolio(t.portfolio).name}
+              {t.to && ' → ' + portfolio(t.to).name} · {pretty(t.date)}
+              {t.settlement && ' · Regolamento ' + pretty(t.settlement)}
+              {t.due && ' · PAC del ' + pretty(t.due)}
+              <span className="amount">
+                {t.kind !== 'dividend' && (
+                  <>
+                    {' '}
+                    · {number(t.quantity)} quote{t.kind !== 'transfer' && ' × ' + number(t.price) + ' €'}
+                  </>
+                )}
+                {!!t.fees && ' · Commissioni ' + money(t.fees)}
+                {!!t.tax && ' · Imposte ' + money(t.tax)}
+              </span>
+            </>,
+            t.kind === 'transfer'
+              ? null
+              : t.kind === 'dividend'
+                ? money(gross(t) - t.tax - t.fees) + ' netti'
+                : money(gross(t)),
+          ),
+        )
+      }
   }
   if (key === 'quotes') {
     count = quotes.length
@@ -860,7 +1035,44 @@ export function Operations(props: Props & { section: string }) {
         ),
       )
     })
-  if (key === 'instruments')
+  if (key === 'instruments' && table) {
+    const columns: Column<Instrument>[] = [
+      { key: 'ticker', label: 'Ticker', by: 'ticker', level: 0, cell: (i) => i.ticker },
+      { key: 'market', label: 'Mercato', by: 'market', level: 2, cell: (i) => i.market },
+      { key: 'isin', label: 'ISIN', level: 2, cell: (i) => i.isin },
+      {
+        key: 'assetClass',
+        label: 'Classe di attività',
+        by: 'assetClass',
+        level: 3,
+        cell: (i) => i.assetClass,
+      },
+      { key: 'region', label: 'Area geografica', by: 'region', level: 3, cell: (i) => i.region },
+      { key: 'provider', label: 'Fonte prezzi', level: 1, cell: (i) => providers[i.provider] },
+    ]
+    lines.push(
+      <DataTable
+        key="table"
+        label="Strumenti"
+        group="instruments"
+        name="Strumento"
+        columns={columns}
+        rows={order('instruments', instruments)}
+        footer=""
+        details={(i) => (
+          <>
+            <Pairs>
+              {i.provider !== 'manual' && <Pair label="Quotazione">{listingLabel(i)}</Pair>}
+              <Pair label="Proventi">{i.distribution === 'acc' ? 'Accumulazione' : 'Distribuzione'}</Pair>
+              {i.ter !== undefined && <Pair label="TER">{number(i.ter)}%</Pair>}
+              <Pair label="Aliquota sulle plusvalenze">{number(i.gainTaxRate ?? defaultGainTaxRate)}%</Pair>
+            </Pairs>
+            {actions(instruments.indexOf(i), ticker(i.id))}
+          </>
+        )}
+      />,
+    )
+  } else if (key === 'instruments')
     order('instruments', instruments).forEach((i) =>
       lines.push(
         row(
@@ -959,6 +1171,9 @@ export function Operations(props: Props & { section: string }) {
           <div className="row">
             {(key === 'portfolios' || key === 'instruments') && (
               <OrderControl group={key} items={invest[key]} />
+            )}
+            {(key === 'trades' || key === 'instruments') && !!lines.length && (
+              <ViewToggle view={view} change={setView} />
             )}
             {key === 'trades' && !dividends && !opening && (
               <button onClick={() => show({ key: 'csv' })}>

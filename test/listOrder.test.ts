@@ -75,6 +75,15 @@ it('ordina le carte per addebito effettivo, circuito, conto e plafond in uso', (
   expect(sorted('due')).toEqual(['y', 'x', 'z'])
   expect(sorted('account')).toEqual(['z', 'y', 'x'])
   expect(sorted('used')).toEqual(['x', 'y', 'z'])
+  expect(
+    ids(
+      listOrder(
+        { ...d, cards: cards.map((c) => (c.id === 'z' ? { ...c, limit: 200000 } : c)) },
+        { cards: { by: 'limit' } },
+        now,
+      )('cards', cards),
+    )[0],
+  ).toBe('z')
 })
 
 it('ordina titoli al costo senza liquidità, strumenti e vincoli con tasso aggiornato', () => {

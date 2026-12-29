@@ -113,3 +113,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.cf-terms .cf-under {
+  display: block;
+}

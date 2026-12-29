@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Data, Props } from './types'
+import { Display } from './Display'
 import { ListOrderProvider } from './ListOrderControl'
 import { demo } from './demo'
 import { today } from './model'
@@ -346,7 +347,9 @@ function App() {
                 </button>
               </div>
             )}
-          {page === 'booking' ? (
+          {page === 'display' ? (
+            <Display go={go} />
+          ) : page === 'booking' ? (
             <Booking {...props} />
           ) : page === 'maintenance' ? (
             <Maintenance {...props} demo={!!example} />
