@@ -834,7 +834,7 @@ export function Returns(props: Props) {
   const byId = new Map(data.moves.map((m) => [m.id, m]))
   const selected = events.filter(
     (e) =>
-      (maturities ? principal(e) || e.stampParts?.some((part) => part.securities) : !principal(e)) &&
+      maturities === principal(e) &&
       e.date.startsWith(year) &&
       (status === 'future'
         ? e.date > now
@@ -931,7 +931,7 @@ export function Returns(props: Props) {
           <section className="panel cf-yield-body">
             <div className="between">
               <h2>
-                {maturities ? 'Movimenti di capitale e bollo titoli' : 'Liquidazioni'} · {year}
+                {maturities ? 'Movimenti di capitale' : 'Liquidazioni'} · {year}
               </h2>
               <label>
                 Stato
@@ -951,7 +951,7 @@ export function Returns(props: Props) {
             </div>
             <p>
               {maturities
-                ? 'Il bollo sui titoli viene addebitato sul conto collegato al portafoglio. Un vincolo riduce il capitale libero. Alla scadenza il capitale si libera o viene rinnovato, senza generare un’entrata.'
+                ? 'Un vincolo riduce il capitale libero. Alla scadenza il capitale si libera o viene rinnovato, senza generare un’entrata.'
                 : 'Verifica le singole voci con l’estratto conto della banca. La registrazione sostituisce la previsione senza duplicarla.'}
             </p>
             {!maturities && (

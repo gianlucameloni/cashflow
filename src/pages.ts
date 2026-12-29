@@ -147,7 +147,7 @@ const tasks: Record<string, string[]> = {
   forecast: ['Simula una spesa', 'Liquidità futura'],
   notifications: ['Avvisi e promemoria', 'Telegram, ntfy e webhook'],
   accounts: ['Nuovo conto', 'Aggiungi conto corrente, deposito o broker', 'Rettifica saldo', 'Conto predefinito'],
-  cards: ['Nuova carta', 'Estratto conto della carta', 'Carta predefinita'],
+  cards: ['Nuova carta', 'Estratto conto della carta', 'Bollo sull’estratto conto', 'Carta predefinita'],
   rates: ['Remunerazione e interessi del conto', 'Imposta di bollo e tasse', 'Commissioni e canone', 'Condizioni del conto'],
   moves: ['Spese, entrate e rimborsi', 'Giroconti e bonifici', 'Operazioni in attesa', 'Etichette e tag'],
   recurring: ['Rate, stipendio e affitto', 'Spese fisse e bollette'],

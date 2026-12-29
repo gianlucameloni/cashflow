@@ -15,6 +15,7 @@ describe('ricerca delle pagine', () => {
     ['annulla', 'maintenance'],
     ['aggiornamento', 'maintenance'],
     ['bollo', 'rates'],
+    ['bollo', 'cards'],
     ['tasse', 'rates'],
     ['commissioni', 'rates'],
     ['canone', 'rates'],

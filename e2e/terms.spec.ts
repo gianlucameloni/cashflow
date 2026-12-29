@@ -107,4 +107,26 @@ test('opzioni indipendenti per conto, con storico e destinazioni sempre accessib
   await expect(dialog.getByRole('combobox', { name: 'Conto', exact: true }).locator('option')).toHaveText([
     'Spese di casa',
   ])
+  await expect(dialog).toContainText('Non trovi un conto? Attiva Remunerazione')
+  await expect(dialog).not.toContainText('Tasso attuale')
+  await dialog.getByLabel('Tasso annuo lordo').fill('1')
+  page.once('dialog', (d) => d.dismiss())
+  await dialog.getByRole('button', { name: 'Vai ai conti' }).click()
+  await expect(dialog.getByLabel('Tasso annuo lordo')).toHaveValue('1')
+  page.once('dialog', (d) => d.accept())
+  await dialog.getByRole('button', { name: 'Vai ai conti' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(/#accounts$/)
+})
+
+test('un nuovo tasso segnala quello che sostituisce', async ({ page }) => {
+  await openPage(page, 'rates')
+  await page.getByRole('button', { name: 'Nuovo tasso' }).click()
+  const note = page.getByRole('dialog').getByRole('status')
+  await expect(note).toContainText('Tasso attuale 2,5%')
+  await expect(note).toContainText('Il nuovo lo sostituirà dal ' + today().split('-').reverse().join('/'))
+  const start = (await note.textContent())!.match(/dal (\d{2})\/(\d{2})\/(\d{4})/)!
+  const from = page.getByRole('dialog').getByLabel('Decorrenza', { exact: true })
+  await from.fill(start.slice(1).reverse().join('-'))
+  await expect(note).toContainText('ha già un tasso')
 })
