@@ -1,4 +1,5 @@
 import { useListOrder } from './ListOrderControl'
+import { DataTable, Pair, Pairs, useView, ViewToggle, type Column } from './DataTable'
 import { accountSubtitle } from './accountOptions'
 import { updateById } from './financeOps'
 import { cashStart, wealthStart } from './monitoring'
@@ -643,6 +644,7 @@ function Liquidation({
 }
 
 function Wealth({ data, save, page, baselineDate, go }: Props) {
+  const [view, setView] = useView('assets')
   const order = useListOrder()
   const [draft, set] = useState<Asset>()
   const [duration, span] = useState(12)
@@ -697,6 +699,46 @@ function Wealth({ data, save, page, baselineDate, go }: Props) {
       debt,
       history: [{ date: dateKey, value: 0 }],
     })
+  const removeAsset = (a: Asset) => save({ ...data, assets: data.assets.filter((x) => x.id !== a.id) })
+  const current = new Map(data.assets.map((a) => [a.id, valuation(a, dateKey, capital)]))
+  const assetColumns: Column<Asset>[] = [
+    { key: 'kind', label: 'Tipo', level: 2, underName: true, value: (a) => a.kind, cell: (a) => a.kind },
+    {
+      key: 'date',
+      label: 'Ultima valutazione',
+      level: 1,
+      num: true,
+      value: (a) => current.get(a.id)?.date,
+      cell: (a) => {
+        const last = current.get(a.id)
+        return last ? date(last.date) : '—'
+      },
+    },
+    {
+      key: 'value',
+      label: 'Valore',
+      level: 0,
+      num: true,
+      value: (a) => current.get(a.id)?.value,
+      cell: (a) => {
+        const last = current.get(a.id)
+        return last ? <span className="amount">{money(last.value)}</span> : '—'
+      },
+    },
+  ]
+  const assetGroups = [false, true]
+    .map((debt) => ({ debt, rows: data.assets.filter((a) => a.debt === debt) }))
+    .filter((g) => g.rows.length)
+    .map(({ debt, rows }) => ({
+      key: String(debt),
+      rows,
+      title: (
+        <div className="between">
+          {debt ? 'Altre passività' : 'Altre attività'}
+          <strong className="amount">{money(sum(rows, (a) => current.get(a.id)?.value ?? 0))}</strong>
+        </div>
+      ),
+    }))
   const history = (i: number, patch: Partial<Asset['history'][number]>) => {
     if (draft) set({ ...draft, history: draft.history.map((v, j) => (i === j ? { ...v, ...patch } : v)) })
   }
@@ -948,50 +990,74 @@ function Wealth({ data, save, page, baselineDate, go }: Props) {
           )}
         </>
       )}
-      <div className="grid2">
-        {[false, true].map((debt) => (
-          <section className="panel stack" key={String(debt)}>
-            <div className="between">
-              <h2>{debt ? 'Altre passività' : 'Altre attività'}</h2>
-              <button
-                className="icon"
-                aria-label={debt ? 'Aggiungi passività' : 'Aggiungi attività'}
-                onClick={() => create(debt)}
-              >
-                <Plus size={17} />
-              </button>
-            </div>
-            {data.assets
-              .filter((a) => a.debt === debt)
-              .map((a) => {
-                const current = valuation(a, dateKey, capital)
-                return (
-                  <div key={a.id} className="between cf-divider">
-                    <div>
-                      <strong>{a.name}</strong>
-                      <div className="muted">
-                        {a.kind}
-                        {current ? ' · ' + date(current.date) : ''}
+      {!!data.assets.length && (
+        <div className="between">
+          <h2>Beni e debiti</h2>
+          <ViewToggle view={view} change={setView} />
+        </div>
+      )}
+      {view === 'table' && !!data.assets.length ? (
+        <section className="panel table-panel">
+          <DataTable
+            label="Beni e debiti"
+            name="Nome"
+            columns={assetColumns}
+            rows={data.assets}
+            groups={assetGroups}
+            footer=""
+            details={(a) => (
+              <>
+                <Pairs>
+                  <Pair label="Valutazioni registrate">{a.history.length}</Pair>
+                </Pairs>
+                <Edit edit={() => edit(a)} remove={() => removeAsset(a)} />
+              </>
+            )}
+          />
+        </section>
+      ) : (
+        <div className="grid2">
+          {[false, true].map((debt) => (
+            <section className="panel stack" key={String(debt)}>
+              <div className="between">
+                <h2>{debt ? 'Altre passività' : 'Altre attività'}</h2>
+                <button
+                  className="icon"
+                  aria-label={debt ? 'Aggiungi passività' : 'Aggiungi attività'}
+                  onClick={() => create(debt)}
+                >
+                  <Plus size={17} />
+                </button>
+              </div>
+              {data.assets
+                .filter((a) => a.debt === debt)
+                .map((a) => {
+                  const current = valuation(a, dateKey, capital)
+                  return (
+                    <div key={a.id} className="between cf-divider">
+                      <div>
+                        <strong>{a.name}</strong>
+                        <div className="muted">
+                          {a.kind}
+                          {current ? ' · ' + date(current.date) : ''}
+                        </div>
+                      </div>
+                      <div className="row">
+                        <b className="amount">{current ? money(current.value) : '—'}</b>
+                        <Edit edit={() => edit(a)} remove={() => removeAsset(a)} />
                       </div>
                     </div>
-                    <div className="row">
-                      <b className="amount">{current ? money(current.value) : '—'}</b>
-                      <Edit
-                        edit={() => edit(a)}
-                        remove={() => save({ ...data, assets: data.assets.filter((x) => x.id !== a.id) })}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            <small className="muted">
-              {debt
-                ? 'Aggiorna il debito residuo alla data di ogni valutazione.'
-                : 'Registra il valore di immobili, investimenti e altri beni nel tempo.'}
-            </small>
-          </section>
-        ))}
-      </div>
+                  )
+                })}
+              <small className="muted">
+                {debt
+                  ? 'Aggiorna il debito residuo alla data di ogni valutazione.'
+                  : 'Registra il valore di immobili, investimenti e altri beni nel tempo.'}
+              </small>
+            </section>
+          ))}
+        </div>
+      )}
       {draft && (
         <Modal title={draft.debt ? 'Passività' : 'Attività'} onClose={() => edit()}>
           <form

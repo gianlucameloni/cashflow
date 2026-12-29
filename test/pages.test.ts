@@ -29,6 +29,7 @@ describe('ricerca delle pagine', () => {
     ['nuovo conto', 'accounts'],
     ['rettifica saldo', 'accounts'],
     ['conto predefinito', 'booking'],
+    ['tabella', 'display'],
     ['chiudi mese', 'periods'],
     ['chiusura', 'periods'],
     ['avvisi', 'notifications'],
@@ -44,7 +45,7 @@ describe('ricerca delle pagine', () => {
   })
   it('il nome della sezione elenca le impostazioni', () => {
     expect(ids('impostazioni').sort()).toEqual(
-      ['baseline', 'booking', 'categories', 'maintenance', 'periods', 'settings'].sort(),
+      ['baseline', 'booking', 'categories', 'display', 'maintenance', 'periods', 'settings'].sort(),
     )
   })
   it('il nome di un gruppo non allarga i risultati', () => {
@@ -58,6 +59,6 @@ describe('ricerca delle pagine', () => {
   it('non trova nulla senza corrispondenze o con sole particelle', () => {
     expect(ids('zzz')).toEqual([])
     expect(ids('')).toEqual([])
-    expect(pages.length).toBe(41)
+    expect(pages.length).toBe(42)
   })
 })

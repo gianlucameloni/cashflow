@@ -11,8 +11,10 @@ the selected date visible on small screens. Explain errors near the affected
 field and keep the entered values available for correction.
 
 Offer a table next to cards when people compare similar items. Use `DataTable`
-with the shared list order, keep cards as the first view and put the same
-actions in the expanded row. Mark amounts with the `amount` class because
+with the shared list order and put the same actions in the expanded row. A list
+without "Ordina per" sorts inside the table through the column `value`. Add the
+page to `viewPages` so that it follows the general preference in
+**Visualizzazione**, which starts from cards. Mark amounts with the `amount` class because
 privacy mode leaves other cells readable.
 
 For layout reviews, use synthetic accounts with different balances, a long

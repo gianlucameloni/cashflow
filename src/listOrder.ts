@@ -19,6 +19,7 @@ export const criteria = {
     due: 'Prossimo addebito',
     used: 'Plafond utilizzato',
     available: 'Plafond disponibile',
+    limit: 'Plafond totale',
   },
   portfolios: { broker: 'Broker o conto', value: 'Valore dei titoli', cash: 'Liquidità broker' },
   instruments: {
@@ -58,6 +59,7 @@ export const numeric = (by: string) =>
     'locked',
     'used',
     'available',
+    'limit',
     'value',
     'cash',
     'remaining',
@@ -142,7 +144,13 @@ export function openPositions(data: Data, now: string) {
     }))
 }
 const compare = new Intl.Collator('it', { sensitivity: 'base', numeric: true }).compare
-type Field = string | number | undefined
+export type Field = string | number | undefined
+// Rows without a value stay last in both directions.
+export function compareFields(x: Field, y: Field, desc = false) {
+  if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined)
+  const diff = typeof x === 'number' && typeof y === 'number' ? x - y : compare(String(x), String(y))
+  return desc ? -diff : diff
+}
 const positions = (ids?: string[]) => new Map(ids?.map((id, i) => [id, i]))
 
 // Account links use IDs so a rename keeps the chosen priority.
@@ -185,8 +193,8 @@ export function categoryOrder(items: Map<string, string>, custom?: string[]) {
   )
 }
 
-function nextDebits(data: Data, now: string) {
-  const due = new Map<string, string>()
+export function nextDebits(data: Data, now: string) {
+  const due = new Map<string, Bill>()
   const cards = new Set(data.cards.map((c) => c.id))
   const through = [...data.cards, ...data.moves.filter((m) => cards.has(m.account))].reduce(
     (end, item) => (item.start.slice(0, 7) > end ? item.start.slice(0, 7) : end),
@@ -194,7 +202,7 @@ function nextDebits(data: Data, now: string) {
   )
   for (const b of rawForecast(data, through).bills) {
     const first = due.get(b.card.id)
-    if (!b.paid && b.sum < 0 && b.date >= now && (!first || b.date < first)) due.set(b.card.id, b.date)
+    if (!b.paid && b.sum < 0 && b.date >= now && (!first || b.date < first.date)) due.set(b.card.id, b)
   }
   return due
 }
@@ -223,7 +231,7 @@ export function listOrder(data: Data, prefs: Preferences, now: string) {
       const rank = custom && positions(categoryOrder(labels.items, custom).map((x) => x.id))
       for (const [id, key] of labels.values)
         if (key && labels.items.has(key)) values.set(id, rank ? rank.get(key) : labels.items.get(key))
-    } else if (by === 'due') return nextDebits(data, now)
+    } else if (by === 'due') for (const [id, bill] of nextDebits(data, now)) values.set(id, bill.date)
     else if (group === 'accounts') {
       const row = current().rows[+now.slice(-2) - 1]
       for (const a of data.accounts)
@@ -239,8 +247,13 @@ export function listOrder(data: Data, prefs: Preferences, now: string) {
     } else if (group === 'cards') {
       const pending = pendingEntries(data, now)
       for (const c of data.cards) {
+        const { limit } = cardAt(c, now)
+        if (by === 'limit') {
+          values.set(c.id, limit)
+          continue
+        }
         const { outstanding } = cardUsage(c.id, pending, current().bills)
-        values.set(c.id, by === 'used' ? outstanding : cardAt(c, now).limit - outstanding)
+        values.set(c.id, by === 'used' ? outstanding : limit - outstanding)
       }
     } else if (group === 'portfolios' && data.invest) {
       if (by === 'cash') {
@@ -292,7 +305,7 @@ export function listOrder(data: Data, prefs: Preferences, now: string) {
     const rules = basic(pref.by)
       ? []
       : rulesOf(pref).map((rule) => ({
-          sign: rule.by === 'za' || descending(rule) ? -1 : 1,
+          desc: rule.by === 'za' || descending(rule),
           values: ['name', 'az', 'za'].includes(rule.by) ? names : column(group, rule),
         }))
     return (a: { id: string }, b: { id: string }) => {
@@ -300,13 +313,9 @@ export function listOrder(data: Data, prefs: Preferences, now: string) {
       if (pinned) return pinned
       if (pref.by === 'archive') return 0
       if (pref.by === 'manual') return (manual.get(a.id) ?? manual.size) - (manual.get(b.id) ?? manual.size)
-      for (const { sign, values } of rules) {
-        const x = values.get(a.id)
-        const y = values.get(b.id)
-        if (x === undefined && y === undefined) continue
-        if (x === undefined || y === undefined) return x === undefined ? 1 : -1
-        const diff = typeof x === 'number' && typeof y === 'number' ? x - y : compare(String(x), String(y))
-        if (diff) return sign * diff
+      for (const { desc, values } of rules) {
+        const diff = compareFields(values.get(a.id), values.get(b.id), desc)
+        if (diff) return diff
       }
       return compare(names.get(a.id) ?? '', names.get(b.id) ?? '')
     }

@@ -1,9 +1,9 @@
 import { BrandColor, brandStyle, defaultColor } from './BrandColor'
 import { liquidityWarnings, freeAt } from './liquidity'
 import { OrderControl, useAccountGrouping, useListOrder } from './ListOrderControl'
-import { cardUsage } from './listOrder'
+import { cardUsage, nextDebits } from './listOrder'
 import { accountOptions, accountTypes, accountSubtitle } from './accountOptions'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Check, Nfc, CreditCard, Landmark, Pencil, Plus, Scale, Wallet } from 'lucide-react'
 import type { Account, Bill, Card, Data, Move, Props } from './types'
 import {
@@ -22,7 +22,7 @@ import {
   today,
   uid,
 } from './model'
-import { DataTable, useView, ViewToggle, type Column } from './DataTable'
+import { DataTable, Pair, Pairs, useView, ViewToggle, type Column } from './DataTable'
 import { DefaultAccount } from './DefaultAccount'
 import { bankReference } from './reconcile'
 import { firstDebit, updateById, updateCardTerms } from './financeOps'
@@ -863,9 +863,10 @@ export function Wallets(props: Props) {
   const order = useListOrder()
   const all = cards ? order('cards', data.cards) : order('accounts', data.accounts)
   const visible = all.filter((a) => showArchived || !a.archived)
-  const [view, setView] = useView('accounts')
-  const table = !cards && view === 'table'
+  const [view, setView] = useView(cards ? 'cards' : 'accounts')
+  const table = view === 'table'
   const listed = visible.filter((a): a is Account => !('limit' in a))
+  const listedCards = visible.filter((a): a is Card => 'limit' in a)
   const groups = accountGroups(listed, useAccountGrouping())
   const final = plan.rows.at(-1)!
   const warningsFor = (a: Account) =>
@@ -923,6 +924,70 @@ export function Wallets(props: Props) {
       },
     },
   ]
+  const usage = new Map(data.cards.map((c) => [c.id, cardUsage(c.id, pending, current.bills)]))
+  const used = (c: Card) => usage.get(c.id)!.outstanding
+  const left = (c: Card) => cardAt(c, now).limit - used(c)
+  const debits = useMemo(
+    () => (cards && table ? nextDebits(data, now) : undefined),
+    [cards, table, data, now],
+  )
+  const cardTotal = (value: (c: Card) => number) => (
+    <span className="amount">{money(listedCards.reduce((sum, c) => sum + value(c), 0))}</span>
+  )
+  const cardColumns: Column<Card>[] = [
+    {
+      key: 'account',
+      label: 'Conto di addebito',
+      by: 'account',
+      level: 3,
+      cell: (c) => data.accounts.find((a) => a.id === cardAt(c, now).account)?.name,
+    },
+    {
+      key: 'used',
+      label: 'Utilizzato',
+      by: 'used',
+      level: 0,
+      num: true,
+      cell: (c) => <span className={left(c) < 0 ? 'amount negative' : 'amount'}>{money(used(c))}</span>,
+      total: cardTotal(used),
+    },
+    {
+      key: 'available',
+      label: 'Disponibile',
+      by: 'available',
+      level: 1,
+      num: true,
+      cell: (c) => figure(left(c)),
+      total: cardTotal(left),
+    },
+    {
+      key: 'limit',
+      label: 'Plafond',
+      by: 'limit',
+      level: 3,
+      num: true,
+      cell: (c) => <span className="amount">{money(cardAt(c, now).limit)}</span>,
+      total: cardTotal((c) => cardAt(c, now).limit),
+    },
+    {
+      key: 'due',
+      label: 'Prossimo addebito',
+      by: 'due',
+      level: 2,
+      num: true,
+      cell: (c) => {
+        const next = debits?.get(c.id)
+        if (!next) return '—'
+        return (
+          <>
+            {pretty(next.date)}
+            <br />
+            <small className="amount">{money(next.sum)}</small>
+          </>
+        )
+      },
+    },
+  ]
   function create() {
     if (cards && !firstBank) return go('accounts')
     const start = props.baselineDate ?? (month === now.slice(0, 7) ? now : month + '-01')
@@ -970,7 +1035,7 @@ export function Wallets(props: Props) {
     )
     if ('limit' in a) {
       const active = cardAt(a, now)
-      const { reserved, outstanding } = cardUsage(a.id, pending, current.bills)
+      const { reserved, outstanding } = usage.get(a.id)!
       const statements = next
         .filter(
           (b) =>
@@ -979,6 +1044,86 @@ export function Wallets(props: Props) {
         )
         .reverse()
       const bank = data.accounts.find((c) => c.id === active.account)
+      const waiting = !!reserved && (
+        <>
+          <div className="fin-between">
+            <span>Di cui in attesa</span>
+            <b className="amount">{money(reserved)}</b>
+          </div>
+          <div className="fin-between">
+            Contabilizzato da pagare <b className="amount">{money(outstanding - reserved)}</b>
+          </div>
+        </>
+      )
+      const changes = !!a.changes?.length && (
+        <details>
+          <summary>Storico e variazioni programmate</summary>
+          {[a, ...a.changes].map((t) => (
+            <p key={t.start}>
+              Dal {pretty(t.start)} · {data.accounts.find((x) => x.id === t.account)?.name} · chiusura{' '}
+              {t.close}, addebito {t.pay} ·{' '}
+              <span className="amount">
+                {money(t.limit)}
+                {t.stamp
+                  ? ' · bollo ' + money(t.stamp.amount) + ' oltre ' + money(t.stamp.threshold)
+                  : ' · senza bollo automatico'}
+              </span>
+            </p>
+          ))}
+        </details>
+      )
+      const bills = (
+        <div className="fin-stack">
+          <h3>Estratti conto</h3>
+          {!statements.length && <span className="muted">Nessun acquisto entro il {pretty(end)}.</span>}
+          <div className="fin-divider">
+            {statements.map((b) => (
+              <div className="fin-between" key={b.id}>
+                <span>
+                  <button className="fin-action" onClick={() => setBill(b)}>
+                    {b.lines.length || b.opening ? 'Chiusura' : 'Debito iniziale'} {pretty(b.close)}
+                  </button>
+                  <br />
+                  <small className="fin-sub">
+                    {b.paid
+                      ? 'Pagato'
+                      : !b.lines.length && !b.opening
+                        ? 'Da pagare'
+                        : b.close >= now
+                          ? 'In formazione'
+                          : 'Chiuso'}{' '}
+                    · Addebito {pretty(b.date)} · {data.accounts.find((x) => x.id === b.card.account)?.name}
+                  </small>
+                </span>
+                <button className="amount" onClick={() => setBill(b)}>
+                  {b.paid && <Check size={14} />}
+                  {money(b.sum)}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )
+      if (expanded)
+        return (
+          <div className="fin-stack">
+            <Pairs>
+              <Pair label="Chiusura">Il {active.close} del mese</Pair>
+              <Pair label="Addebito">Il {active.pay} del mese</Pair>
+              {active.stamp && (
+                <Pair label="Bollo sull’estratto conto">
+                  <span className="amount">
+                    {money(active.stamp.amount)} oltre {money(active.stamp.threshold)}
+                  </span>
+                </Pair>
+              )}
+            </Pairs>
+            {waiting}
+            {changes}
+            {action}
+            {bills}
+          </div>
+        )
       return (
         <section
           className="panel fin-stack fin-statement"
@@ -1004,17 +1149,7 @@ export function Wallets(props: Props) {
                 {money(outstanding)} / {money(active.limit)}
               </span>
             </div>
-            {!!reserved && (
-              <div className="fin-between">
-                <span>Di cui in attesa</span>
-                <b className="amount">{money(reserved)}</b>
-              </div>
-            )}
-            {!!reserved && (
-              <div className="fin-between">
-                Contabilizzato da pagare <b className="amount">{money(outstanding - reserved)}</b>
-              </div>
-            )}
+            {waiting}
             <div className="fin-meter">
               <div
                 style={{
@@ -1037,55 +1172,10 @@ export function Wallets(props: Props) {
               )}
               {a.archived ? ' · Archiviata' : ''}
             </div>
-            {!!a.changes?.length && (
-              <details>
-                <summary>Storico e variazioni programmate</summary>
-                {[a, ...a.changes].map((t) => (
-                  <p key={t.start}>
-                    Dal {pretty(t.start)} · {data.accounts.find((x) => x.id === t.account)?.name} · chiusura{' '}
-                    {t.close}, addebito {t.pay} ·{' '}
-                    <span className="amount">
-                      {money(t.limit)}
-                      {t.stamp
-                        ? ' · bollo ' + money(t.stamp.amount) + ' oltre ' + money(t.stamp.threshold)
-                        : ' · senza bollo automatico'}
-                    </span>
-                  </p>
-                ))}
-              </details>
-            )}
+            {changes}
             {action}
           </div>
-          <div className="fin-stack">
-            <h3>Estratti conto</h3>
-            {!statements.length && <span className="muted">Nessun acquisto entro il {pretty(end)}.</span>}
-            <div className="fin-divider">
-              {statements.map((b) => (
-                <div className="fin-between" key={b.id}>
-                  <span>
-                    <button className="fin-action" onClick={() => setBill(b)}>
-                      {b.lines.length || b.opening ? 'Chiusura' : 'Debito iniziale'} {pretty(b.close)}
-                    </button>
-                    <br />
-                    <small className="fin-sub">
-                      {b.paid
-                        ? 'Pagato'
-                        : !b.lines.length && !b.opening
-                          ? 'Da pagare'
-                          : b.close >= now
-                            ? 'In formazione'
-                            : 'Chiuso'}{' '}
-                      · Addebito {pretty(b.date)} · {data.accounts.find((x) => x.id === b.card.account)?.name}
-                    </small>
-                  </span>
-                  <button className="amount" onClick={() => setBill(b)}>
-                    {b.paid && <Check size={14} />}
-                    {money(b.sum)}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
+          {bills}
         </section>
       )
     }
@@ -1240,7 +1330,7 @@ export function Wallets(props: Props) {
         <Month month={month} setMonth={setMonth} />
         <div className="fin-row">
           <OrderControl group={cards ? 'cards' : 'accounts'} items={cards ? data.cards : data.accounts} />
-          {!cards && !!visible.length && <ViewToggle view={view} change={setView} />}
+          {!!visible.length && <ViewToggle view={view} change={setView} />}
           {all.some((a) => a.archived) && (
             <label className="fin-check">
               <input type="checkbox" checked={showArchived} onChange={(e) => setArchived(e.target.checked)} />
@@ -1266,7 +1356,30 @@ export function Wallets(props: Props) {
           </p>
         </div>
       )}
-      {table ? (
+      {table && cards ? (
+        !!listedCards.length && (
+          <section className="panel table-panel">
+            <DataTable
+              label="Carte di credito"
+              group="cards"
+              name="Carta"
+              sub={(c) => (
+                <small>
+                  {c.circuit}
+                  {c.last4 && <span className="amount"> •••• {c.last4}</span>}
+                  {c.archived && ' · Archiviata'}
+                </small>
+              )}
+              columns={cardColumns}
+              rows={listedCards}
+              footer="Totale"
+              details={(c) => render(c, true)}
+              focusId={props.focusAccount}
+              focusRef={target}
+            />
+          </section>
+        )
+      ) : table ? (
         !!listed.length && (
           <section className="panel table-panel">
             <DataTable

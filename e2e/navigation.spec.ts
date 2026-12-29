@@ -7,7 +7,7 @@ const date = '2026-08-15'
 const sections = groups.flatMap((g) => g.sections)
 
 test('ogni collegamento precedente apre la pagina nella sua sezione', async ({ page, archive }) => {
-  expect(new Set(pages.map((p) => p.id)).size).toBe(41)
+  expect(new Set(pages.map((p) => p.id)).size).toBe(42)
   expect(sections).toHaveLength(10)
   await page.setViewportSize({ width: 1440, height: 900 })
   await archive.write(demo('2026-08'))

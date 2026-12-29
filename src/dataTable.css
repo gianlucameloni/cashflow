@@ -25,9 +25,11 @@
 .data-table {
   container-type: inline-size;
   font-size: 14px;
+  /* Some panels break words anywhere, which would split dates in narrow cells. */
+  overflow-wrap: break-word;
   --edge: 20px;
 }
-.panel:not(.table-panel) > .data-table {
+.panel:not(.table-panel) .data-table {
   --edge: 0px;
 }
 .data-table tbody th {
@@ -140,7 +142,7 @@
 }
 .data-table .hidden-columns,
 .data-table .when-hidden-1,
-.data-table tbody th small.when-hidden-3,
+.data-table tbody th small:is(.when-hidden-2, .when-hidden-3),
 .data-pairs > .when-hidden-2,
 .data-pairs > .when-hidden-3 {
   display: none;
@@ -165,6 +167,9 @@
   }
   .data-table .level-2 {
     display: none;
+  }
+  .data-table tbody th small.when-hidden-2 {
+    display: block;
   }
   .data-pairs > .when-hidden-2 {
     display: flex;
