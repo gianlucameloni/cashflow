@@ -465,7 +465,8 @@ th {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
-.private :is(.amount, .chart, td, input[type='number'], .cf-meter, progress) {
+/* Data tables mark their amounts, so names, dates and states stay readable. */
+.private :is(.amount, .chart, td:not(.data-table td), input[type='number'], .cf-meter, progress) {
   filter: blur(7px);
   user-select: none;
 }

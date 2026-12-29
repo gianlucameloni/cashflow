@@ -1,7 +1,8 @@
 import { expect, it, vi, afterEach } from 'vitest'
 import { blank } from '../src/data'
 import { emptyInvest, type Instrument } from '../src/invest'
-import { listOrder, readPreferences } from '../src/listOrder'
+import { listOrder, openPositions, readPreferences, type Preference } from '../src/listOrder'
+import { lockedToday, lockStatus } from '../src/yields'
 import type { Data } from '../src/types'
 import type { Lock } from '../src/yieldTypes'
 
@@ -244,4 +245,55 @@ it('la liquidità broker esclude il conto corrente e i portafogli condivisi segu
   const d: Data = { ...blank(), accounts: [accounts[0], { ...accounts[1], kind: 'broker' }], invest }
   const order = listOrder(d, { portfolios: { by: 'cash', then: [{ by: 'name', desc: true }] } }, now)
   expect(ids(order('portfolios', invest.portfolios))).toEqual(['r', 'q', 'p'])
+})
+
+it('ordina le posizioni per portafoglio e risultato, senza quotazione in fondo', () => {
+  const security = (id: string, ticker: string): Instrument => ({
+    id,
+    name: ticker,
+    ticker,
+    market: 'XMIL',
+    assetClass: 'Azionario',
+    isin: 'IE00B4L5Y983',
+    region: 'Mondo',
+    provider: 'manual',
+    symbol: ticker,
+  })
+  const invest = emptyInvest()
+  invest.instruments = [security('i', 'ZZ'), security('j', 'AA'), security('k', 'MM')]
+  invest.portfolios = [
+    { id: 'p', name: 'Zeta', account: 'a' },
+    { id: 'q', name: 'Alfa', account: 'b' },
+  ]
+  const buy = { kind: 'opening' as const, quantity: 2, price: 50, date: start, tax: 0, fees: 0 }
+  invest.trades = [
+    { ...buy, id: '1', portfolio: 'p', instrument: 'i' },
+    { ...buy, id: '2', portfolio: 'q', instrument: 'i' },
+    { ...buy, id: '3', portfolio: 'p', instrument: 'j' },
+    { ...buy, id: '4', portfolio: 'p', instrument: 'k', quantity: 1 },
+  ]
+  invest.quotes = [
+    { instrument: 'i', date: start, price: 60, source: 'manual' },
+    { instrument: 'k', date: start, price: 40, source: 'manual' },
+  ]
+  const data = { ...blank(), accounts, invest }
+  const held = openPositions(data, now)
+  const sorted = (pref: Preference) => ids(listOrder(data, { positions: pref }, now)('positions', held))
+  expect(sorted({ by: 'gain' })).toEqual(['p:i', 'q:i', 'p:k', 'p:j'])
+  expect(sorted({ by: 'gain', desc: false })).toEqual(['p:k', 'p:i', 'q:i', 'p:j'])
+  expect(sorted({ by: 'portfolio' })[0]).toBe('q:i')
+  expect(sorted({ by: 'name', pins: ['p:k'] })).toEqual(['p:k', 'p:j', 'p:i', 'q:i'])
+})
+
+it('stato e capitale residuo distinguono vincoli futuri, scaduti e svincolati', () => {
+  const out = { ...lock, release: 'full' as const, exits: [{ date: '2026-01-05', value: lock.value }] }
+  const future = { ...lock, start: '2026-02-01' }
+  const past = { ...lock, start: '2025-01-01', end: '2026-01-10' }
+  expect([lock, out, future, past].map((l) => lockStatus(l, now))).toEqual([
+    'Attivo',
+    'Svincolato',
+    'In programma',
+    'Scaduto',
+  ])
+  expect([lock, out, future, past].map((l) => lockedToday(l, now))).toEqual([350000, 0, undefined, 0])
 })

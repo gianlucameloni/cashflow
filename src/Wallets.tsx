@@ -22,6 +22,7 @@ import {
   today,
   uid,
 } from './model'
+import { DataTable, useView, ViewToggle, type Column } from './DataTable'
 import { DefaultAccount } from './DefaultAccount'
 import { bankReference } from './reconcile'
 import { firstDebit, updateById, updateCardTerms } from './financeOps'
@@ -770,6 +771,40 @@ const groupNames = {
   pinned: 'In evidenza',
 }
 
+// Groups follow the current order, so pinned accounts come first with their own subtotal.
+function accountGroups(items: (Account | Card)[], pins?: Set<string>) {
+  if (!pins || !items.length || 'limit' in items[0]) return
+  const groups = new Map<keyof typeof groupNames, Account[]>()
+  for (const a of items) {
+    if ('limit' in a) continue
+    const key = pins.has(a.id) ? 'pinned' : (a.kind ?? 'current')
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key)!.push(a)
+  }
+  return groups
+}
+function GroupTitle({
+  name,
+  list,
+  balances,
+}: {
+  name: keyof typeof groupNames
+  list: Account[]
+  balances: Record<string, number>
+}) {
+  return (
+    <>
+      <span>
+        {groupNames[name]} <span className="badge">{list.length}</span>
+      </span>
+      <span className="wallet-total">
+        Saldo contabile oggi{' '}
+        <strong className="amount">{money(list.reduce((sum, a) => sum + (balances[a.id] ?? 0), 0))}</strong>
+      </span>
+    </>
+  )
+}
+
 function WalletGrid({
   items,
   balances,
@@ -779,32 +814,16 @@ function WalletGrid({
   balances: Record<string, number>
   children: (item: Account | Card) => ReactNode
 }) {
-  const pins = useAccountGrouping()
-  if (!pins || !items.length || 'limit' in items[0])
-    return <div className="fin-bank-grid">{items.map(children)}</div>
-  const groups = new Map<keyof typeof groupNames, Account[]>()
-  for (const a of items) {
-    if ('limit' in a) continue
-    const key = pins.has(a.id) ? 'pinned' : (a.kind ?? 'current')
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key)!.push(a)
-  }
+  const groups = accountGroups(items, useAccountGrouping())
+  if (!groups) return <div className="fin-bank-grid">{items.map((a) => children(a))}</div>
   return (
     <>
       {Array.from(groups, ([key, list]) => (
         <details key={key} className="wallet-group" open>
           <summary>
-            <span>
-              {groupNames[key]} <span className="badge">{list.length}</span>
-            </span>
-            <span className="wallet-total">
-              Saldo contabile oggi{' '}
-              <strong className="amount">
-                {money(list.reduce((sum, a) => sum + (balances[a.id] ?? 0), 0))}
-              </strong>
-            </span>
+            <GroupTitle name={key} list={list} balances={balances} />
           </summary>
-          <div className="fin-bank-grid">{list.map(children)}</div>
+          <div className="fin-bank-grid">{list.map((a) => children(a))}</div>
         </details>
       ))}
     </>
@@ -844,6 +863,66 @@ export function Wallets(props: Props) {
   const order = useListOrder()
   const all = cards ? order('cards', data.cards) : order('accounts', data.accounts)
   const visible = all.filter((a) => showArchived || !a.archived)
+  const [view, setView] = useView('accounts')
+  const table = !cards && view === 'table'
+  const listed = visible.filter((a): a is Account => !('limit' in a))
+  const groups = accountGroups(listed, useAccountGrouping())
+  const final = plan.rows.at(-1)!
+  const warningsFor = (a: Account) =>
+    liquidityWarnings(
+      a,
+      plan.rows.filter((r) => r.date >= now || end < now),
+    )
+  const partialStamp = (a: Account) =>
+    plan.rows
+      .flatMap((r) => r.events)
+      .find((e) => e.account === a.id && e.yieldEvent?.stampParts?.some((p) => p.unconfirmed))
+  const total = (value: (a: Account) => number) => (
+    <span className="amount">{money(listed.reduce((sum, a) => sum + (value(a) ?? 0), 0))}</span>
+  )
+  const figure = (n: number) => <span className={n < 0 ? 'amount negative' : 'amount'}>{money(n)}</span>
+  const columns: Column<Account>[] = [
+    {
+      key: 'balance',
+      label: 'Saldo contabile',
+      by: 'balance',
+      level: 0,
+      num: true,
+      cell: (a) => figure(actual.balances[a.id] ?? 0),
+      total: total((a) => actual.balances[a.id]),
+    },
+    {
+      key: 'free',
+      label: 'Di cui liberi',
+      by: 'free',
+      level: 2,
+      num: true,
+      cell: (a) => figure(freeAt(actual, a.id) ?? 0),
+      total: total((a) => freeAt(actual, a.id)),
+    },
+    {
+      key: 'final',
+      label: 'Previsto al ' + pretty(end),
+      level: 2,
+      num: true,
+      cell: (a) => figure(final.balances[a.id] ?? 0),
+      total: total((a) => final.balances[a.id]),
+    },
+    {
+      key: 'alerts',
+      label: 'Avvisi',
+      level: 1,
+      cell: (a) => {
+        const warnings = warningsFor(a)
+        const text = warnings.some((w) => w.shortfall)
+          ? 'Liquidità insufficiente'
+          : warnings.length
+            ? 'Sotto soglia'
+            : partialStamp(a) && 'Bollo da verificare'
+        return text ? <span className="badge wallet-alert">{text}</span> : <small>Nessuno</small>
+      },
+    },
+  ]
   function create() {
     if (cards && !firstBank) return go('accounts')
     const start = props.baselineDate ?? (month === now.slice(0, 7) ? now : month + '-01')
@@ -861,12 +940,307 @@ export function Wallets(props: Props) {
         : { ...base, value: 0, kind: 'current' },
     )
   }
+  const render = (a: Account | Card, expanded = false) => {
+    const subtitle =
+      'limit' in a ? '' : [accountSubtitle(a), a.archived && 'Archiviato'].filter(Boolean).join(' · ')
+    const linked = data.cards.filter((c) => cardAt(c, now).account === a.id)
+    const events = plan.rows.flatMap((r) => r.events.filter((e) => e.account === a.id))
+    const editButton = (
+      <button className="icon" aria-label={'Modifica ' + a.name} title="Modifica" onClick={() => setEdit(a)}>
+        <Pencil size={16} />
+      </button>
+    )
+    const action = (
+      <div className="fin-row">
+        {!a.archived && (
+          <button onClick={() => setSource(a.id)}>
+            <Plus size={15} />
+            Movimento
+          </button>
+        )}
+        {!('limit' in a) && a.start <= now && (
+          <button onClick={() => setCheck(a)}>
+            <Scale size={15} />
+            Rettifica saldo…
+          </button>
+        )}
+        {('limit' in a || expanded) && editButton}
+        {!a.archived && !props.baselineDate && <DefaultAccount {...props} item={a} />}
+      </div>
+    )
+    if ('limit' in a) {
+      const active = cardAt(a, now)
+      const { reserved, outstanding } = cardUsage(a.id, pending, current.bills)
+      const statements = next
+        .filter(
+          (b) =>
+            b.card.id === a.id &&
+            ((b.opening && b.card.start <= end) || b.close <= end || b.lines.some((l) => l.date <= end)),
+        )
+        .reverse()
+      const bank = data.accounts.find((c) => c.id === active.account)
+      return (
+        <section
+          className="panel fin-stack fin-statement"
+          key={a.id}
+          tabIndex={-1}
+          ref={a.id === props.focusAccount ? target : undefined}
+        >
+          <div className="fin-stack">
+            <div className="fin-personal-card" style={brandStyle(a.color)}>
+              <div className="fin-between">
+                <strong className="fin-truncate">{a.name}</strong>
+                <Nfc size={23} />
+              </div>
+              <span className="fin-card-chip" />
+              <div className="fin-between">
+                <span className="fin-four amount">•••• •••• •••• {a.last4 || '••••'}</span>
+                <strong>{a.circuit}</strong>
+              </div>
+            </div>
+            <div className="fin-between">
+              <strong>Plafond utilizzato oggi</strong>
+              <span className={'amount ' + (outstanding > active.limit ? 'negative' : '')}>
+                {money(outstanding)} / {money(active.limit)}
+              </span>
+            </div>
+            {!!reserved && (
+              <div className="fin-between">
+                <span>Di cui in attesa</span>
+                <b className="amount">{money(reserved)}</b>
+              </div>
+            )}
+            {!!reserved && (
+              <div className="fin-between">
+                Contabilizzato da pagare <b className="amount">{money(outstanding - reserved)}</b>
+              </div>
+            )}
+            <div className="fin-meter">
+              <div
+                style={{
+                  width: Math.max(0, Math.min(100, (outstanding / active.limit) * 100)) + '%',
+                  background: outstanding > active.limit ? 'var(--red)' : (a.color ?? 'var(--accent)'),
+                }}
+              />
+            </div>
+            <div className="fin-between">
+              <span>Disponibile</span>
+              <strong className="amount">{money(active.limit - outstanding)}</strong>
+            </div>
+            <div className="fin-sub">
+              {bank?.name} · Chiusura il {active.close} · Addebito il {active.pay}
+              {active.stamp && (
+                <span className="amount">
+                  {' '}
+                  · Bollo {money(active.stamp.amount)} oltre {money(active.stamp.threshold)}
+                </span>
+              )}
+              {a.archived ? ' · Archiviata' : ''}
+            </div>
+            {!!a.changes?.length && (
+              <details>
+                <summary>Storico e variazioni programmate</summary>
+                {[a, ...a.changes].map((t) => (
+                  <p key={t.start}>
+                    Dal {pretty(t.start)} · {data.accounts.find((x) => x.id === t.account)?.name} · chiusura{' '}
+                    {t.close}, addebito {t.pay} ·{' '}
+                    <span className="amount">
+                      {money(t.limit)}
+                      {t.stamp
+                        ? ' · bollo ' + money(t.stamp.amount) + ' oltre ' + money(t.stamp.threshold)
+                        : ' · senza bollo automatico'}
+                    </span>
+                  </p>
+                ))}
+              </details>
+            )}
+            {action}
+          </div>
+          <div className="fin-stack">
+            <h3>Estratti conto</h3>
+            {!statements.length && <span className="muted">Nessun acquisto entro il {pretty(end)}.</span>}
+            <div className="fin-divider">
+              {statements.map((b) => (
+                <div className="fin-between" key={b.id}>
+                  <span>
+                    <button className="fin-action" onClick={() => setBill(b)}>
+                      {b.lines.length || b.opening ? 'Chiusura' : 'Debito iniziale'} {pretty(b.close)}
+                    </button>
+                    <br />
+                    <small className="fin-sub">
+                      {b.paid
+                        ? 'Pagato'
+                        : !b.lines.length && !b.opening
+                          ? 'Da pagare'
+                          : b.close >= now
+                            ? 'In formazione'
+                            : 'Chiuso'}{' '}
+                      · Addebito {pretty(b.date)} · {data.accounts.find((x) => x.id === b.card.account)?.name}
+                    </small>
+                  </span>
+                  <button className="amount" onClick={() => setBill(b)}>
+                    {b.paid && <Check size={14} />}
+                    {money(b.sum)}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )
+    }
+    const balance = actual.balances[a.id]
+    const holds = actual.pending?.[a.id]
+    const warnings = warningsFor(a)
+    const partial = partialStamp(a)
+    const options = accountOptions(data, a)
+    const reserved = holds && (
+      <>
+        <div className="fin-between">
+          Saldo contabile <b className="amount">{money(balance)}</b>
+        </div>
+        <div className="fin-between">
+          Uscite in attesa <b className="amount">{money(-holds.outgoing)}</b>
+        </div>
+        <div className="fin-between">
+          Entrate in attesa <b className="amount">{money(holds.incoming)}</b>
+        </div>
+        <button onClick={() => go('moves', '@pending')}>Tutte le operazioni in attesa</button>
+      </>
+    )
+    const notes = (
+      <>
+        {freeAt(final, a.id) !== final.balances[a.id] && (
+          <div className="fin-between">
+            <span>Liquidità libera prevista</span>
+            <strong className="amount">{money(freeAt(final, a.id))}</strong>
+          </div>
+        )}
+        {(options.rates || options.locks || data.duties?.some((d) => d.account === a.id)) && (
+          <div className="fin-row">
+            {(options.rates || data.duties?.some((d) => d.account === a.id)) && (
+              <button onClick={() => go('rates', a.id)}>Tassi e costi</button>
+            )}
+            {options.locks && <button onClick={() => go('locks', a.id)}>Vincoli</button>}
+          </div>
+        )}
+        {partial && (
+          <div className="alert">
+            Il bollo del {pretty(partial.date)} copre solo parte del periodo. Verifica il primo periodo in
+            Tassi e costi.
+          </div>
+        )}
+        {warnings.map((w) => (
+          <div key={w.date} className={w.shortfall ? 'alert' : 'negative'}>
+            {w.shortfall ? (
+              <>
+                <strong>Liquidità insufficiente il {pretty(w.date)}</strong>
+                <div>
+                  Mancano <b className="amount">{money(-w.free)}</b>
+                  {w.detail && ' · ' + w.detail}
+                </div>
+              </>
+            ) : (
+              <>
+                Sotto soglia il {pretty(w.date)} · <span className="amount">{money(w.free)}</span>
+              </>
+            )}
+          </div>
+        ))}
+        {!!linked.length && <span className="fin-sub">Carte · {linked.map((c) => c.name).join(', ')}</span>}
+        {action}
+        <hr className="fin-rule" />
+        <details>
+          <summary>Movimenti del mese ({events.length})</summary>
+          <div className="fin-divider">
+            {events.map((event, i) => (
+              <div className="fin-between" key={i}>
+                <span>
+                  {event.name}
+                  <br />
+                  <small className="fin-sub">{pretty(event.date)}</small>
+                </span>
+                <strong
+                  className={'amount ' + (event.sum > 0 ? 'positive' : event.sum < 0 ? 'negative' : '')}
+                >
+                  {money(event.sum || event.yieldEvent?.sum || 0)}
+                </strong>
+              </div>
+            ))}
+          </div>
+        </details>
+      </>
+    )
+    if (expanded)
+      return (
+        <div className="fin-stack">
+          {reserved}
+          {notes}
+        </div>
+      )
+    return (
+      <section
+        className="panel fin-stack fin-account"
+        key={a.id}
+        tabIndex={-1}
+        ref={a.id === props.focusAccount ? target : undefined}
+      >
+        <div className="fin-row fin-nowrap">
+          <div className="fin-bank-icon" style={brandStyle(a.color)}>
+            {a.kind === 'cash' ? <Wallet size={20} /> : <Landmark size={20} />}
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div className="fin-row fin-nowrap fin-tight fin-account-title">
+              <h3 className="fin-truncate" title={a.name}>
+                {a.name}
+              </h3>
+              {editButton}
+            </div>
+            {subtitle && <span className="fin-sub">{subtitle}</span>}
+          </div>
+        </div>
+        <div>
+          <div className="fin-sub fin-balance-label">
+            {a.kind === 'broker' ? (
+              <>
+                {holds ? 'Liquidità disponibile stimata presso il broker' : 'Liquidità presso il broker'}
+                <HelpTip label="Liquidità presso il broker">
+                  Qui vedi il denaro sul conto del broker. In Portafogli trovi anche il valore dei titoli. Nel
+                  patrimonio la liquidità è conteggiata una sola volta.
+                </HelpTip>
+              </>
+            ) : holds ? (
+              'Disponibile stimato'
+            ) : (
+              'Saldo attuale'
+            )}
+          </div>
+          <strong className="amount fin-money" style={{ fontSize: '1.85em' }}>
+            {money(holds ? actual.free![a.id] : balance)}
+          </strong>
+        </div>
+        {reserved}
+        {actual.locked?.[a.id] && !holds ? (
+          <div className="fin-between">
+            <span>Di cui liberi</span>
+            <strong className="amount">{money(actual.free![a.id])}</strong>
+          </div>
+        ) : null}
+        <div className="fin-between">
+          <span>Previsto al {pretty(end)}</span>
+          <strong className="amount">{money(final.balances[a.id])}</strong>
+        </div>
+        {notes}
+      </section>
+    )
+  }
   return (
     <div className="fin-stack">
       <div className="fin-between">
         <Month month={month} setMonth={setMonth} />
         <div className="fin-row">
           <OrderControl group={cards ? 'cards' : 'accounts'} items={cards ? data.cards : data.accounts} />
+          {!cards && !!visible.length && <ViewToggle view={view} change={setView} />}
           {all.some((a) => a.archived) && (
             <label className="fin-check">
               <input type="checkbox" checked={showArchived} onChange={(e) => setArchived(e.target.checked)} />
@@ -892,307 +1266,42 @@ export function Wallets(props: Props) {
           </p>
         </div>
       )}
-      <WalletGrid items={visible} balances={actual.balances}>
-        {(a) => {
-          const subtitle =
-            'limit' in a ? '' : [accountSubtitle(a), a.archived && 'Archiviato'].filter(Boolean).join(' · ')
-          const linked = data.cards.filter((c) => cardAt(c, now).account === a.id)
-          const events = plan.rows.flatMap((r) => r.events.filter((e) => e.account === a.id))
-          const editButton = (
-            <button
-              className="icon"
-              aria-label={'Modifica ' + a.name}
-              title="Modifica"
-              onClick={() => setEdit(a)}
-            >
-              <Pencil size={16} />
-            </button>
-          )
-          const action = (
-            <div className="fin-row">
-              {!a.archived && (
-                <button onClick={() => setSource(a.id)}>
-                  <Plus size={15} />
-                  Movimento
-                </button>
+      {table ? (
+        !!listed.length && (
+          <section className="panel table-panel">
+            <DataTable
+              label="Conti"
+              group="accounts"
+              name="Conto"
+              sub={(a) => (
+                <small>{[accountSubtitle(a), a.archived && 'Archiviato'].filter(Boolean).join(' · ')}</small>
               )}
-              {!('limit' in a) && a.start <= now && (
-                <button onClick={() => setCheck(a)}>
-                  <Scale size={15} />
-                  Rettifica saldo…
-                </button>
-              )}
-              {'limit' in a && editButton}
-              {!a.archived && !props.baselineDate && <DefaultAccount {...props} item={a} />}
-            </div>
-          )
-          if ('limit' in a) {
-            const active = cardAt(a, now)
-            const { reserved, outstanding } = cardUsage(a.id, pending, current.bills)
-            const statements = next
-              .filter(
-                (b) =>
-                  b.card.id === a.id &&
-                  ((b.opening && b.card.start <= end) ||
-                    b.close <= end ||
-                    b.lines.some((l) => l.date <= end)),
-              )
-              .reverse()
-            const bank = data.accounts.find((c) => c.id === active.account)
-            return (
-              <section
-                className="panel fin-stack fin-statement"
-                key={a.id}
-                tabIndex={-1}
-                ref={a.id === props.focusAccount ? target : undefined}
-              >
-                <div className="fin-stack">
-                  <div className="fin-personal-card" style={brandStyle(a.color)}>
+              columns={columns}
+              rows={listed}
+              groups={
+                groups &&
+                Array.from(groups, ([key, list]) => ({
+                  key,
+                  title: (
                     <div className="fin-between">
-                      <strong className="fin-truncate">{a.name}</strong>
-                      <Nfc size={23} />
+                      <GroupTitle name={key} list={list} balances={actual.balances} />
                     </div>
-                    <span className="fin-card-chip" />
-                    <div className="fin-between">
-                      <span className="fin-four amount">•••• •••• •••• {a.last4 || '••••'}</span>
-                      <strong>{a.circuit}</strong>
-                    </div>
-                  </div>
-                  <div className="fin-between">
-                    <strong>Plafond utilizzato oggi</strong>
-                    <span className={'amount ' + (outstanding > active.limit ? 'negative' : '')}>
-                      {money(outstanding)} / {money(active.limit)}
-                    </span>
-                  </div>
-                  {!!reserved && (
-                    <div className="fin-between">
-                      <span>Di cui in attesa</span>
-                      <b className="amount">{money(reserved)}</b>
-                    </div>
-                  )}
-                  {!!reserved && (
-                    <div className="fin-between">
-                      Contabilizzato da pagare <b className="amount">{money(outstanding - reserved)}</b>
-                    </div>
-                  )}
-                  <div className="fin-meter">
-                    <div
-                      style={{
-                        width: Math.max(0, Math.min(100, (outstanding / active.limit) * 100)) + '%',
-                        background: outstanding > active.limit ? 'var(--red)' : (a.color ?? 'var(--accent)'),
-                      }}
-                    />
-                  </div>
-                  <div className="fin-between">
-                    <span>Disponibile</span>
-                    <strong className="amount">{money(active.limit - outstanding)}</strong>
-                  </div>
-                  <div className="fin-sub">
-                    {bank?.name} · Chiusura il {active.close} · Addebito il {active.pay}
-                    {active.stamp && (
-                      <span className="amount">
-                        {' '}
-                        · Bollo {money(active.stamp.amount)} oltre {money(active.stamp.threshold)}
-                      </span>
-                    )}
-                    {a.archived ? ' · Archiviata' : ''}
-                  </div>
-                  {!!a.changes?.length && (
-                    <details>
-                      <summary>Storico e variazioni programmate</summary>
-                      {[a, ...a.changes].map((t) => (
-                        <p key={t.start}>
-                          Dal {pretty(t.start)} · {data.accounts.find((x) => x.id === t.account)?.name} ·
-                          chiusura {t.close}, addebito {t.pay} ·{' '}
-                          <span className="amount">
-                            {money(t.limit)}
-                            {t.stamp
-                              ? ' · bollo ' + money(t.stamp.amount) + ' oltre ' + money(t.stamp.threshold)
-                              : ' · senza bollo automatico'}
-                          </span>
-                        </p>
-                      ))}
-                    </details>
-                  )}
-                  {action}
-                </div>
-                <div className="fin-stack">
-                  <h3>Estratti conto</h3>
-                  {!statements.length && (
-                    <span className="muted">Nessun acquisto entro il {pretty(end)}.</span>
-                  )}
-                  <div className="fin-divider">
-                    {statements.map((b) => (
-                      <div className="fin-between" key={b.id}>
-                        <span>
-                          <button className="fin-action" onClick={() => setBill(b)}>
-                            {b.lines.length || b.opening ? 'Chiusura' : 'Debito iniziale'} {pretty(b.close)}
-                          </button>
-                          <br />
-                          <small className="fin-sub">
-                            {b.paid
-                              ? 'Pagato'
-                              : !b.lines.length && !b.opening
-                                ? 'Da pagare'
-                                : b.close >= now
-                                  ? 'In formazione'
-                                  : 'Chiuso'}{' '}
-                            · Addebito {pretty(b.date)} ·{' '}
-                            {data.accounts.find((x) => x.id === b.card.account)?.name}
-                          </small>
-                        </span>
-                        <button className="amount" onClick={() => setBill(b)}>
-                          {b.paid && <Check size={14} />}
-                          {money(b.sum)}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </section>
-            )
-          }
-          const balance = actual.balances[a.id]
-          const holds = actual.pending?.[a.id]
-          const warnings = liquidityWarnings(
-            a,
-            plan.rows.filter((r) => r.date >= now || end < now),
-          )
-          const final = plan.rows.at(-1)!
-          const partial = events.find((e) => e.yieldEvent?.stampParts?.some((p) => p.unconfirmed))
-          const options = accountOptions(data, a)
-          return (
-            <section
-              className="panel fin-stack fin-account"
-              key={a.id}
-              tabIndex={-1}
-              ref={a.id === props.focusAccount ? target : undefined}
-            >
-              <div className="fin-row fin-nowrap">
-                <div className="fin-bank-icon" style={brandStyle(a.color)}>
-                  {a.kind === 'cash' ? <Wallet size={20} /> : <Landmark size={20} />}
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div className="fin-row fin-nowrap fin-tight fin-account-title">
-                    <h3 className="fin-truncate" title={a.name}>
-                      {a.name}
-                    </h3>
-                    {editButton}
-                  </div>
-                  {subtitle && <span className="fin-sub">{subtitle}</span>}
-                </div>
-              </div>
-              <div>
-                <div className="fin-sub fin-balance-label">
-                  {a.kind === 'broker' ? (
-                    <>
-                      {holds
-                        ? 'Liquidità disponibile stimata presso il broker'
-                        : 'Liquidità presso il broker'}
-                      <HelpTip label="Liquidità presso il broker">
-                        Qui vedi il denaro sul conto del broker. In Portafogli trovi anche il valore dei
-                        titoli. Nel patrimonio la liquidità è conteggiata una sola volta.
-                      </HelpTip>
-                    </>
-                  ) : holds ? (
-                    'Disponibile stimato'
-                  ) : (
-                    'Saldo attuale'
-                  )}
-                </div>
-                <strong className="amount fin-money" style={{ fontSize: '1.85em' }}>
-                  {money(holds ? actual.free![a.id] : balance)}
-                </strong>
-              </div>
-              {holds && (
-                <>
-                  <div className="fin-between">
-                    Saldo contabile <b className="amount">{money(balance)}</b>
-                  </div>
-                  <div className="fin-between">
-                    Uscite in attesa <b className="amount">{money(-holds.outgoing)}</b>
-                  </div>
-                  <div className="fin-between">
-                    Entrate in attesa <b className="amount">{money(holds.incoming)}</b>
-                  </div>
-                  <button onClick={() => go('moves', '@pending')}>Tutte le operazioni in attesa</button>
-                </>
-              )}
-              {actual.locked?.[a.id] && !holds ? (
-                <div className="fin-between">
-                  <span>Di cui liberi</span>
-                  <strong className="amount">{money(actual.free![a.id])}</strong>
-                </div>
-              ) : null}
-              <div className="fin-between">
-                <span>Previsto al {pretty(end)}</span>
-                <strong className="amount">{money(final.balances[a.id])}</strong>
-              </div>
-              {freeAt(final, a.id) !== final.balances[a.id] && (
-                <div className="fin-between">
-                  <span>Liquidità libera prevista</span>
-                  <strong className="amount">{money(freeAt(final, a.id))}</strong>
-                </div>
-              )}
-              {(options.rates || options.locks || data.duties?.some((d) => d.account === a.id)) && (
-                <div className="fin-row">
-                  {(options.rates || data.duties?.some((d) => d.account === a.id)) && (
-                    <button onClick={() => go('rates', a.id)}>Tassi e costi</button>
-                  )}
-                  {options.locks && <button onClick={() => go('locks', a.id)}>Vincoli</button>}
-                </div>
-              )}
-              {partial && (
-                <div className="alert">
-                  Il bollo del {pretty(partial.date)} copre solo parte del periodo. Verifica il primo periodo
-                  in Tassi e costi.
-                </div>
-              )}
-              {warnings.map((w) => (
-                <div key={w.date} className={w.shortfall ? 'alert' : 'negative'}>
-                  {w.shortfall ? (
-                    <>
-                      <strong>Liquidità insufficiente il {pretty(w.date)}</strong>
-                      <div>
-                        Mancano <b className="amount">{money(-w.free)}</b>
-                        {w.detail && ' · ' + w.detail}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      Sotto soglia il {pretty(w.date)} · <span className="amount">{money(w.free)}</span>
-                    </>
-                  )}
-                </div>
-              ))}
-              {!!linked.length && (
-                <span className="fin-sub">Carte · {linked.map((c) => c.name).join(', ')}</span>
-              )}
-              {action}
-              <hr className="fin-rule" />
-              <details>
-                <summary>Movimenti del mese ({events.length})</summary>
-                <div className="fin-divider">
-                  {events.map((event, i) => (
-                    <div className="fin-between" key={i}>
-                      <span>
-                        {event.name}
-                        <br />
-                        <small className="fin-sub">{pretty(event.date)}</small>
-                      </span>
-                      <strong
-                        className={'amount ' + (event.sum > 0 ? 'positive' : event.sum < 0 ? 'negative' : '')}
-                      >
-                        {money(event.sum || event.yieldEvent?.sum || 0)}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              </details>
-            </section>
-          )
-        }}
-      </WalletGrid>
+                  ),
+                  rows: list,
+                }))
+              }
+              footer="Totale"
+              details={(a) => render(a, true)}
+              focusId={props.focusAccount}
+              focusRef={target}
+            />
+          </section>
+        )
+      ) : (
+        <WalletGrid items={visible} balances={actual.balances}>
+          {render}
+        </WalletGrid>
+      )}
       {edit && <WalletEditor {...props} item={edit} close={() => setEdit(undefined)} />}
       {check && <Reconcile {...props} item={check} close={() => setCheck(undefined)} />}
       {source && (

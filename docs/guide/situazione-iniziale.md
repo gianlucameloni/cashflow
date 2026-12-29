@@ -18,9 +18,13 @@ I grafici della liquidità partono dalla più recente tra la data del primo sald
 
 ## Ordine e salvataggio
 
-In **Conti**, **Carte di credito**, **Portafogli**, **Strumenti** e **Vincoli**, quando ci sono almeno due elementi puoi scegliere **Ordina per**. L’ordine iniziale segue l’archivio. I vincoli partono dalle scadenze più vicine, con precedenza al conto selezionato.
+In **Conti**, **Carte di credito**, **Portafogli**, **Strumenti**, **Vincoli** e nelle posizioni della **Panoramica ETF**, quando ci sono almeno due elementi puoi scegliere **Ordina per**. L’ordine iniziale segue l’archivio. I vincoli partono dalle scadenze più vicine, con precedenza al conto selezionato.
 
 Il menu **Ordina per** cambia subito il criterio principale. La freccia accanto al menu inverte solo quel criterio. Gli elementi fissati restano in alto e quelli senza un valore vanno in fondo a parità dei criteri precedenti. Uno zero è un valore valido.
+
+In **Conti**, **Vincoli** e nelle posizioni della **Panoramica ETF** scegli **Schede** o **Tabella**. Ogni pagina ricorda la scelta in questo browser e parte dalle schede. Nella tabella tocca un’intestazione per ordinare e toccala di nuovo per invertire. L’ordine è lo stesso di **Ordina per**, compresi gli elementi fissati. **Previsto** e **Avvisi** seguono il mese selezionato e non si possono ordinare.
+
+La freccia in fondo alla riga apre i dettagli e le azioni. Su uno schermo stretto o con testo ingrandito, le colonne che non entrano passano nei dettagli. Per i vincoli il totale comprende il capitale impegnato oggi. Un vincolo non ancora iniziato mostra un trattino.
 
 Per mettere prima i conti correnti e mostrare per primo quello con più denaro disponibile, apri **Personalizza**.
 

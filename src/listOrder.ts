@@ -3,7 +3,7 @@ import { book } from './invest'
 import { freeAt } from './liquidity'
 import { cardAt, forecast, pendingEntries, rawForecast, shift } from './model'
 import type { Data, Bill } from './types'
-import { lockAt, remaining, renewedAt } from './yields'
+import { lockAt, lockedToday, lockStatus } from './yields'
 
 export const criteria = {
   accounts: {
@@ -34,6 +34,15 @@ export const criteria = {
     start: 'Decorrenza',
     end: 'Scadenza',
     rate: 'Tasso lordo annuo',
+    status: 'Stato',
+  },
+  positions: {
+    portfolio: 'Portafoglio',
+    quantity: 'Quote',
+    average: 'Prezzo medio di carico',
+    price: 'Prezzo',
+    value: 'Valore',
+    gain: 'Risultato',
   },
 }
 export type Group = keyof typeof criteria
@@ -43,10 +52,24 @@ export type Preference = Rule & { then?: Rule[]; manual?: string[]; pins?: strin
 export type Preferences = Partial<Record<Group, Preference>>
 
 export const numeric = (by: string) =>
-  ['balance', 'free', 'locked', 'used', 'available', 'value', 'cash', 'remaining', 'rate'].includes(by)
+  [
+    'balance',
+    'free',
+    'locked',
+    'used',
+    'available',
+    'value',
+    'cash',
+    'remaining',
+    'rate',
+    'quantity',
+    'average',
+    'price',
+    'gain',
+  ].includes(by)
 export const dated = (by: string) => ['due', 'start', 'end'].includes(by)
 export const categorical = (by: string) =>
-  ['kind', 'bank', 'circuit', 'account', 'broker', 'market', 'assetClass', 'region'].includes(by)
+  ['kind', 'bank', 'circuit', 'account', 'broker', 'market', 'assetClass', 'region', 'portfolio'].includes(by)
 export const descending = (rule: Rule) => (typeof rule.desc === 'boolean' ? rule.desc : numeric(rule.by))
 export const basic = (by: string) => by === 'archive' || by === 'manual'
 export const rulesOf = (p: Preference): Rule[] => [
@@ -105,6 +128,19 @@ export function cardUsage(id: string, pending: ReturnType<typeof pendingEntries>
   const outstanding = bills.filter((b) => b.card.id === id && !b.paid).reduce((s, b) => s - b.sum, reserved)
   return { reserved, outstanding }
 }
+// A security held in two portfolios is two positions.
+export function openPositions(data: Data, now: string) {
+  if (!data.invest) return []
+  const names = new Map(data.invest.instruments.map((i) => [i.id, i.ticker + ' · ' + i.market]))
+  return book(data.invest, now)
+    .filter((p) => p.quantity)
+    .map((p) => ({
+      ...p,
+      id: p.portfolio + ':' + p.instrument,
+      name: names.get(p.instrument)!,
+      gain: p.quoteDate ? p.value - p.cost : undefined,
+    }))
+}
 const compare = new Intl.Collator('it', { sensitivity: 'base', numeric: true }).compare
 type Field = string | number | undefined
 const positions = (ids?: string[]) => new Map(ids?.map((id, i) => [id, i]))
@@ -134,6 +170,10 @@ export function categories(data: Data, group: Group, by: string, now: string) {
   if (group === 'instruments')
     for (const i of data.invest?.instruments ?? [])
       values.set(i.id, add(by === 'region' ? i.region : by === 'market' ? i.market : i.assetClass))
+  if (group === 'positions') {
+    const portfolios = new Map(data.invest?.portfolios.map((p) => [p.id, p.name]))
+    for (const p of openPositions(data, now)) values.set(p.id, add(portfolios.get(p.portfolio), p.portfolio))
+  }
   if (group === 'locks')
     for (const l of data.locks ?? []) values.set(l.id, add(accounts.get(l.account)?.name, l.account))
   return { items, values }
@@ -164,12 +204,16 @@ export function listOrder(data: Data, prefs: Preferences, now: string) {
   let actual: ReturnType<typeof forecast> | undefined
   const current = () => (actual ??= forecast(data, now.slice(0, 7), '', true))
   const accounts = new Map(data.accounts.map((a) => [a.id, a]))
+  let held: ReturnType<typeof openPositions> | undefined
   const lists = {
     accounts: data.accounts,
     cards: data.cards,
     portfolios: data.invest?.portfolios ?? [],
     instruments: data.invest?.instruments ?? [],
     locks: data.locks ?? [],
+    get positions() {
+      return (held ??= openPositions(data, now))
+    },
   }
   function column(group: Group, rule: Rule) {
     const { by, custom } = rule
@@ -216,14 +260,28 @@ export function listOrder(data: Data, prefs: Preferences, now: string) {
     else if (group === 'locks')
       for (const l of data.locks ?? []) {
         if (by === 'remaining') {
-          if ((l.opening?.date ?? l.start) <= now)
-            values.set(l.id, now >= l.end && !renewedAt(l, now) ? 0 : remaining(l, now))
-        } else
+          values.set(l.id, lockedToday(l, now))
+        } else if (by === 'status') values.set(l.id, lockStatus(l, now))
+        else
           values.set(
             l.id,
             by === 'rate' ? lockAt(l, now).rate : by === 'start' ? l.start : by === 'end' ? l.end : l.value,
           )
       }
+    else if (group === 'positions')
+      for (const p of lists.positions)
+        values.set(
+          p.id,
+          by === 'quantity'
+            ? p.quantity
+            : by === 'average'
+              ? p.cost / p.quantity
+              : by === 'price'
+                ? p.quoteDate && p.price
+                : by === 'gain'
+                  ? p.gain
+                  : p.value,
+        )
     return values
   }
   function comparator(group: Group, pref: Preference) {
